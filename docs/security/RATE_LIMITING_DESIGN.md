@@ -167,8 +167,8 @@ Responses:
 - Counters (admitted, rate limited, busy, limiter errors, completed, active, longest
   analysis seconds) are kept in memory and logged as one WARNING line per kind per 30
   seconds on a rejection. They contain no addresses, paths or SQL. They are not served on
-  `/api/health`, which the demo contract keeps free of deployment information. Render's
-  request metrics show the 429 and 503 counts.
+  `/api/health`, which the demo contract keeps free of deployment information. Whether
+  Render's own request metrics show the 429 and 503 counts is UNKNOWN (not checked).
 - Shadow mode was not built. The demo enforces its limits by default and the limits cannot
   be switched off by a request.
 
@@ -225,7 +225,11 @@ Findings stated plainly:
 - Under saturating expensive load, refusals are **not** instant: 2.7 to 3.9 s here. A 0.5 ms
   GIL switch interval did not change this (2.7 s), so the cause is not isolated (CPU
   starvation of the request threads by the analysis threads and a loaded 4 GB machine are
-  likely contributors). Refusals are bounded by the analysis time and no queue grows.
+  likely contributors). The route is synchronous, so the admission check itself runs in
+  the AnyIO thread pool (40 threads by default): with more requests than that in flight,
+  the rest wait before they can be refused. The load test used at most 16 expensive
+  clients and did not exercise this, so how long refusals take under a larger flood is
+  UNKNOWN. Moving the check into async code is a possible later improvement.
 - The first request after start took 2.3 s (lazy imports).
 - The demo's two analysis threads share one GIL, so the cap of 2 does not give twice the
   throughput.
@@ -243,5 +247,7 @@ Findings stated plainly:
   others. That is the intended trade: the service stays up, and Render's edge handles volume
   floods.
 - Rejections cost CPU too (Google SRE).
+- A holder of a large IPv6 range (a /48 holds 65,536 /64 prefixes) gets a separate
+  per-client bucket for each; only the global bucket limits them together.
 - No authentication, so no per-account limits.
 - Not a certified or penetration-tested control.

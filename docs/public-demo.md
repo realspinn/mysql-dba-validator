@@ -110,10 +110,12 @@ If a security problem is found in the live demo, suspend the service first.
 
 ## Not covered
 
-- A few expensive requests can still keep the demo busy: some 40 KiB inputs take 10 to
-  20 seconds of CPU on a desktop machine, and longer on a small instance. The
-  concurrency limit stops them piling up, so other visitors get an immediate "busy"
-  answer rather than a long wait; it does not prevent the slowdown. Rate limits (global, and per client only when `MDV_TRUSTED_PROXY_HOPS` is set,
+- A few expensive requests can still keep the demo busy: the worst 64 KiB inputs cost
+  about 3 to 5 CPU seconds on the assessment PC (a slow 4 GB machine), and longer on a
+  small instance (Render's CPU is unmeasured). The concurrency limit stops them piling
+  up and other visitors get a "busy" answer rather than a queue; in local tests under
+  saturating load that answer took several seconds, so it is not instant, and it does
+  not prevent the slowdown. Rate limits (global, and per client only when `MDV_TRUSTED_PROXY_HOPS` is set,
   see `docs/security/RATE_LIMITING_DESIGN.md`) limit how much work is admitted; they are
   in process memory, reset on restart and were not measured on Render. Behind Render's
   proxy every request arrives from the proxy's address, so by default there is no
