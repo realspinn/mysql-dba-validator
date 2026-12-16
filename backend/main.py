@@ -33,6 +33,7 @@ from .validation_results import (
     script_error,
 )
 from .version import APP_VERSION
+from . import rate_limit
 from .update_check import check_for_update
 from . import lock_diagnostics, observed_performance, update_check, update_download
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
@@ -50,6 +51,7 @@ import posixpath
 import re
 import socket
 import threading
+import time
 from enum import Enum
 from pathlib import Path
 from typing import Literal
@@ -552,20 +554,94 @@ PUBLIC_MAX_CONCURRENT_VALIDATIONS = 2
 _public_validations = threading.BoundedSemaphore(PUBLIC_MAX_CONCURRENT_VALIDATIONS)
 
 
+def _env_number(name: str, default: float, *, minimum: float, integer: bool = False) -> float:
+    """A positive setting from the environment; a value that is not a number or is below
+    `minimum` stops the server from starting rather than silently loosening a limit."""
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return default
+    try:
+        value = int(raw) if integer else float(raw)
+    except ValueError:
+        raise RuntimeError(f"{name} must be a number") from None
+    if not value >= minimum:
+        raise RuntimeError(f"{name} must be at least {minimum}")
+    return value
+
+
+# Public demo admission control (backend/rate_limit.py): units are 4 KiB of SQL, from 1
+# to 16 per request. These defaults are conservative and were derived from local CPU
+# measurements, not from the hosting instance (docs/security/RATE_LIMITING_DESIGN.md).
+# MDV_TRUSTED_PROXY_HOPS is how many proxies append to X-Forwarded-For in front of the
+# server; leave it unset until that has been measured on the deployment, and the
+# per-client limit is then skipped (only the global limit applies).
+PUBLIC_TRUSTED_PROXY_HOPS = (
+    int(_env_number("MDV_TRUSTED_PROXY_HOPS", 0, minimum=0, integer=True)) or None)
+_public_limiter = rate_limit.Limiter(
+    global_rate=_env_number("MDV_LIMIT_GLOBAL_RATE", 1.0, minimum=0.01),
+    global_burst=_env_number("MDV_LIMIT_GLOBAL_BURST", 24, minimum=rate_limit.MAX_COST),
+    client_rate=_env_number("MDV_LIMIT_CLIENT_RATE", 0.25, minimum=0.01),
+    client_burst=_env_number("MDV_LIMIT_CLIENT_BURST", 16, minimum=rate_limit.MAX_COST),
+)
+_public_stats = rate_limit.Stats()
+
+
+def _public_admission(request: Request | None, sql: str):
+    """None when the request may be analysed, otherwise the refusal response.
+
+    429 means this client has used its own allowance; 503 means the service as a whole is
+    at capacity (global allowance or concurrent analyses). Any failure of the limiter
+    itself refuses the request (503): this route is the expensive one, so it fails closed.
+    """
+    try:
+        identity = rate_limit.client_identity(
+            request.scope if request is not None else {}, PUBLIC_TRUSTED_PROXY_HOPS)
+        decision = _public_limiter.admit(
+            identity, rate_limit.request_cost(len(sql.encode("utf-8"))))
+    except Exception:
+        _public_stats.count("limiter_errors")
+        _public_stats.log_rejection("limiter_error")
+        return JSONResponse(status_code=503, headers={"Retry-After": "5"},
+                            content={"error": "server_busy"})
+    if decision.admitted:
+        _public_stats.count("admitted")
+        return None
+    headers = {"Retry-After": str(decision.retry_after)}
+    if decision.scope == "client":
+        _public_stats.count("rate_limited")
+        _public_stats.log_rejection("rate_limited")
+        return JSONResponse(status_code=429, headers=headers, content={
+            "error": "rate_limited", "retry_after_seconds": decision.retry_after})
+    _public_stats.count("busy")
+    _public_stats.log_rejection("global_limit")
+    return JSONResponse(status_code=503, headers=headers, content={"error": "server_busy"})
+
+
 @app.post("/api/validate")
-def validate(req: ValidateRequest):
+def validate(req: ValidateRequest, request: Request = None):  # type: ignore[assignment]
+    # FastAPI supplies `request`; a direct call without one has no client identity.
     if PUBLIC_DEMO:
         # Only the SQL text. A connection field, even empty, is refused rather than
         # dropped, before the target is classified (which can look up a host name).
         if req.model_fields_set != {"sql"}:
             return public_demo_refusal()
+        # Before the semaphore is taken, so nothing here can leave a slot held.
+        refusal = _public_admission(request, req.sql)
+        if refusal is not None:
+            return refusal
         if not _public_validations.acquire(blocking=False):
+            _public_stats.count("busy")
+            _public_stats.log_rejection("concurrency")
             return JSONResponse(status_code=503, headers={"Retry-After": "5"},
                                 content={"error": "server_busy"})
+        started = time.perf_counter()
         try:
+            _public_stats.started()
             return _validate_or_report_too_complex(req)
         finally:
+            # The slot first: nothing after it can keep a slot held.
             _public_validations.release()
+            _public_stats.finished(time.perf_counter() - started)
     return _validate_or_report_too_complex(req)
 
 

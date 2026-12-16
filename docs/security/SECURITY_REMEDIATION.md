@@ -18,6 +18,17 @@ What changed on branch `security/assessment-2026-12` (pull request #59). Finding
 - Effect, measured on the assessment PC with nothing else running: 2000 UPDATE statements 3.7 s of parsing before, 0.55 s after; 7000 `SELECT 1;` 4.3 s before, 0.72 s after.
 - **Not reduced:** a single large statement still costs up to about 4.6 s here at 64 KiB (cost grows roughly with size). A demo-only lower limit (16 KiB would cut the worst case to about 1.1 s) was **not applied**: the compiled page tells users "Validation is limited to 64 KiB" and cannot be rebuilt on this PC (no Node), so a lower server limit would contradict the page. A worker process with a timeout was not built: not justified by a 5 s worst case with two slots. Render's request limiting was not found in the pages read, so none is assumed. Reassess if the demo sees abuse: lower the demo limit together with the page text, or add edge rate limiting.
 
+## F2 follow-up: admission control for the public demo
+
+Design, measurements and limits: [RATE_LIMITING_DESIGN.md](RATE_LIMITING_DESIGN.md). Summary of the change:
+
+- `backend/rate_limit.py`: token buckets (global, and per client only when the client address is established), cost 1 to 16 units by SQL size, both checked under one lock. `backend/main.py` calls it in `/api/validate` before the concurrency cap is taken.
+- 429 `rate_limited` (this client) and 503 `server_busy` (service-wide or limiter failure), both with `Retry-After`. The expensive route fails closed.
+- No per-client limit unless `MDV_TRUSTED_PROXY_HOPS` is set. The hop count on Render is UNKNOWN and must be measured before it is set. No forwarded header is believed by default.
+- Rejected: a thread-injected timeout (can leak the concurrency slot or corrupt shared parser state), Redis or any shared store (one instance), a limiter on cheap routes.
+- Page: the compiled frontend shows the 429 message with the wait time and never retries by itself. The 64 KiB limit and its text are unchanged.
+- Not done: any change on Render, a measurement of Render's CPU, a hard wall-clock limit on analysis.
+
 ## F3: workflow pin
 
 - `.github/workflows/release-macos.yml`: `actions/upload-artifact@v4` replaced with the SHA already used elsewhere (`ea165f8d...`, v4.6.2).
@@ -55,6 +66,6 @@ What changed on branch `security/assessment-2026-12` (pull request #59). Finding
 1. F4c, open: setuptools CVE-2026-145817. Track pypa/setuptools #5375 and #5398; once a release has the fix, move both locks and rely on the package check. F4b is addressed by the 84.1.0 lock bump; the package check passed with it on the pull request (see matrix row 33).
 2. The package check on the pull request passed with the 1.45.2 pins. The release workflows themselves have not run with them; the release ZIP and macOS zip still need the draft-release verification in RELEASING.md before publishing.
 3. Dependabot alerts were enabled on 2026-12-16 (API check: 204). After the merge, enable Dependabot security updates and review the first CodeQL run for noise.
-4. Demo CPU: measure Render's free CPU. If abuse appears, lower the demo's size limit together with the page text (needs Node to rebuild the page) or add edge rate limiting.
+4. Demo CPU: rate limiting is on this branch but its rates come from local measurements. Measure Render's free CPU and the `X-Forwarded-For` hop count there (with separate authorisation) before setting `MDV_TRUSTED_PROXY_HOPS` or tuning the limits. Merging does not deploy: `render.yaml` sets `autoDeployTrigger: "off"`; the live service's own setting was not checked.
 5. Code-sign Windows and macOS builds when signing infrastructure exists.
 6. Run the existing live MySQL plan (`docs/v2-live-mysql-validation-plan.md`) on a disposable 8.4 server.

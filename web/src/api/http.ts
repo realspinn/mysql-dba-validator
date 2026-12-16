@@ -21,7 +21,11 @@ export function responseMessage(data: unknown, messages: Readonly<Record<string,
 	if (!isObject(data)) return fallback;
 	if (typeof data.message === 'string') return data.message;
 	const code = typeof data.error_code === 'string' ? data.error_code : typeof data.error === 'string' ? data.error : null;
-	return (code !== null && Object.hasOwn(messages, code) ? messages[code] : undefined) ?? fallback;
+	const message = (code !== null && Object.hasOwn(messages, code) ? messages[code] : undefined) ?? fallback;
+	// A rate-limited response says how long to wait; shown once, never retried automatically.
+	const wait = data.retry_after_seconds;
+	return code === 'rate_limited' && typeof wait === 'number' && Number.isInteger(wait) && wait > 0 && wait <= 3600
+		? `${message} You can try again in about ${wait} second${wait === 1 ? '' : 's'}.` : message;
 }
 
 export interface RequestOptions {

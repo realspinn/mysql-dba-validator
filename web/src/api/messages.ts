@@ -16,6 +16,7 @@ export const RESPONSE_ERROR_MESSAGES: Readonly<Record<string, string>> = {
 	request_too_large: 'The SQL is too large. Validation is limited to 64 KiB.',
 	sql_too_complex: 'The SQL is too deeply nested, or has too long an expression, to analyse. Nothing was assessed. Split it into smaller statements and validate again.',
 	server_busy: 'The online demo is busy. Wait a few seconds and validate again.',
+	rate_limited: 'Too many validations from your connection in a short time. Please wait before validating again.',
 };
 
 export const PAIR_AGAIN_GUIDANCE = 'Press Enter in the connector window for a new pairing code, then pair again.';
