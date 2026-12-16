@@ -233,7 +233,7 @@ def test_http_listing_and_revoke_scopes(tmp_path, dns):
     register(runtime, "approved-one")
     runtime.approve_company_target("approved-one")
     register(runtime, "pending-one")
-    client = TestClient(create_app(runtime=runtime))
+    client = TestClient(create_app(runtime=runtime), base_url="http://127.0.0.1:8765")
     browser = _session(client, runtime, "browser")
     operator = _session(client, runtime, "operator")
 
@@ -252,7 +252,7 @@ def test_http_listing_and_revoke_scopes(tmp_path, dns):
 
 def test_http_registry_write_failure_is_reported(tmp_path, dns, monkeypatch):
     runtime = new_runtime(tmp_path / "targets.json")
-    client = TestClient(create_app(runtime=runtime))
+    client = TestClient(create_app(runtime=runtime), base_url="http://127.0.0.1:8765")
     operator = _session(client, runtime, "operator")
     monkeypatch.setattr("connector.registry_store.os.replace",
                         lambda *a, **k: (_ for _ in ()).throw(OSError("read-only")))

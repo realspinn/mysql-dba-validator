@@ -58,7 +58,7 @@ def stage3b_client(monkeypatch):
         company_tls_ca_path=COMPANY_CA,
     )
     app = create_app(runtime=runtime)
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1:8765") as client:
         yield client
 
 
@@ -74,7 +74,7 @@ def host_rewriting_client(monkeypatch):
         session_ttl_seconds=30,
     )
     app = create_app(runtime=runtime)
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1:8765") as client:
         yield client
 
 

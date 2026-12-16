@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from dataclasses import asdict, replace
 
+from sqlglot.tokens import TokenType
+
 from .db_evidence import PLAN_NOT_ELIGIBLE, DatabaseEvidence, evidence_status
 from .evidence_scoring import apply_evidence_adjustments, plan_is_interpretable
 from .evidence_state import (
@@ -24,7 +26,12 @@ from .m2_scoring import apply_m2_adjustment, describe_filter_index
 from .metadata import MetadataEvidence
 from .metadata_scoring import apply_m1_adjustment
 from .optimization import advise
-from .parser import has_executable_comment, unsupported_script
+from .parser import (
+    has_executable_comment,
+    mysql_minus_signs,
+    statement_chunks,
+    unsupported_script,
+)
 from .risk_engine import (
     OFFLINE_ROW_IMPACT_REASON,
     CONFIDENCE_ORDER,
@@ -34,6 +41,36 @@ from .risk_engine import (
 from .row_scope import AT_MOST_ONE_ROW, build_row_scope
 
 MAX_STATEMENTS = 16
+
+
+def too_many_statements(sql: str) -> bool:
+    """True when the script has more than MAX_STATEMENTS statements, counted from one
+    tokenizer pass, before anything is parsed.
+
+    Counts the chunks parse_sql turns into statements: split on ";" after the same
+    "--" preparation, ignoring empty and comment-only fragments. False when the script
+    cannot be tokenized; the full parse then decides, as before.
+    """
+    chunks = statement_chunks(mysql_minus_signs(sql.strip()))
+    if chunks is None:
+        return False
+    real = sum(1 for chunk in chunks
+               if any(token.token_type != TokenType.SEMICOLON for token in chunk))
+    return real > MAX_STATEMENTS
+
+
+def early_script_error(sql: str) -> str | None:
+    """The refusal for a script too long to be worth parsing, or None to parse it.
+
+    A script of thousands of statements costs seconds of parsing only to be refused,
+    so the statement limit is applied first. The refusals script_error would give
+    first still come first, so the answer for such a script is the one it always was.
+    """
+    if not too_many_statements(sql):
+        return None
+    if has_executable_comment(sql):
+        return "executable_comment_not_supported"
+    return unsupported_script(sql) or "statement_limit_exceeded"
 
 
 def script_error(sql: str, all_facts: list) -> str | None:

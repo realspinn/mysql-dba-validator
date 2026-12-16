@@ -26,6 +26,8 @@ EXPECTED_SKIPS = {
             "NTFS alternate data stream; only the Windows app downloads updates itself",
     },
     "windows": {
+        "tests.test_security_assessment::test_the_registry_folder_and_file_are_owner_only":
+            "POSIX file modes; Windows keeps the profile ACL",
         "tests.test_release_macos::test_macos_audit_follows_link_chains_physically":
             "POSIX link resolution; the macOS audit runs on macOS",
         "tests.test_release_packaging::test_port_in_use_detects_a_server_on_the_wildcard_address":

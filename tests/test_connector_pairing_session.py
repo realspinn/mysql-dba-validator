@@ -50,7 +50,7 @@ def runtime(tmp_path):
 
 @pytest.fixture
 def client(runtime):
-    with TestClient(create_app(runtime=runtime)) as test_client:
+    with TestClient(create_app(runtime=runtime), base_url="http://127.0.0.1:8765") as test_client:
         yield test_client
 
 
@@ -398,7 +398,7 @@ def test_no_origin_is_trusted_by_default():
     assert default_runtime.allowed_origins == []
     assert default_runtime.validate_origin(OLD_TUNNEL_ORIGIN) is False
     assert default_runtime.validate_origin(PAGE_ORIGIN) is False
-    with TestClient(create_app()) as default_client:
+    with TestClient(create_app(), base_url="http://127.0.0.1:8765") as default_client:
         code = default_client.app.state.connector.issue_browser_pairing_token()
         response = default_client.post(
             "/pair", headers=_json_headers(origin=PAGE_ORIGIN), json={"pairing_token": code})

@@ -103,7 +103,7 @@ def config_for(tmp_path, *extra, environ=None):
 
 
 def pair(runtime, scope="browser"):
-    client = TestClient(create_app(runtime=runtime))
+    client = TestClient(create_app(runtime=runtime), base_url="http://127.0.0.1:8765")
     code = runtime.issue_pairing_token(scope=scope)
     response = client.post("/pair", headers={"Origin": ORIGIN, "Content-Type": "application/json"},
                            json={"pairing_token": code})

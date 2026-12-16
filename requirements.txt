@@ -20,6 +20,11 @@ pymysql>=1.2.0,<2.0.0
 # pin 50.0.2.
 cryptography>=50.0.0,<51.0.0
 pydantic>=2.0.0,<3.0.0
+# FastAPI 0.142 and later require opentelemetry-api. 1.45.2 is the first release that
+# limits the traceparent value before matching it (GHSA-mf5v-w3w3-f6cg). The app never
+# configures tracing, so the old code is not reached; the floor keeps it that way if
+# tracing is ever enabled. The release builds pin 1.45.2.
+opentelemetry-api>=1.45.2,<2.0.0
 
 # Test-only dependencies
 pytest>=7.0.0,<10.0.0
