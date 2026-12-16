@@ -778,6 +778,8 @@ def _run_draft_release(tmp_path: Path, files: dict[str, bytes]) -> tuple[int, li
     calls = tmp_path / "calls.txt"
     env = dict(os.environ, TAG="v9.9.9", CALLS=str(calls))
     proc = subprocess.run([_bash(), "step.sh"], cwd=tmp_path, env=env, capture_output=True, timeout=60)
+    if proc.returncode:
+        print(proc.stderr.decode(errors="replace"))  # pytest shows this when the test fails
     return proc.returncode, calls.read_text().splitlines() if calls.exists() else []
 
 
