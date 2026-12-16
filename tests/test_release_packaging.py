@@ -773,10 +773,13 @@ def _run_draft_release(tmp_path: Path, files: dict[str, bytes]) -> tuple[int, li
     (bin_dir / "gh").write_bytes(FAKE_GH.replace("calls.txt", '"$CALLS"').encode())
     (bin_dir / "gh").chmod(0o755)
     prelude = ('export PATH="$PWD/bin:$PATH"\n'
-               'command -v shasum > /dev/null || shasum() { sha256sum "${@:3}"; }\n')  # Git for Windows
+               'command -v shasum > /dev/null || shasum() { sha256sum "${@:3}"; }\n'  # Git for Windows
+               # Some Git for Windows builds ship no unzip: do the same integrity test with zipfile.
+               'command -v unzip > /dev/null || unzip() { "$PYTHON" -c "import sys, zipfile; '
+               'sys.exit(1 if zipfile.ZipFile(sys.argv[1]).testzip() else 0)" "${@: -1}"; }\n')
     (tmp_path / "step.sh").write_bytes((prelude + step["run"]).encode())
     calls = tmp_path / "calls.txt"
-    env = dict(os.environ, TAG="v9.9.9", CALLS=str(calls))
+    env = dict(os.environ, TAG="v9.9.9", CALLS=str(calls), PYTHON=sys.executable)
     proc = subprocess.run([_bash(), "step.sh"], cwd=tmp_path, env=env, capture_output=True, timeout=60)
     if proc.returncode:
         print(proc.stderr.decode(errors="replace"))  # pytest shows this when the test fails
