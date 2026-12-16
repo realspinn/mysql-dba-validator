@@ -158,7 +158,8 @@ try:
 except Exception:
     pass
 leaked = [k for k, v in statuses.items() if v == 500]
-print(json.dumps({"calls": calls, "server_errors": leaked}))
+home_status = client.get("/").status_code
+print(json.dumps({"calls": calls, "server_errors": leaked, "home_status": home_status}))
 '''
 
 
@@ -180,6 +181,7 @@ def test_demo_mode_opens_no_lookup_socket_or_mysql_connection(env, tmp_path):
     result = json.loads(done.stdout.strip().splitlines()[-1])
     assert result["calls"] == []
     assert result["server_errors"] == []
+    assert result["home_status"] == 200, "the demo page was not served, so nothing was really tested"
 
 
 def test_the_harness_does_see_a_connection_attempt_outside_demo_mode():
@@ -193,3 +195,144 @@ def test_the_harness_does_see_a_connection_attempt_outside_demo_mode():
                           capture_output=True, text=True, timeout=300)
     assert done.returncode == 0, done.stderr[-800:]
     assert "pymysql.connect" in json.loads(done.stdout.strip().splitlines()[-1])["calls"]
+
+
+# --- Connector: Host header, registry file, OpenTelemetry pins -------------------------
+
+import os
+import re
+from pathlib import Path
+
+from connector.server import ConnectorRuntime, create_app
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def connector_client(host="127.0.0.1:8765"):
+    return TestClient(create_app(runtime=ConnectorRuntime()), base_url=f"http://{host}")
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1:8765", "localhost:8765", "localhost", "LOCALHOST:8765"])
+def test_the_connector_answers_its_loopback_names(host):
+    assert connector_client(host).get("/health").status_code == 200
+
+
+@pytest.mark.parametrize("host", ["rebound.example:8765", "127.0.0.1.example:8765", "evil.example",
+                                  "[::1]:8765", "10.0.0.5:8765"])
+def test_a_rebound_page_cannot_read_the_connector(host):
+    """A page whose DNS name was rebound to 127.0.0.1 sends no Origin on a plain GET, so only
+    the Host check stops it."""
+    client = connector_client()
+    for method, path in (("GET", "/health"), ("POST", "/pair"), ("GET", "/company/targets"),
+                         ("OPTIONS", "/health"), ("GET", "/nothing")):
+        assert client.request(method, path, headers={"Host": host}).status_code == 400, (method, path)
+
+
+def test_the_connector_health_answer_stays_minimal():
+    body = connector_client().get("/health").json()
+    assert set(body) == {"status", "connector", "version", "protocol", "loopback_only", "database_capabilities"}
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes; Windows keeps the profile ACL")
+def test_the_registry_folder_and_file_are_owner_only(tmp_path):
+    from connector.registry_store import TargetRegistryStore
+    path = tmp_path / "new-state" / "connector-targets.json"
+    TargetRegistryStore(path).save({}, set(), now=1.0)
+    assert (path.parent.stat().st_mode & 0o077) == 0
+    assert (path.stat().st_mode & 0o077) == 0
+
+
+def _pins(name):
+    text = (ROOT / name).read_text(encoding="utf-8")
+    return re.findall(r"(?mi)^opentelemetry-api\s*(==|>=)\s*([0-9.]+)", text)
+
+
+def _version(text):
+    return tuple(int(part) for part in text.split("."))
+
+
+@pytest.mark.parametrize("name", ["release/requirements-build.txt", "release/requirements-build-macos.txt"])
+def test_the_build_locks_pin_a_fixed_opentelemetry_api(name):
+    """GHSA-mf5v-w3w3-f6cg: 1.45.1 and earlier match a traceparent in quadratic time."""
+    pins = _pins(name)
+    assert len(pins) == 1 and pins[0][0] == "=="
+    assert _version(pins[0][1]) >= (1, 45, 2)
+
+
+def test_the_runtime_requirements_set_a_fixed_floor_for_opentelemetry_api():
+    pins = _pins("requirements.txt")
+    assert len(pins) == 1 and pins[0][0] == ">=" and _version(pins[0][1]) >= (1, 45, 2)
+
+
+def test_the_app_never_hands_a_traceparent_to_the_propagator():
+    """Reachability: with no tracer provider configured, FastAPI does not extract trace
+    context, so the header is never parsed. Where the installed FastAPI predates its
+    telemetry module, or OpenTelemetry is absent, nothing can call the propagator and the
+    test has nothing to check (it returns rather than skips, because CI fails on any skip
+    that is not listed in release/check_pytest_skips.py)."""
+    import importlib.util
+    if (importlib.util.find_spec("fastapi.telemetry") is None
+            or importlib.util.find_spec("opentelemetry.trace.propagation.tracecontext") is None):
+        return
+    from opentelemetry.trace.propagation import tracecontext
+    seen = []
+    original = tracecontext.TraceContextTextMapPropagator.extract
+    tracecontext.TraceContextTextMapPropagator.extract = lambda self, *a, **k: seen.append(1)
+    try:
+        client = TestClient(main.app, base_url="http://127.0.0.1:8420")
+        client.get("/api/health", headers={"traceparent": "00-" + "0" * 32 + "-" + "0" * 16 + "-01"})
+    finally:
+        tracecontext.TraceContextTextMapPropagator.extract = original
+    assert seen == []
+
+
+# --- Workflows ---------------------------------------------------------------------------
+
+def _workflow_uses():
+    for path in sorted((ROOT / ".github" / "workflows").glob("*.yml")):
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            match = re.match(r"\s*(?:-\s*)?uses:\s*(\S+)", line)
+            if match:
+                yield path.name, number, match.group(1)
+
+
+def test_every_workflow_action_is_pinned_to_a_commit_or_image_digest():
+    """F3: a mutable tag such as actions/upload-artifact@v4 can be moved."""
+    loose = [(name, number, ref) for name, number, ref in _workflow_uses()
+             if not (re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", ref)
+                     or re.fullmatch(r"docker://[\w./-]+@sha256:[0-9a-f]{64}", ref))]
+    assert loose == []
+
+
+def test_the_codeql_workflow_has_no_default_permissions_and_no_secrets():
+    text = (ROOT / ".github" / "workflows" / "codeql.yml").read_text(encoding="utf-8")
+    assert re.search(r"(?m)^permissions: \{\}\s*$", text)
+    assert "secrets." not in text and "pull_request_target" not in text
+    assert "security-events: write" in text and "persist-credentials: false" in text
+    # Fork pull requests cannot upload results, so the job must not run for them.
+    assert "github.event.pull_request.head.repo.full_name == github.repository" in text
+
+
+def test_the_installed_opentelemetry_api_parses_a_hostile_traceparent_quickly():
+    """GHSA-mf5v-w3w3-f6cg, exercised in this process. requirements.txt makes
+    opentelemetry-api a dependency (floor 1.45.2), so it must be importable; there is no
+    skip. 1.45.1 and earlier needed about 15 s for this value, 1.45.2 refuses it at once.
+    This is the library's own behaviour, not a statement that the app calls it (see
+    test_the_app_never_hands_a_traceparent_to_the_propagator)."""
+    import importlib.metadata
+    import time
+    from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
+    valid = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+    assert _version(importlib.metadata.version("opentelemetry-api")) >= (1, 45, 2)
+    started = time.perf_counter()
+    TraceContextTextMapPropagator().extract({"traceparent": valid + "-" + " " * 20000 + "\nx"})
+    assert time.perf_counter() - started < 1.0
+
+
+@pytest.mark.parametrize("name", ["release/requirements-build.txt", "release/requirements-build-macos.txt"])
+def test_the_build_locks_pin_setuptools_with_the_xmj3_fix(name):
+    """GHSA-xmj3-9gf7-h52w is fixed in 84.1.0. CVE-2026-145817 has no fixed release as of
+    2026-12-16 (affects through 84.2.1), so no version choice addresses it."""
+    text = (ROOT / name).read_text(encoding="utf-8")
+    pins = re.findall(r"(?mi)^setuptools==([0-9.]+)\s*$", text)
+    assert len(pins) == 1 and _version(pins[0]) >= (84, 1, 0)

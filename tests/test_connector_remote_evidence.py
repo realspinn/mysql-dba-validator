@@ -150,7 +150,7 @@ def remote_runtime(monkeypatch, server):
 
 
 def paired_client(runtime):
-    client = TestClient(create_app(runtime=runtime))
+    client = TestClient(create_app(runtime=runtime), base_url="http://127.0.0.1:8765")
     token = client.post("/pair", headers={"Origin": ORIGIN, "Content-Type": "application/json"},
                         json={"pairing_token": runtime.issue_browser_pairing_token()}).json()["session_token"]
     return client, {"Origin": ORIGIN, "Authorization": f"Bearer {token}", "Content-Type": "application/json"}

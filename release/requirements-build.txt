@@ -23,7 +23,7 @@ click==8.5.0
 h11==0.16.0
 httptools==0.8.0
 idna==3.20
-opentelemetry-api==1.45.1
+opentelemetry-api==1.45.2
 pycparser==3.0
 pydantic_core==2.46.5
 PyYAML==6.0.3
@@ -39,4 +39,4 @@ altgraph==0.17.5
 packaging==26.3
 pefile==2024.8.26
 pywin32-ctypes==0.2.3
-setuptools==84.0.0
+setuptools==84.1.0

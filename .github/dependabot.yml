@@ -1,0 +1,40 @@
+# Version updates, kept quiet: monthly, one grouped pull request per ecosystem, at most
+# three open at once. Security alerts and security updates are repository settings, not
+# this file. Pull requests are only proposals: the maintainer reviews and CI must pass.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # requirements.txt (runtime ranges)
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    ignore:
+      # Pinned on purpose to the release build's version; moved by hand after the full
+      # suite passes (see requirements.txt).
+      - dependency-name: sqlglot
+    groups:
+      python:
+        patterns: ["*"]
+
+  # The exact dependency sets bundled into the release builds. A bump here changes what
+  # ships, so it needs the release workflows run from a branch before merging.
+  - package-ecosystem: pip
+    directory: /release
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    ignore:
+      - dependency-name: sqlglot
+    groups:
+      release-locks:
+        patterns: ["*"]

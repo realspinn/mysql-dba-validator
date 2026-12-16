@@ -25,6 +25,7 @@ from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError, field_validator
 
@@ -60,6 +61,11 @@ from connector.registry_store import (
 CONNECTOR_VERSION = "0.1.0-stage1"
 DEFAULT_BIND_HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
+# The only Host names the connector answers. The connector binds to loopback, so a page
+# reaching it under any other name (a DNS name rebound to 127.0.0.1) is refused with 400
+# before a route runs. CORS and the Origin check do not stop that: a rebound page is
+# same-origin with its own name and sends no Origin on a plain GET.
+CONNECTOR_ALLOWED_HOSTS = ("127.0.0.1", "localhost")
 MAX_PAYLOAD_BYTES = 4096
 # Request-size contract for remote validation: the SQL limit matches the public API
 # (64 KiB UTF-8). The body limit leaves room for JSON escaping of that SQL plus the
@@ -2010,6 +2016,12 @@ def create_app(*, runtime: ConnectorRuntime | None = None) -> FastAPI:
         allow_methods=["GET", "POST", "OPTIONS"],
         allow_headers=["Content-Type", "Authorization", "Origin"],
         allow_credentials=False,
+    )
+    # Added last, so it is the outermost layer: nothing else runs for a foreign Host.
+    app.add_middleware(
+        TrustedHostMiddleware,
+        allowed_hosts=list(CONNECTOR_ALLOWED_HOSTS),
+        www_redirect=False,
     )
 
     @app.get("/health")

@@ -23,6 +23,9 @@ MySQL pages, which is noted where it matters.
 | Trail of Bits [threat modeling](https://blog.trailofbits.com/2025/02/28/threat-modeling-the-trail-of-bits-way/) (2025-02-28) | loaded; substantive method: trust zones, actor paths, boundary-crossing scenarios | scenario table in `THREAT_MODEL.md` |
 | Bishop Fox [threat modeling](https://bishopfox.com/resources/threat-modeling-methodology) | loaded; mostly a landing page for a guide, STRIDE-based | STRIDE checklist |
 | NCC Group [threat modeling](https://www.nccgroup.com/technical-assurance/application-security/software-architecture-review/threat-modeling/) | loaded; marketing page with no usable method | none |
+| OSV / GitHub advisories: [GHSA-mf5v-w3w3-f6cg](https://github.com/open-telemetry/opentelemetry-python/security/advisories/GHSA-mf5v-w3w3-f6cg), [GHSA-xmj3-9gf7-h52w](https://github.com/pypa/setuptools/security/advisories/GHSA-xmj3-9gf7-h52w), CVE-2026-145817 (VulnCheck; OSV entry) | read through the OSV API on 2026-12-16; setuptools PRs #5375 and #5398 checked through the GitHub API (open, unmerged) | F4a to F4c. The NVD pages were not opened |
+| GitHub [Dependabot](https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference) docs | loaded; middle sections only as a model summary; pip handles "any .txt file" but the file-discovery rule is not stated; SHA pins with a trailing version comment are updated | `.github/dependabot.yml` |
+| github/codeql-action releases | v4.39.7 (2026-12-14) resolved to commit 536ab0cf... through the GitHub API | `.github/workflows/codeql.yml` pin |
 
 **Not read:** CIS MySQL benchmark (needs registration), PCI SSC documents, AWS Well-Architected,
 Docker security (Docker is not used), Microsoft SDL, Trail of Bits "Continuous TRAIL", Bishop Fox

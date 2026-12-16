@@ -188,7 +188,9 @@ class TargetRegistryStore:
 
         temp_name = None
         try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
+            # Owner-only for a folder created here (POSIX; Windows ignores the mode and
+            # keeps the per-user profile ACL). The file itself is created by mkstemp, 0600.
+            self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             fd, temp_name = tempfile.mkstemp(
                 prefix=".connector-targets-", suffix=".tmp", dir=str(self.path.parent))
             with os.fdopen(fd, "wb") as handle:

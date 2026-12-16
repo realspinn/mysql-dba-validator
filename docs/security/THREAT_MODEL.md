@@ -44,13 +44,13 @@ pipeline and artefacts, and the availability of the free public demo.
 | # | Scenario | Result |
 |---|---|---|
 | 1 | Anonymous user finds a route meant for the desktop app | Not reachable in demo: 404 before route code, including odd paths, HEAD/OPTIONS, websocket (test) |
-| 2 | Crafted SQL burns CPU | **Confirmed, medium** (finding F2). 64 KiB of nested or repeated SQL costs seconds of CPU; there is no time limit |
+| 2 | Crafted SQL burns CPU | **Confirmed, low to medium** (finding F2). 64 KiB of nested or repeated SQL costs up to about 4.6 s of CPU on the assessment PC; there is no time limit |
 | 3 | User-supplied host reaches an internal service | **Confirmed, low** (F1): a name with mixed DNS answers was accepted as "local". Fixed |
 | 4 | Credentials stolen from another component | None stored; connector sessions in memory and scoped |
 | 5 | Malicious dependency or workflow change | One mutable action tag (F3). Fixed. No code signing (open) |
 | 6 | Demo connects to a real database | Disproved at the socket layer in a fresh process, with and without `MYSQL_*` set |
 | 7 | Validation does more work than expected | Same as 2 |
-| 8 | Input exposes paths, secrets or traces | Error bodies are fixed codes; existing tests cover redaction; fuzz corpus found no leak |
+| 8 | Input exposes paths, secrets or traces | Error bodies are fixed codes; existing tests cover redaction; the fixed oversize and nesting corpus found no leak (broader fuzzing was not run) |
 | 9 | Cross-site POST to the local API | text/plain and form content types give 422; evil-origin preflight 400 |
 | 10 | Dangerous SQL (INTO OUTFILE, LOAD DATA, GET_LOCK, SLEEP) | Never executed; plan eligibility allowlist refuses them. PyMySQL `local_infile` is off |
 | 11 | Tampered update | Size, SHA-256 from the GitHub API, archive path checks; not code-signed, so the digest proves "the published file", not the builder |
