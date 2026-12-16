@@ -1,6 +1,6 @@
 # Security remediation
 
-What changed on branch `security/assessment-2026-12` (local, not pushed). Findings are in
+What changed on branch `security/assessment-2026-12` (pull request #59). Findings are in
 [SECURITY_ASSESSMENT.md](SECURITY_ASSESSMENT.md).
 
 ## F1: local target check
@@ -30,7 +30,7 @@ What changed on branch `security/assessment-2026-12` (local, not pushed). Findin
 
 ## F4b: setuptools
 
-- Both build locks: `setuptools` 84.0.0 to 84.1.0, the first release with the GHSA-xmj3-9gf7-h52w fix. 84.1.0 does **not** address CVE-2026-145817 (F4c), which has no fixed release; nothing in this repository builds wheels or sdists. A test pins the minimum. The PyInstaller build and smoke tests with this version run in the pull request's package check; until they pass this is unverified.
+- Both build locks: `setuptools` 84.0.0 to 84.1.0, the first release with the GHSA-xmj3-9gf7-h52w fix. 84.1.0 does **not** address CVE-2026-145817 (F4c), which has no fixed release; nothing in this repository builds wheels or sdists. A test pins the minimum. The PyInstaller build and smoke tests with this version ran in the pull request's package check, which passed on the Windows and macOS jobs at head ed69458 (the build log does not print the setuptools version, so 84.1.0 is verified as a file pin and a successful build only).
 
 ## Connector
 
@@ -42,7 +42,7 @@ What changed on branch `security/assessment-2026-12` (local, not pushed). Findin
 ## Supply chain
 
 - `.github/dependabot.yml`: monthly, grouped, at most three open pull requests per ecosystem, for GitHub Actions and pip (`/` and `/release`); `sqlglot` ignored (pinned on purpose). Whether Dependabot finds `requirements-build.txt` by that name is not confirmed by the docs read.
-- `.github/workflows/codeql.yml`: CodeQL for Python on pull requests to main, pushes to main and weekly. The job is skipped for pull requests from forks, which get a read-only token and could not upload results. `permissions: {}` at the top, `contents: read` and `security-events: write` on the one job, no secrets, actions pinned to full SHAs (codeql-action v4.39.7 resolved to 536ab0cf... through the GitHub API on 2026-12-16). **Not run**: it can only run on GitHub; results and noise are UNKNOWN.
+- `.github/workflows/codeql.yml`: CodeQL for Python on pull requests to main, pushes to main and weekly. The job is skipped for pull requests from forks, which get a read-only token and could not upload results. `permissions: {}` at the top, `contents: read` and `security-events: write` on the one job, no secrets, actions pinned to full SHAs (codeql-action v4.39.7 resolved to 536ab0cf... through the GitHub API on 2026-12-16). It has run on the pull request: the analyses of `refs/pull/59/merge` report zero results (matrix row 34). Zero results is not proof of absence of flaws.
 - `release/check_pytest_skips.py`: lists the registry mode test as an expected Windows skip. The repository pins macOS skips to two Windows-only tests (`tests/test_release_macos.py`), so the telemetry test returns early instead of skipping where FastAPI has no telemetry.
 - Not added: a pip-audit workflow (redundant with Dependabot alerts once enabled) and any change to secret scanning (read through the API on 2026-12-16: secret scanning and push protection already enabled).
 
