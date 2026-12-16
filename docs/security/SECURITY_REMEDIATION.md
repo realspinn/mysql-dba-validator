@@ -52,8 +52,8 @@ What changed on branch `security/assessment-2026-12` (local, not pushed). Findin
 
 ## Outstanding recommendations
 
-1. F4c, open: setuptools CVE-2026-145817. Track pypa/setuptools #5375 and #5398; once a release has the fix, move both locks and rely on the package check. F4b is addressed by the 84.1.0 lock bump once the package check passes.
-2. Run the release workflows from a pushed branch with the 1.45.2 pins (Windows and macOS builds, audits and smoke tests) before any release.
+1. F4c, open: setuptools CVE-2026-145817. Track pypa/setuptools #5375 and #5398; once a release has the fix, move both locks and rely on the package check. F4b is addressed by the 84.1.0 lock bump; the package check passed with it on the pull request (see matrix row 33).
+2. The package check on the pull request passed with the 1.45.2 pins. The release workflows themselves have not run with them; the release ZIP and macOS zip still need the draft-release verification in RELEASING.md before publishing.
 3. Dependabot alerts were enabled on 2026-12-16 (API check: 204). After the merge, enable Dependabot security updates and review the first CodeQL run for noise.
 4. Demo CPU: measure Render's free CPU. If abuse appears, lower the demo's size limit together with the page text (needs Node to rebuild the page) or add edge rate limiting.
 5. Code-sign Windows and macOS builds when signing infrastructure exists.
