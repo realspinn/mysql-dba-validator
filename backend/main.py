@@ -26,7 +26,12 @@ from pydantic import BaseModel as PydanticBaseModel
 from .risk_engine import score_statement
 from .analyzer import analyze_batch
 from .parser import parse_sql
-from .validation_results import batch_result, build_statement_result, script_error
+from .validation_results import (
+    batch_result,
+    build_statement_result,
+    early_script_error,
+    script_error,
+)
 from .version import APP_VERSION
 from .update_check import check_for_update
 from . import lock_diagnostics, observed_performance, update_check, update_download
@@ -301,30 +306,42 @@ class ConnectionTestRequest(BaseModel):
     database: str | None = None
 
 
+def _is_loopback_name(host: str) -> bool:
+    """True only for a loopback IP literal, or for "localhost" when every address the
+    system resolves it to is loopback.
+
+    No other name is ever resolved for a local target: a name whose DNS answers an
+    attacker controls could be loopback when checked and another address when the
+    connection resolves it again, and one name can resolve to loopback and to a
+    non-loopback address at once. "localhost" is answered by the system (hosts file),
+    not by public DNS, and a mixed answer for it is refused.
+    """
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        pass
+    if host != "localhost":
+        return False
+    try:
+        infos = socket.getaddrinfo(host, 3306, type=socket.SOCK_STREAM)
+    except socket.gaierror:
+        return False
+    addresses = []
+    for info in infos:
+        try:
+            addresses.append(ipaddress.ip_address(info[4][0]))
+        except (ValueError, IndexError):
+            return False
+    return bool(addresses) and all(address.is_loopback for address in addresses)
+
+
 def _validate_local_only_target(host: str, port: int) -> None:
     if not isinstance(host, str) or not host.strip():
         raise ValueError("local_only_target_required")
     if not isinstance(port, int) or isinstance(port, bool) or port != 3306:
         raise ValueError("local_only_target_required")
-
-    normalized = host.strip().lower()
-    try:
-        infos = socket.getaddrinfo(normalized, port, type=socket.SOCK_STREAM)
-    except socket.gaierror as exc:
-        raise ValueError("local_only_target_required") from exc
-
-    for _, _, _, _, sockaddr in infos:
-        if not sockaddr:
-            continue
-        ip_text = sockaddr[0]
-        try:
-            ip = ipaddress.ip_address(ip_text)
-        except ValueError:
-            continue
-        if ip.is_loopback:
-            return
-
-    raise ValueError("local_only_target_required")
+    if not _is_loopback_name(host.strip().lower()):
+        raise ValueError("local_only_target_required")
 
 
 def classify_target(host: str | None, port: int) -> TargetClass:
@@ -346,34 +363,22 @@ def classify_target(host: str | None, port: int) -> TargetClass:
     normalized = host.strip().lower()
     if not normalized:
         return TargetClass.INVALID
-    if normalized in {"localhost", "127.0.0.1", "::1"}:
-        if port != 3306:
-            return TargetClass.INVALID
-        try:
-            _validate_local_only_target(normalized, port)
-            return TargetClass.LOOPBACK_LOCAL
-        except ValueError:
-            return TargetClass.INVALID
-
-    try:
-        infos = socket.getaddrinfo(normalized, port, type=socket.SOCK_STREAM)
-    except socket.gaierror:
-        return TargetClass.REMOTE
-
-    for _, _, _, _, sockaddr in infos:
-        if not sockaddr:
-            continue
-        ip_text = sockaddr[0]
-        try:
-            ip = ipaddress.ip_address(ip_text)
-        except ValueError:
-            continue
-        if ip.is_loopback:
-            if port == 3306:
-                return TargetClass.LOOPBACK_LOCAL
-            return TargetClass.INVALID
-
+    if normalized == "localhost" or _is_ip_literal(normalized):
+        if _is_loopback_name(normalized):
+            return TargetClass.LOOPBACK_LOCAL if port == 3306 else TargetClass.INVALID
+        if normalized == "localhost":
+            return TargetClass.INVALID  # answers that are not all loopback
+    # Any other name is not resolved here: only the connector's approved, DNS-pinned
+    # path may reach it.
     return TargetClass.REMOTE
+
+
+def _is_ip_literal(host: str) -> bool:
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return True
 
 
 def resolve_approved_company_target(host: str | None, port: int) -> str | None:
@@ -624,6 +629,10 @@ def _validate(req: ValidateRequest):
             }
         allow_evidence_collection = (
             target_class == TargetClass.LOOPBACK_LOCAL)
+
+    early_error = early_script_error(req.sql)
+    if early_error is not None:
+        return {"error": early_error}
 
     # Parse SQL into StatementFacts
     all_facts = parse_sql(req.sql)

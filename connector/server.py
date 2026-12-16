@@ -2396,10 +2396,13 @@ def create_app(*, runtime: ConnectorRuntime | None = None) -> FastAPI:
         if not sql_text:
             raise HTTPException(status_code=400, detail=_safe_json_error(
                 "invalid_sql", status_code=400, error_code="invalid_sql"))
-        from backend.validation_results import batch_result, build_statement_result, script_error
+        from backend.validation_results import (
+            batch_result, build_statement_result, early_script_error, script_error)
         try:
-            all_facts = parse_sql(sql_text)
-            error = script_error(sql_text, all_facts)
+            error = early_script_error(sql_text)
+            if error is None:
+                all_facts = parse_sql(sql_text)
+                error = script_error(sql_text, all_facts)
         except Exception as exc:
             raise HTTPException(status_code=500, detail=_safe_json_error(
                 "database_validation_failed", status_code=500, error_code="database_validation_failed")) from exc
