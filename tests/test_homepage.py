@@ -157,10 +157,10 @@ def test_scripts_store_only_the_theme_and_make_no_requests():
     # The theme before first paint stays inline so it runs before anything is drawn; the
     # rest is the page's own module from this server (script-src 'self').
     markup = HOME.read_text(encoding="utf-8")
-    tags = re.findall(r"<script\b([^>]*)>", markup)
+    tags = re.findall(r"<script\b([^>]*)>", markup, re.I)
     assert tags[0] == "" and len(tags) == 2
     assert re.fullmatch(r' type="module" crossorigin src="/static/app/assets/home-[\w-]+\.js(\?v=[\w.]+)?"', tags[1])
-    inline = re.findall(r"<script>(.*?)</script>", markup, re.S)[0]
+    inline = re.findall(r"<script>(.*?)</script\s*>", markup, re.S | re.I)[0]
     for body in (inline, HOME_TS, page_bundle("home.html")):
         for forbidden in ("fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket", "eval(", "cookie", "sessionStorage"):
             assert forbidden not in body, forbidden

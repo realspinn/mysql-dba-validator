@@ -208,7 +208,7 @@ def audit(target: Path, env_file: Path, forbid: list[str]) -> tuple[list[str], d
         if unwanted in seen:
             findings.append(f"file not meant for the app shipped: {unwanted}")
     stats["top_level"] = sorted(stats["top_level"])
-    stats["secret_values_checked"] = len(secrets)
+    stats["forbidden_values_checked"] = len(secrets)
     return findings, stats
 
 
@@ -223,7 +223,7 @@ def main(argv: list[str] | None = None) -> int:
 
     findings, stats = audit(args.target, args.env_file, args.forbid)
     print(f"audit: {args.target.name}: {stats['files']} files, {stats['bytes'] / 1e6:.1f} MB uncompressed, "
-          f"{stats['embedded_modules']} embedded modules, {stats['secret_values_checked']} secret values checked")
+          f"{stats['embedded_modules']} embedded modules, {stats['forbidden_values_checked']} secret values checked")
     print("audit: top level: " + ", ".join(stats["top_level"]))
     for finding in findings:
         print("FINDING " + finding)
