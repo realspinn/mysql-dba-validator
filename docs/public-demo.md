@@ -76,6 +76,8 @@ every push, independently of `autoDeployTrigger`.
 | `MDV_PUBLIC_DEMO` | `1` |
 | `MDV_ALLOWED_HOSTS` | the service's host name, such as `<name>.onrender.com`, plus any custom domain (comma-separated) |
 | `PYTHON_VERSION` | `3.14.8` |
+| `MDV_TRUSTED_PROXY_HOPS` | leave **unset** until the number of proxies that append to `X-Forwarded-For` on this service has been measured. Unset: no per-client limit, only the global limit applies |
+| `MDV_LIMIT_GLOBAL_RATE`, `MDV_LIMIT_GLOBAL_BURST`, `MDV_LIMIT_CLIENT_RATE`, `MDV_LIMIT_CLIENT_BURST` | optional; defaults 1.0, 24, 0.25, 16 (units of 4 KiB of SQL). Bursts below 16 stop the server from starting |
 
 Set no database, connector or cloud credentials. The demo does not use them.
 
@@ -108,10 +110,15 @@ If a security problem is found in the live demo, suspend the service first.
 
 ## Not covered
 
-- A few expensive requests can still keep the demo busy: some 40 KiB inputs take 10 to
-  20 seconds of CPU on a desktop machine, and longer on a small instance. The
-  concurrency limit stops them piling up, so other visitors get an immediate "busy"
-  answer rather than a long wait; it does not prevent the slowdown. There is no per-client rate limit: behind Render's proxy every request arrives
-  from the proxy's address.
+- A few expensive requests can still keep the demo busy: the worst 64 KiB inputs cost
+  about 3 to 5 CPU seconds on the assessment PC (a slow 4 GB machine), and longer on a
+  small instance (Render's CPU is unmeasured). The concurrency limit stops them piling
+  up and other visitors get a "busy" answer rather than a queue; in local tests under
+  saturating load that answer took several seconds, so it is not instant, and it does
+  not prevent the slowdown. Rate limits (global, and per client only when `MDV_TRUSTED_PROXY_HOPS` is set,
+  see `docs/security/RATE_LIMITING_DESIGN.md`) limit how much work is admitted; they are
+  in process memory, reset on restart and were not measured on Render. Behind Render's
+  proxy every request arrives from the proxy's address, so by default there is no
+  per-client limit.
 - The checks above are tested with the FastAPI test client, direct ASGI calls and a
   local Uvicorn process. They have not been verified on Render itself.

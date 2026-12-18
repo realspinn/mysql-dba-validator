@@ -1,6 +1,6 @@
 # Runtime dependencies
-fastapi>=0.104.0,<1.0.0
-uvicorn[standard]>=0.24.0,<1.0.0
+fastapi>=0.168.0,<1.0.0
+uvicorn[standard]>=0.56.0,<1.0.0
 # The execution-plan safety checks rely on sqlglot's tokenizer and SQL regeneration
 # (comment neutralisation, quote doubling, statement splitting), and the optimisation
 # advice on how it reads a JOIN. Pinned to the release build's version
@@ -14,19 +14,19 @@ python-dotenv>=1.0.0,<2.0.0
 # 1.2.0 is the first release that refuses to continue without TLS when the
 # connector passes its own SSLContext (earlier releases fall back to plaintext if
 # the server does not offer TLS). The release builds pin 1.2.3.
-pymysql>=1.2.0,<2.0.0
+pymysql>=1.2.4,<2.0.0
 # 50.0.0 is the first release with fixes for every advisory against the earlier
 # pin (45.0.7), including the OpenSSL bundled in its wheels. The release builds
 # pin 50.0.2.
-cryptography>=50.0.0,<51.0.0
-pydantic>=2.0.0,<3.0.0
+cryptography>=51.0.1,<52.0.0
+pydantic>=2.14.4,<3.0.0
 # FastAPI 0.142 and later require opentelemetry-api. 1.45.2 is the first release that
 # limits the traceparent value before matching it (GHSA-mf5v-w3w3-f6cg). The app never
 # configures tracing, so the old code is not reached; the floor keeps it that way if
 # tracing is ever enabled. The release builds pin 1.45.2.
-opentelemetry-api>=1.45.2,<2.0.0
+opentelemetry-api>=1.46.1,<2.0.0
 
 # Test-only dependencies
-pytest>=7.0.0,<10.0.0
-httpx>=0.27.0,<1.0.0
-httpx2>=2.0.0,<3.0.0
+pytest>=9.2.0,<10.0.0
+httpx>=0.29.0,<1.0.0
+httpx2>=2.18.1,<3.0.0
