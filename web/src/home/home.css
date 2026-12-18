@@ -124,12 +124,13 @@ main { position: relative; z-index: 1; }
 .hero-inner { display: flex; flex-direction: column; align-items: center; }
 .eyebrow { display: inline-flex; gap: 10px; align-items: center; margin: 0 0 18px; color: var(--text-2); font: 600 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; }
 .eyebrow .no { padding: 3px 8px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); }
-h1 { max-width: 15ch; margin: 0; font: 650 clamp(44px, 7.4vw, 92px)/1 var(--font-display); letter-spacing: -.045em; text-wrap: balance; background: linear-gradient(180deg, var(--text) 40%, var(--text-3)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+h1 { max-width: 20ch; margin: 0; font: 650 clamp(44px, 7.4vw, 92px)/1 var(--font-display); letter-spacing: -.045em; text-wrap: balance; }
 .lede { max-width: 56ch; margin: 24px 0 30px; color: var(--text-2); font-size: clamp(16px, 1.6vw, 19px); line-height: 1.6; }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
 .hero-inner > .actions { position: relative; z-index: 3; }
 .note { margin: 18px 0 0; color: var(--text-3); font-size: 13.5px; }
-.strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; margin: 56px 0 0; padding: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); list-style: none; text-align: left; backdrop-filter: blur(8px); }
+.strip-wrap { padding: 0 0 56px; }
+.strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); list-style: none; text-align: left; backdrop-filter: blur(8px); }
 .strip li { display: grid; gap: 4px; padding: 16px 20px; border-left: 1px solid var(--line); }
 .strip li:first-child { border-left: 0; }
 .strip span { color: var(--text-3); font: 600 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; }
@@ -258,7 +259,7 @@ footer { position: relative; z-index: 1; overflow: hidden; padding: 64px 0 0; bo
 .foot-links a:hover, .foot-base a:hover { color: var(--text); text-decoration: underline; }
 .foot-base { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; margin-top: 48px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--text-3); font-size: 13.5px; }
 .foot-base p { margin: 0; }
-.wordmark { margin: 24px 0 -.18em; color: transparent; font: 700 clamp(48px, 11.5vw, 168px)/1 var(--font-display); letter-spacing: -.05em; white-space: nowrap; text-align: center; background: linear-gradient(180deg, var(--line-strong), transparent 85%); -webkit-background-clip: text; background-clip: text; user-select: none; }
+.wordmark { margin: 24px 0 -.18em; color: color-mix(in srgb, var(--text) 9%, transparent); font: 700 clamp(48px, 11.5vw, 168px)/1 var(--font-display); letter-spacing: -.05em; white-space: nowrap; text-align: center; user-select: none; }
 .ext { width: 10px; height: 10px; margin-left: 3px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 
 /* ------------------------------------------------------------ the fish
