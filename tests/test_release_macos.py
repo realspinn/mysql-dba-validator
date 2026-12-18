@@ -523,7 +523,7 @@ def test_macos_audit_finds_signing_secrets_from_the_environment_without_printing
     text = "\n".join(findings)
     assert "--forbid-env MDV_FORBID_TEST found in Contents/Resources/notes.txt" in text
     assert "--forbid-env MDV_UNSET_VAR is not set" in text
-    assert "Hunter-2-Secret" not in text and stats["secret_values_checked"] == 1
+    assert "Hunter-2-Secret" not in text and stats["forbidden_values_checked"] == 1
 
 
 def test_macos_audit_allows_upstream_cargo_paths_only_in_compiled_code(tmp_path, embedded, monkeypatch):
@@ -662,7 +662,7 @@ def _volume(tmp_path: Path) -> Path:
 
 def _audit_contents(check, folder: Path, tmp_path: Path) -> list[str]:
     findings: list[str] = []
-    stats = {"files": 0, "bytes": 0, "embedded_modules": 0, "secret_values_checked": 0}
+    stats = {"files": 0, "bytes": 0, "embedded_modules": 0, "forbidden_values_checked": 0}
     rules, _ = audit_macos.content_rules(tmp_path / "no.env", [], [], findings)
     check(folder, VERSION, rules, findings, stats)
     return findings

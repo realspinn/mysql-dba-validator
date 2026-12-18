@@ -267,8 +267,8 @@ def audit_app(app: Path, version: str, rules, findings: list[str], stats: dict, 
 def audit(target: Path, version: str, env_file: Path, forbid: list[str],
           forbid_env: list[str] | None = None) -> tuple[list[str], dict]:
     findings: list[str] = []
-    stats = {"files": 0, "bytes": 0, "embedded_modules": 0, "secret_values_checked": 0}
-    rules, stats["secret_values_checked"] = content_rules(env_file, forbid, list(forbid_env or []), findings)
+    stats = {"files": 0, "bytes": 0, "embedded_modules": 0, "forbidden_values_checked": 0}
+    rules, stats["forbidden_values_checked"] = content_rules(env_file, forbid, list(forbid_env or []), findings)
 
     suffix = target.suffix.lower()
     if suffix == ".dmg":
@@ -367,7 +367,7 @@ def main(argv: list[str] | None = None) -> int:
     version = args.version or read_version()
     findings, stats = audit(args.target, version, args.env_file, args.forbid, args.forbid_env)
     print(f"audit: {args.target.name}: {stats['files']} files, {stats['bytes'] / 1e6:.1f} MB, "
-          f"{stats['embedded_modules']} embedded modules, {stats['secret_values_checked']} secret values checked, "
+          f"{stats['embedded_modules']} embedded modules, {stats['forbidden_values_checked']} secret values checked, "
           f"expected version {version}")
     for finding in findings:
         print("FINDING " + finding)
