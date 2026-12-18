@@ -119,13 +119,13 @@ main { position: relative; z-index: 1; }
 /* A layer above the product view, so the open Download menu paints over the screenshot.
    The entrance animation keeps the hero's columns as stacking contexts (fill-mode both),
    which confine the menu's own z-index to its column. */
-.hero { position: relative; z-index: 2; padding: 104px 0 48px; text-align: center; }
+.hero { position: relative; z-index: 2; padding: 72px 0 48px; text-align: center; }
 .grid-bg { position: absolute; inset: 0 0 auto; height: 640px; z-index: -1; pointer-events: none; background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px); background-size: 56px 56px; mask-image: radial-gradient(ellipse 60% 70% at 50% 0, #000 30%, transparent 75%); }
 .hero-inner { display: flex; flex-direction: column; align-items: center; }
 .eyebrow { display: inline-flex; gap: 10px; align-items: center; margin: 0 0 18px; color: var(--text-2); font: 600 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; }
 .eyebrow .no { padding: 3px 8px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); }
-h1 { max-width: 20ch; margin: 0; font: 650 clamp(44px, 7.4vw, 92px)/1 var(--font-display); letter-spacing: -.045em; text-wrap: balance; }
-.lede { max-width: 56ch; margin: 24px 0 30px; color: var(--text-2); font-size: clamp(16px, 1.6vw, 19px); line-height: 1.6; }
+h1 { max-width: 20ch; margin: 0; font: 650 clamp(42px, 6vw, 72px)/1 var(--font-display); letter-spacing: -.045em; text-wrap: balance; }
+.lede { max-width: 56ch; margin: 20px 0 26px; color: var(--text-2); font-size: clamp(16px, 1.6vw, 19px); line-height: 1.6; }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
 .hero-inner > .actions { position: relative; z-index: 3; }
 .note { margin: 18px 0 0; color: var(--text-3); font-size: 13.5px; }
