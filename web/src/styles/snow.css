@@ -1,5 +1,5 @@
 /* ------------------------------------------------------------------ seasonal
-   Snow on 25 December and 1 January (shared/season.ts). It sits below the content
+   Snow from 20 December to 1 January (shared/season.ts). It sits below the content
    (z-index 0, under the sidebar and main at 1), so it passes behind panels, tables and
    dialogs and never over them. Transform only: no layout or paint per frame. */
 .snow { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
