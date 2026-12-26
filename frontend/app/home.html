@@ -19,8 +19,8 @@
 			document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
 		})();
 	</script>
-  <script type="module" crossorigin src="/static/app/assets/home-BihGucZd.js"></script>
-  <link rel="stylesheet" crossorigin href="/static/app/assets/home-B6wOEHTU.css">
+  <script type="module" crossorigin src="/static/app/assets/home-iFsm-rJd.js"></script>
+  <link rel="stylesheet" crossorigin href="/static/app/assets/home-g9uXXHC4.css">
 </head>
 
 <body>
@@ -30,6 +30,10 @@
 	<div class="announce"><div class="wrap">
 		<p><span class="chip">Never executed</span> The validator reads your SQL and scores it. It never runs it.</p>
 		<a href="/demo">Try the demo <span aria-hidden="true">→</span></a>
+		<div class="greeting" id="greeting" hidden>
+			<p role="status">Happy New Year</p>
+			<button type="button" aria-label="Dismiss New Year greeting">×</button>
+		</div>
 	</div></div>
 
 	<header>
@@ -50,6 +54,11 @@
 						<li><a class="nav-demo" href="/demo">Try the demo</a></li>
 					</ul>
 				</nav>
+				<button type="button" class="season-toggle" id="snowToggle" aria-label="Snowfall" aria-pressed="false" hidden>
+					<svg viewBox="0 0 24 24" aria-hidden="true">
+						<path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.5 4.5 12 6.5l2.5-2M9.5 19.5l2.5-2 2.5 2" />
+					</svg>
+				</button>
 				<details class="menu theme-menu">
 					<summary aria-label="Theme" title="Theme">
 						<svg class="line-icon is-light" viewBox="0 0 16 16" aria-hidden="true">

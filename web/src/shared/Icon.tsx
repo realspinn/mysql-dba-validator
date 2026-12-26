@@ -7,6 +7,7 @@ export const ICONS = {
 	pause: 'M9 6v12M15 6v12',
 	play: 'M8 5l11 7-11 7z',
 	chevron: 'M9 6l6 6-6 6',
+	snow: 'M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.5 4.5 12 6.5l2.5-2M9.5 19.5l2.5-2 2.5 2',
 	plus: 'M12 5v14M5 12h14',
 	arrowDown: 'M12 6v10M7.5 11.5 12 16l4.5-4.5M7 19h10',
 	check: 'M6.5 12.5l3.5 3.5 7.5-8',

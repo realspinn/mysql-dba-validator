@@ -296,8 +296,9 @@ for an empty batch).
   target registry, logs, URLs or browser storage. There is no credential
   vault. (Python cannot guarantee that memory is wiped.)
 - Company logins go only to the connector; the web app refuses them.
-- The page stores only its theme choice and update version numbers (a
-  dismissed release, and a release being installed) in browser storage.
+- The page stores only its theme choice, update version numbers (a dismissed
+  release, and a release being installed) and the two seasonal choices (snowfall
+  off, and the year whose New Year greeting was dismissed) in browser storage.
 - Per-user data lives in `%LOCALAPPDATA%\MySQLDBAValidator\`: the connector's
   target registry (destinations and approval state, never credentials) and
   `logs\backend.log`. The program folder is never written to.

@@ -1,7 +1,10 @@
-// The public homepage: theme choice, the two menus, the screenshot fade-in and the fish.
+// The public homepage: theme choice, the two menus, the screenshot fade-in, the fish and
+// the seasonal snow.
 // Static content needs no framework: it shares the workspace's tokens, controls and
-// ambient light (home.css). It stores only the theme word and makes no requests.
+// ambient light (home.css). It stores the theme word and the two seasonal choices
+// (shared/season.ts) and makes no requests.
 import './home.css';
+import { createSeason, snowHint } from '../shared/season';
 
 const KEY = 'mdv-home-theme';
 type Theme = 'light' | 'dark' | 'system';
@@ -101,4 +104,33 @@ if (fish) {
 	window.addEventListener('resize', schedule);
 	place();
 	window.addEventListener('load', () => window.setTimeout(() => fish.classList.add('in'), 300));
+}
+
+// Snow on 25 December and 1 January, and the New Year greeting on 1 January.
+const snowButton = document.querySelector<HTMLButtonElement>('#snowToggle');
+const greeting = document.querySelector<HTMLElement>('#greeting');
+if (snowButton && greeting) {
+	const season = createSeason(state => {
+		snowButton.hidden = !state.control;
+		snowButton.title = snowHint(state);
+		snowButton.setAttribute('aria-pressed', String(state.on));
+		if (state.reduced) snowButton.setAttribute('aria-disabled', 'true');
+		else snowButton.removeAttribute('aria-disabled');
+		greeting.hidden = !state.greeting;
+	});
+	snowButton.addEventListener('click', season.toggle);
+	// The header has no spare room on a phone: there the button sits in the bar above it.
+	const bar = document.querySelector('.announce .wrap');
+	const themeMenu = document.querySelector('.theme-menu');
+	const phone = window.matchMedia('(max-width: 640px)');
+	const place = () => {
+		// Moving an element drops its focus: give it back.
+		const focused = document.activeElement === snowButton;
+		if (phone.matches) bar?.append(snowButton);
+		else themeMenu?.before(snowButton);
+		if (focused) snowButton.focus({ preventScroll: true });
+	};
+	phone.addEventListener('change', place);
+	place();
+	greeting.querySelector('button')?.addEventListener('click', () => { season.dismissGreeting(); snowButton.focus(); });
 }

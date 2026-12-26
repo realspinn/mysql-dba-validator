@@ -75,7 +75,7 @@ jobs:
         run: npm test
 
       - name: Build
-        run: npx vite build
+        run: npm run build
 
       - name: The committed build matches
         run: git diff --exit-code --stat -- ../frontend/app && test -z "$(git status --porcelain -- ../frontend/app)"

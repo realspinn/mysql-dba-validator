@@ -26,7 +26,7 @@ cd web
 npm ci            # exactly the versions in package-lock.json
 npx tsc -b        # type check
 npm test          # unit tests in web/tests, with Node's built-in runner (no extra package)
-npx vite build    # writes ../frontend/app/; commit it with the source change
+npm run build     # type check, then each page into ../frontend/app/; commit it with the change
 ```
 
 `npm test` runs the TypeScript source directly (Node 24 strips the types), so a module the
@@ -68,7 +68,7 @@ Rules the tests hold this code to (`tests/test_frontend_*.py`, `test_homepage.py
   `/api/*` routes are called only from `api/local.ts`, for MySQL on this computer.
 - The connector session comes only from explicit pairing and lives in memory.
 - Browser storage holds only per-viewer conveniences (theme, ambient light, editor
-  split, update versions), through `shared/storage.ts`. Never a login, token, SQL or
+  split, update versions, snowfall off, dismissed New Year), through `shared/storage.ts`. Never a login, token, SQL or
   database name.
 - A database is used only if it came from discovery for this target, login and session.
 - Messages for stable server codes are fixed text (`api/messages.ts`, `reviewText.ts`).
@@ -84,7 +84,7 @@ Rules the tests hold this code to (`tests/test_frontend_*.py`, `test_homepage.py
 - **React + TypeScript**: the workspace has real shared state (one connection used by
   review, diagnostics and the dashboard; async flows that must discard stale results).
   Typed components and modules replaced a 2,600-line script and its DOM wiring.
-- **Vite**: one static build with hashed file names, no server at runtime. FastAPI keeps
+- **Vite**: a static build with hashed file names, no server at runtime. FastAPI keeps
   serving the files under its existing CSP (`default-src 'self'`); nothing was relaxed.
 - **Cloudscape, selectively**: only its Select (target and database lists: keyboard,
   filtering, screen-reader behaviour), themed through its supported tokens
