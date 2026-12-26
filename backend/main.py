@@ -914,7 +914,8 @@ def update_apply_now(request: Request):
         kind = update_apply.apply(getattr(request.app.state, "private_environment", ()))
     except update_apply.ApplyFailure as failure:
         return JSONResponse(status_code=409, content={
-            "error": "update_apply_failed", "message": update_apply.MESSAGES[failure.code]})
+            "error": "update_apply_failed", "message": update_apply.MESSAGES[failure.code],
+            "stage": update_download.snapshot()["stage"]})
     request.app.state.request_shutdown()
     return {"stage": "applied", "kind": kind}
 

@@ -29,6 +29,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import zipfile
 from pathlib import Path
@@ -127,6 +128,61 @@ def stop_under(folder: Path) -> None:
     smoke.wait_until(lambda: not smoke.port_open(8420), 30)
 
 
+def open_windows() -> list[str]:
+    """Visible top-level windows with their button and text labels (diagnostics)."""
+    import ctypes
+    from ctypes import wintypes
+    user32 = ctypes.windll.user32
+    proto = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def text(handle, call=user32.GetWindowTextW) -> str:
+        buffer = ctypes.create_unicode_buffer(256)
+        call(handle, buffer, 256)
+        return buffer.value
+
+    found: list[str] = []
+
+    def each(handle, _):
+        if user32.IsWindowVisible(handle) and text(handle):
+            labels: list[str] = []
+
+            def child(inner, _):
+                if text(inner):
+                    labels.append(text(inner))
+                return True
+
+            user32.EnumChildWindows(handle, proto(child), 0)
+            found.append(f"{text(handle)!r} [{text(handle, user32.GetClassNameW)}] {labels[:12]}")
+        return True
+
+    user32.EnumWindows(proto(each), 0)
+    return found
+
+
+def apply_and_watch() -> tuple[int, dict]:
+    """Ask the app to apply; if it has not answered in a while, report what is on screen."""
+    result: list[tuple[int, dict]] = []
+
+    def ask():
+        try:
+            result.append(post("apply", timeout=180))
+        except OSError as error:
+            result.append((0, {"error": str(error)}))
+
+    before = set(open_windows())
+    worker = threading.Thread(target=ask, daemon=True)
+    worker.start()
+    for seconds in (20, 60):
+        worker.join(seconds)
+        if not worker.is_alive():
+            break
+        print("  apply has not answered; new windows:", flush=True)
+        for window in sorted(set(open_windows()) - before):
+            print("    " + window, flush=True)
+    worker.join()
+    return result[0]
+
+
 def download_and_apply(exe: Path, env: dict, cwd: Path) -> dict:
     """Start the old windowed app and drive the update as its page would."""
     proc = smoke.start_windowed(exe, env, cwd)
@@ -139,7 +195,7 @@ def download_and_apply(exe: Path, env: dict, cwd: Path) -> dict:
     state: dict = {}
     smoke.wait_until(lambda: (state.update(post("progress")[1]), state.get("stage") in ("ready", "failed"))[1], 180)
     check("download is verified", state.get("stage") == "ready", state)
-    status, answer = post("apply", timeout=180)
+    status, answer = apply_and_watch()
     check("apply is accepted", status == 200 and answer.get("stage") == "applied", answer)
     check("the old app closes itself", smoke.wait_until(lambda: proc.poll() is not None, 60), proc.poll())
     return answer

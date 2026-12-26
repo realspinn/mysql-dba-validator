@@ -43,6 +43,9 @@ MESSAGES = {
 }
 
 
+BAD_FILE = ("digest", "archive")  # the file is deleted and has to be downloaded again
+
+
 class ApplyFailure(Exception):
     def __init__(self, code: str):
         super().__init__(code)
@@ -75,8 +78,11 @@ def apply(private_environment: Iterable[str] = ()) -> str:
             shutil.rmtree(folder, ignore_errors=True)  # created by this attempt
             raise
         return "portable"
-    except ApplyFailure:
-        update_download.release_claim()
+    except ApplyFailure as failure:
+        if failure.code in BAD_FILE:
+            update_download.discard_claim(failure.code, MESSAGES[failure.code])
+        else:
+            update_download.release_claim()
         raise
     except Exception:  # anything unexpected: the running app and the download stay usable
         update_download.release_claim()

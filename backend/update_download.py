@@ -132,7 +132,10 @@ def claim_ready() -> Optional[dict]:
     ready or one is already being applied."""
     with _lock:
         path = _state.get("path")
-        if _state["stage"] != READY or path is None or not Path(path).is_file():
+        if _state["stage"] != READY or path is None:
+            return None
+        if not Path(path).is_file():  # removed since: offer the download again
+            _state.update(stage=FAILED, error="missing", message="The downloaded file is gone. Download it again.")
             return None
         _state["stage"] = APPLYING
         return {key: _state[key] for key in ("path", "name", "version", "sha256")}
@@ -143,6 +146,15 @@ def release_claim() -> None:
     with _lock:
         if _state["stage"] == APPLYING:
             _state["stage"] = READY
+
+
+def discard_claim(code: str, message: str) -> None:
+    """The file being applied turned out bad: delete it, so that it is downloaded again."""
+    with _lock:
+        if _state["stage"] != APPLYING:
+            return
+        _remove(Path(_state["path"]))
+        _state.update(stage=FAILED, error=code, message=message)
 
 
 def show_in_folder() -> bool:

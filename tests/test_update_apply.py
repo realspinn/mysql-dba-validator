@@ -113,7 +113,13 @@ def test_a_file_changed_after_verification_is_not_started(world):
     response = apply_now()
     assert response.status_code == 409 and response.json()["message"] == update_apply.MESSAGES["digest"]
     assert world.started == [] and world.stopped == []
-    assert update_download.snapshot()["stage"] == "ready"
+    assert response.json()["stage"] == "failed"
+    assert update_download.snapshot()["stage"] == "failed" and not (world.tmp / f"{TOP}.zip").exists()
+
+
+def test_a_download_that_was_removed_is_offered_again(world):
+    world.ready().unlink()
+    assert apply_now().json()["stage"] == "failed" and world.started == []
 
 
 def test_a_refused_start_keeps_the_app_running_and_allows_a_retry(world, monkeypatch):

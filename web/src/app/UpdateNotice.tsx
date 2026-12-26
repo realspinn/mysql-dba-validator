@@ -145,7 +145,10 @@ export function UpdateNotice({ checkRequest }: { checkRequest: number }) {
 		} else {
 			const message = typeof answer?.message === 'string' && answer.message.length <= 200
 				? answer.message : 'The update could not be started. Nothing was changed.';
-			setStage({ stage: 'ready', title: 'Ready to install', text: text + ' · verified', progress: 1, detail: message });
+			// The app says "failed" when it deleted a bad or missing file: download it again.
+			setStage(answer?.stage === 'failed'
+				? { stage: 'failed', title: 'Update not installed', text, progress: 0, detail: message }
+				: { stage: 'ready', title: 'Ready to install', text: text + ' · verified', progress: 1, detail: message });
 		}
 	};
 
@@ -237,10 +240,13 @@ export function UpdateNotice({ checkRequest }: { checkRequest: number }) {
 					<button type="button" className="btn btn-primary btn-sm" disabled={starting} onClick={() => void startDownload()}>Update</button>
 				)}
 				{stage.stage === 'failed' && <button type="button" className="btn btn-primary btn-sm" disabled={starting} onClick={() => void startDownload()}>Try again</button>}
-				{stage.stage === 'ready' && !offer?.canApply && <button type="button" className="btn btn-primary btn-sm" onClick={() => void postUpdate('show')}>Show in folder</button>}
 				{stage.stage === 'ready' && offer?.canApply && (
 					<button type="button" className="btn btn-primary btn-sm"
 						onClick={() => setStage({ ...stage, stage: 'confirm', title: 'Install ' + offer.version + '?', detail: confirmDetail(offer) })}>Install</button>
+				)}
+				{stage.stage === 'ready' && (
+					<button type="button" className={'btn btn-sm ' + (offer?.canApply ? 'btn-quiet' : 'btn-primary')}
+						onClick={() => void postUpdate('show')}>Show in folder</button>
 				)}
 				{stage.stage === 'confirm' && <button type="button" className="btn btn-primary btn-sm" disabled={starting} onClick={() => void apply()}>Install and close</button>}
 			</div>
