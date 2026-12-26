@@ -58,7 +58,7 @@ Open `http://localhost:8420`. The frontend source is in `web/` (React and
 TypeScript for the validator, plain TypeScript for the homepage). Vite builds it into
 `frontend/app/`, which is committed and served by the backend, so running the app and
 the tests needs no Node. To change the frontend, see [web/README.md](web/README.md):
-edit, `npx vite build`, and commit `frontend/app/` with the source. The connector's options (`--tls-ca`, `--registry`, operator commands)
+edit, `npm run build`, and commit `frontend/app/` with the source. The connector's options (`--tls-ca`, `--registry`, operator commands)
 are in [connector/README.md](connector/README.md).
 
 You do not need a MySQL server to develop or run the tests. For local evidence

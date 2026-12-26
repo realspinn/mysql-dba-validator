@@ -10,13 +10,16 @@ import react from '@vitejs/plugin-react';
 //
 // In development, Vite proxies /api to a FastAPI started from this worktree on 8422
 // (never the installed app on 8420).
-export default defineConfig({
+// The pages are built one at a time (`--mode home` for the second), so code they share
+// (shared/season.ts) goes into each page's own script: every page stays one script and
+// one stylesheet, which the server, the package file list and the audits rely on.
+export default defineConfig(({ mode }) => ({
 	plugins: [react()],
 	base: '/static/app/',
 	publicDir: false,
 	build: {
 		outDir: '../frontend/app',
-		emptyOutDir: true,
+		emptyOutDir: mode !== 'home',
 		sourcemap: false,
 		// Fonts and images are files, never data: URLs (the CSP allows same-origin fonts only).
 		assetsInlineLimit: 0,
@@ -24,7 +27,7 @@ export default defineConfig({
 		// Every supported browser has modulepreload; no polyfill chunk.
 		modulePreload: { polyfill: false },
 		rolldownOptions: {
-			input: { index: resolve(import.meta.dirname, 'index.html'), home: resolve(import.meta.dirname, 'home.html') },
+			input: resolve(import.meta.dirname, mode === 'home' ? 'home.html' : 'index.html'),
 		},
 	},
 	server: {
@@ -33,4 +36,4 @@ export default defineConfig({
 		strictPort: true,
 		proxy: { '/api': 'http://127.0.0.1:8422' },
 	},
-});
+}));

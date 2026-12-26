@@ -1,4 +1,5 @@
 import { BrandMark, Icon, type ICONS } from '../shared/Icon';
+import { snowHint, type SeasonState } from '../shared/season';
 import { prefersDark, THEME_CHOICES, type ThemeChoice } from '../shared/theme';
 
 export type View = 'dashboard' | 'review' | 'performance' | 'locks';
@@ -21,9 +22,11 @@ interface Props {
 	onTheme: (choice: ThemeChoice) => void;
 	ambient: boolean;
 	onAmbient: () => void;
+	season: SeasonState;
+	onSnow: () => void;
 }
 
-export function Sidebar({ views, view, onView, onNewReview, context, contextOn, theme, onTheme, ambient, onAmbient }: Props) {
+export function Sidebar({ views, view, onView, onNewReview, context, contextOn, theme, onTheme, ambient, onAmbient, season, onSnow }: Props) {
 	return (
 		<aside className="sidebar" aria-label="Application">
 			<div className="brand">
@@ -44,12 +47,20 @@ export function Sidebar({ views, view, onView, onNewReview, context, contextOn, 
 					<span className={'dot' + (contextOn ? ' on' : '')} aria-hidden="true" />
 					<div><span className="eyebrow">Context</span><strong>{context}</strong></div>
 				</div>
-				<div className="segmented" role="radiogroup" aria-label="Theme">
-					{THEME_CHOICES.map(choice => (
-						<button key={choice} type="button" role="radio" aria-checked={theme === choice} onClick={() => onTheme(choice)}>
-							{choice === 'system' ? `System (${prefersDark() ? 'dark' : 'light'})` : choice[0]!.toUpperCase() + choice.slice(1)}
+				<div className="appearance">
+					<div className="segmented" role="radiogroup" aria-label="Theme">
+						{THEME_CHOICES.map(choice => (
+							<button key={choice} type="button" role="radio" aria-checked={theme === choice} onClick={() => onTheme(choice)}>
+								{choice === 'system' ? `System (${prefersDark() ? 'dark' : 'light'})` : choice[0]!.toUpperCase() + choice.slice(1)}
+							</button>
+						))}
+					</div>
+					{season.control && (
+						<button type="button" id="snowToggle" className="season-toggle" aria-label="Snowfall" title={snowHint(season)}
+							aria-pressed={season.on} aria-disabled={season.reduced || undefined} onClick={onSnow}>
+							<Icon name="snow" />
 						</button>
-					))}
+					)}
 				</div>
 				<button type="button" className="btn btn-quiet btn-sm ambient-toggle" aria-pressed={!ambient} onClick={onAmbient}>
 					<Icon name={ambient ? 'pause' : 'play'} />

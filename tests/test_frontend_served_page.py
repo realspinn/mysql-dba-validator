@@ -193,10 +193,11 @@ def test_connector_session_comes_only_from_explicit_pairing():
 
 
 def test_browser_storage_holds_only_per_viewer_conveniences():
-    """Only the theme word, the ambient-light choice, the editor split and the update
-    versions. No session token, login, SQL, target or database."""
+    """Only the theme word, the ambient-light choice, the editor split, the update
+    versions and the two seasonal choices. No session token, login, SQL, target or database."""
     allowed = {"'mdv-theme'", "'mdv-home-theme'", "'mdv-update-dismissed'", "'mdv-update-pending'",
-               "'mdv-ambient'", "'mdv-review-split'"}
+               "'mdv-ambient'", "'mdv-review-split'",
+               "'mdv-snow'", "'mdv-newyear-dismissed'"}
     for name, text in source_files().items():
         if "localStorage" in text:
             assert name in ("shared/storage.ts", "home/home.ts"), name
@@ -204,8 +205,9 @@ def test_browser_storage_holds_only_per_viewer_conveniences():
         key = call.strip()
         if key in ("key",) or ":" in key:  # the helpers' own parameters
             continue
-        assert key in allowed or key in ("KEY", "SPLIT_KEY", "AMBIENT_KEY", "DISMISSED", "PENDING"), key
-    constants = dict(re.findall(r"const (KEY|SPLIT_KEY|AMBIENT_KEY|DISMISSED|PENDING) = ('[\w-]+');", all_source()))
+        assert key in allowed or key in ("KEY", "SPLIT_KEY", "AMBIENT_KEY", "DISMISSED", "PENDING",
+                                         "SNOW_KEY", "GREETING_KEY"), key
+    constants = dict(re.findall(r"const (KEY|SPLIT_KEY|AMBIENT_KEY|DISMISSED|PENDING|SNOW_KEY|GREETING_KEY) = ('[\w-]+');", all_source()))
     assert set(constants.values()) <= allowed, constants
     # Stored update versions are checked first.
     updates = source("app/updates.ts")

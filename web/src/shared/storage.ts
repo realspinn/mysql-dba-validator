@@ -1,6 +1,6 @@
 // Browser storage for per-viewer conveniences only: the theme word, the ambient-light
-// choice, the editor split and update versions. Never a login, a token, SQL or a
-// database name. Storage may be unavailable (private window, blocked site data): every
+// choice, the editor split, update versions, snow off and the dismissed New Year. Never a
+// login, a token, SQL or a database name. Storage may be unavailable (private window, blocked site data): every
 // read falls back and every write is best effort.
 
 export function readStored(key: string): string | null {

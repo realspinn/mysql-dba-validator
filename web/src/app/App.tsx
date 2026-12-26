@@ -17,6 +17,7 @@ import { AmbientLight } from './AmbientLight';
 import { Sidebar, type View } from './Sidebar';
 import { UpdateNotice } from './UpdateNotice';
 import { useHeartbeat } from './useHeartbeat';
+import { useSeason } from './useSeason';
 
 // The online demo has no database, so no diagnostics views.
 const VIEWS: View[] = PUBLIC_DEMO ? ['dashboard', 'review'] : ['dashboard', 'review', 'performance', 'locks'];
@@ -36,6 +37,7 @@ function Workspace() {
 	const [focus, setFocus] = useState<FocusRequest | null>(null);
 	const editor = useRef<HTMLTextAreaElement>(null);
 	useHeartbeat(!PUBLIC_DEMO);
+	const season = useSeason();
 
 	useEffect(() => {
 		applyThemeChoice(theme);
@@ -58,8 +60,16 @@ function Workspace() {
 			<Sidebar views={VIEWS} view={view} onView={show} onNewReview={startReview}
 				context={where + ' · ' + (database ? 'Database: ' + database : 'Static analysis only')} contextOn={database !== null}
 				theme={theme} onTheme={choice => { setTheme(choice); saveThemeChoice(choice); }}
-				ambient={ambient} onAmbient={() => { setAmbient(!ambient); writeStored(AMBIENT_KEY, ambient ? 'paused' : 'on'); }} />
+				ambient={ambient} onAmbient={() => { setAmbient(!ambient); writeStored(AMBIENT_KEY, ambient ? 'paused' : 'on'); }}
+				season={season} onSnow={season.toggle} />
 			<main className="main">
+				{season.greeting && (
+					<div className="panel greeting">
+						<p role="status">Happy New Year</p>
+						<button type="button" aria-label="Dismiss New Year greeting"
+							onClick={() => { season.dismissGreeting(); document.getElementById('snowToggle')?.focus(); }}>×</button>
+					</div>
+				)}
 				{PUBLIC_DEMO && (
 					<p className="public-notice"><strong>Online demo:</strong> SQL is sent to the hosted server for static analysis.
 						Do not paste confidential company scripts, credentials or production-sensitive information. Real database

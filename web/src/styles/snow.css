@@ -1,0 +1,71 @@
+/* ------------------------------------------------------------------ seasonal
+   Snow on 25 December and 1 January (shared/season.ts). It sits below the content
+   (z-index 0, under the sidebar and main at 1), so it passes behind panels, tables and
+   dialogs and never over them. Transform only: no layout or paint per frame. */
+.snow { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+.snow i {
+	position: absolute;
+	top: -8px;
+	left: var(--x);
+	width: var(--size);
+	height: var(--size);
+	border-radius: 50%;
+	background: #fff;
+	opacity: var(--alpha);
+	animation: snow-fall var(--time) linear var(--delay) infinite;
+}
+/* White would vanish on the light theme's warm white. */
+:root[data-theme="light"] .snow i { background: #8a9db8; }
+.snow-paused i { animation-play-state: paused; }
+/* Panels are slightly see-through (tokens.css), so flakes behind them would show over
+   results. While snow falls they take their solid colour. */
+:root:has(> body > .snow) { --panel: var(--panel-solid); }
+/* The dashboard's highest-risk line is the one piece of result text that sits on the page
+   itself, not on a panel: give it the page's own colour so no flake shows through it. */
+.headline { background: var(--bg); }
+@keyframes snow-fall {
+	0% { transform: translate3d(0, 0, 0); }
+	50% { transform: translate3d(var(--drift), 52vh, 0); }
+	100% { transform: translate3d(0, calc(100vh + 16px), 0); }
+}
+@media (prefers-reduced-motion: reduce) { .snow { display: none; } }
+@media print { .snow { display: none; } }
+
+.season-toggle {
+	display: inline-grid;
+	flex: none;
+	place-items: center;
+	width: 36px;
+	height: 36px;
+	padding: 0;
+	border: 1px solid var(--line);
+	border-radius: var(--r-md);
+	background: transparent;
+	color: var(--text-2);
+	cursor: pointer;
+}
+.season-toggle:hover { background: var(--btn-2); color: var(--text); }
+.season-toggle[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); }
+.season-toggle[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
+.season-toggle svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+.greeting { display: flex; gap: 10px; align-items: center; }
+.greeting p { margin: 0; font-weight: 600; }
+.greeting button {
+	width: 24px;
+	height: 24px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--r-sm);
+	background: transparent;
+	color: var(--text-2);
+	font: 400 18px/1 var(--font);
+	cursor: pointer;
+}
+.greeting button:hover { background: var(--btn-2-hover); color: var(--text); }
+.season-toggle[hidden], .greeting[hidden] { display: none; }
+
+@media (forced-colors: active) {
+	.snow { display: none; }
+	.season-toggle[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
+}
