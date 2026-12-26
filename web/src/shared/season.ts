@@ -1,5 +1,5 @@
-// The seasonal touch, shared by the workspace and the homepage: falling snow on 25
-// December and 1 January, and a New Year greeting on 1 January, by the viewer's own
+// The seasonal touch, shared by the workspace and the homepage: falling snow from 20
+// December to 1 January, and a New Year greeting on 1 January, by the viewer's own
 // calendar. It stores two words (snow off, and the year whose greeting was dismissed),
 // makes no requests and runs no animation loop: the flakes are CSS animations.
 import { readStored, writeStored } from './storage.ts';
@@ -13,7 +13,7 @@ export function seasonFor(date: Date): { snow: boolean; newYear: number | null }
 	const month = date.getMonth();
 	const day = date.getDate();
 	const newYear = month === 0 && day === 1;
-	return { snow: newYear || (month === 11 && day === 25), newYear: newYear ? date.getFullYear() : null };
+	return { snow: newYear || (month === 11 && day >= 20), newYear: newYear ? date.getFullYear() : null };
 }
 
 // Built from calendar parts, so a 23 or 25 hour day (summer time) still ends at midnight.

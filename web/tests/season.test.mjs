@@ -6,12 +6,12 @@ import { createSeason, msToNextDay, seasonFor, snowHint } from '../src/shared/se
 const at = (year, month, day, hour = 12, minute = 0) => new Date(year, month - 1, day, hour, minute);
 const HOUR = 3600_000;
 
-test('snow on 25 December and 1 January of any year, the greeting on 1 January only', () => {
+test('snow from 20 December to 1 January of any year, the greeting on 1 January only', () => {
 	const cases = [
-		[at(2026, 12, 24), false, null], [at(2026, 12, 25), true, null], [at(2026, 12, 26), false, null],
-		[at(2026, 12, 31), false, null], [at(2027, 1, 1), true, 2027], [at(2027, 1, 2), false, null],
-		[at(2027, 12, 24), false, null], [at(2027, 12, 25), true, null], [at(2041, 12, 25), true, null],
-		[at(2041, 1, 1), true, 2041], [at(2026, 12, 25, 0, 0), true, null], [at(2026, 12, 25, 23, 59), true, null],
+		[at(2026, 12, 19), false, null], [at(2026, 12, 20), true, null], [at(2026, 12, 26), true, null],
+		[at(2026, 12, 31), true, null], [at(2027, 1, 1), true, 2027], [at(2027, 1, 2), false, null],
+		[at(2027, 11, 20), false, null], [at(2027, 12, 19, 23, 59), false, null], [at(2041, 12, 20), true, null],
+		[at(2041, 1, 1), true, 2041], [at(2026, 12, 20, 0, 0), true, null], [at(2026, 12, 31, 23, 59), true, null],
 	];
 	for (const [date, snow, newYear] of cases) assert.deepEqual(seasonFor(date), { snow, newYear }, date.toString());
 });
@@ -21,13 +21,13 @@ test('the date is the viewer\'s own, whatever their time zone and whatever UTC s
 	try {
 		for (const zone of ['UTC', 'Pacific/Kiritimati', 'Pacific/Pago_Pago', 'Africa/Lagos', 'America/New_York', 'Asia/Kolkata']) {
 			process.env.TZ = zone;
-			assert.equal(seasonFor(at(2026, 12, 25, 0, 5)).snow, true, zone);
-			assert.equal(seasonFor(at(2026, 12, 25, 23, 55)).snow, true, zone);
-			assert.equal(seasonFor(at(2026, 12, 24, 23, 55)).snow, false, zone);
-			assert.equal(seasonFor(at(2026, 12, 26, 0, 5)).snow, false, zone);
+			assert.equal(seasonFor(at(2026, 12, 20, 0, 5)).snow, true, zone);
+			assert.equal(seasonFor(at(2027, 1, 1, 23, 55)).snow, true, zone);
+			assert.equal(seasonFor(at(2026, 12, 19, 23, 55)).snow, false, zone);
+			assert.equal(seasonFor(at(2027, 1, 2, 0, 5)).snow, false, zone);
 		}
-		// 24 December in UTC is already Christmas in Kiritimati, and not yet in Pago Pago.
-		const instant = new Date(Date.UTC(2026, 11, 24, 12));
+		// 19 December in UTC is already the 20th in Kiritimati, and still the 19th in Pago Pago.
+		const instant = new Date(Date.UTC(2026, 11, 19, 12));
 		process.env.TZ = 'Pacific/Kiritimati';
 		assert.equal(seasonFor(instant).snow, true);
 		process.env.TZ = 'Pacific/Pago_Pago';
@@ -95,21 +95,21 @@ const layers = () => doc.body.children.filter(child => child.className === 'snow
 const tick = () => { assert.equal(timers.size, 1, 'exactly one timer'); [...timers.values()][0].fn(); };
 
 test('out of season there is no layer, button or greeting, only the wait for midnight', () => {
-	const { seen } = start(at(2026, 12, 24, 23, 0));
+	const { seen } = start(at(2026, 12, 19, 23, 0));
 	assert.deepEqual(seen.state, { control: false, on: false, reduced: false, greeting: false });
 	assert.equal(layers().length, 0);
 	assert.deepEqual([...timers.values()].map(t => t.ms), [HOUR + 50]);
 });
 
 test('it starts and stops at midnight while the page stays open', () => {
-	const { seen } = start(at(2026, 12, 24, 23, 59));
-	clock = at(2026, 12, 25, 0, 0);
+	const { seen } = start(at(2026, 12, 19, 23, 59));
+	clock = at(2026, 12, 20, 0, 0);
 	tick();
 	assert.equal(seen.state.on, true);
 	assert.equal(layers().length, 1);
 	assert.equal(layers()[0].children.length, 36);
 	assert.equal(layers()[0].attributes['aria-hidden'], 'true');
-	clock = at(2026, 12, 26, 0, 0);
+	clock = at(2027, 1, 2, 0, 0);
 	tick();
 	assert.equal(seen.state.control, false);
 	assert.equal(layers().length, 0);
@@ -117,8 +117,8 @@ test('it starts and stops at midnight while the page stays open', () => {
 
 test('a late timer is covered by looking at the page again', () => {
 	for (const [target, type] of [[doc, 'visibilitychange'], [win, 'focus'], [win, 'pageshow']]) {
-		const { season } = start(at(2026, 12, 24));
-		clock = at(2026, 12, 25);
+		const { season } = start(at(2026, 12, 19));
+		clock = at(2026, 12, 20);
 		target.fire(type);
 		assert.equal(layers().length, 1, type);
 		season.destroy();

@@ -106,7 +106,7 @@ if (fish) {
 	window.addEventListener('load', () => window.setTimeout(() => fish.classList.add('in'), 300));
 }
 
-// Snow on 25 December and 1 January, and the New Year greeting on 1 January.
+// Snow from 20 December to 1 January, and the New Year greeting on 1 January.
 const snowButton = document.querySelector<HTMLButtonElement>('#snowToggle');
 const greeting = document.querySelector<HTMLElement>('#greeting');
 if (snowButton && greeting) {
