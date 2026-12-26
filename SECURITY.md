@@ -140,25 +140,26 @@ How the components and request flows fit together is described in
   the file the check found: exact name, uploaded state, plausible size, a
   SHA-256 digest from GitHub's API and the official download address, over
   verified HTTPS, following redirects only to GitHub's download hosts. It
-  checks the size, the SHA-256 digest and the archive (one release folder, no
-  absolute, drive, backslash or `..` paths, the app inside, intact data), then
-  marks the ZIP as downloaded from the internet (Mark of the Web), so
-  SmartScreen checks the extracted program as after a browser download.
-  Anything that fails is deleted. It **never installs or runs** the download:
-  the user closes the app, extracts the ZIP and opens the new folder. The
+  checks the size, the SHA-256 digest and the contents (for a ZIP: one release
+  folder, no absolute, drive, backslash or `..` paths, the app inside, intact
+  data; for a setup file: a Windows program), then marks the file as downloaded
+  from the internet (Mark of the Web), so SmartScreen checks it as after a
+  browser download. Anything that fails is deleted. Nothing runs until the user
+  chooses **Install** and confirms (`POST /api/update-apply`, windowed app only,
+  checked like the update check, takes no data). The app hashes the file again,
+  then starts it through the Windows shell: the setup file with its normal
+  wizard, or, for a portable copy, the app in a newly unpacked folder beside the
+  old one, which is left untouched. The started process does not get the values
+  the app read from its `.env` file. The
   digest shows the file is the one published on the official release page,
   not who built it (the app is not code signed). Downloads live only in
   `%LOCALAPPDATA%\MySQLDBAValidator\updates\` and are removed once that
-  version or a later one runs. The download endpoints
-  (`/api/update-download`, `-progress`, `-cancel`, `-show`) are checked like
-  the update check and are not served by the public demo. On macOS, and when
+  version or a later one runs. The update endpoints (`/api/update-check`,
+  `-download`, `-progress`, `-cancel`, `-show`, `-apply`) are checked like the
+  update status and are not served by the public demo. On macOS, and when
   running from source, the notice links to the release file and the browser
-  downloads it, so Gatekeeper checks it as any download.
-  A build installed with the Windows setup file never downloads in the app and is
-  offered no ZIP: its notice links to the official release page, and the user
-  downloads and runs the setup file, closing the app first. Setup is not run by the
-  app, installs for the current user only, and the setup file is not code signed (a
-  SHA-256 shows which file it is, not who built it).
+  downloads it, so Gatekeeper checks it as any download. Setup installs for the
+  current user only and never asks for administrator rights.
 
 ## Known limitations
 

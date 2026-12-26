@@ -23,7 +23,14 @@ export const saveDismissed = (version: string) => saveVersion(DISMISSED, version
 export const savePending = (version: string) => saveVersion(PENDING, version);
 
 export interface DownloadOffer { name: string; url: string; size: number; platform: string; inApp: boolean }
-export interface Offer { version: string; current: string; download: DownloadOffer | null; installed: boolean }
+export interface Offer {
+	version: string; current: string; download: DownloadOffer | null; installed: boolean;
+	canApply: boolean; summary: string[];
+}
+
+// The release notes' first points, shown as text only.
+export const releaseSummary = (summary: unknown) => Array.isArray(summary)
+	? summary.filter((line): line is string => typeof line === 'string' && line.length <= 160).slice(0, 5) : [];
 
 // What the notice says when the page has no file to offer. A copy installed with Setup is
 // updated with the setup file, not with a zip.
@@ -31,13 +38,15 @@ export const noFileDetail = (installed: boolean) => installed
 	? 'Download the Windows setup file from the release notes page, close the app, then run it.'
 	: 'Download it from the release notes page.';
 
-// Only the official file for this exact version and a known build.
-export function downloadOffer(download: unknown, version: string): DownloadOffer | null {
+// Only the official file for this exact version and a known build: the setup file for a
+// Windows copy installed with Setup, otherwise the ZIP.
+export function downloadOffer(download: unknown, version: string, installed = false): DownloadOffer | null {
 	if (!download || typeof download !== 'object') return null;
 	const d = download as Record<string, unknown>;
 	const platform = typeof d.platform === 'string' ? d.platform : '';
 	if (!Object.hasOwn(UPDATE_BUILDS, platform)) return null;
-	const name = 'MySQL-DBA-Validator-v' + version + '-' + UPDATE_BUILDS[platform] + '.zip';
+	if (installed && platform !== 'Windows x64') return null;
+	const name = 'MySQL-DBA-Validator-v' + version + '-' + UPDATE_BUILDS[platform] + (installed ? '-setup.exe' : '.zip');
 	if (d.name !== name || d.url !== RELEASE_DOWNLOAD + version + '/' + name
 		|| !Number.isSafeInteger(d.size) || (d.size as number) <= 0) return null;
 	return { name, url: d.url as string, size: d.size as number, platform, inApp: d.in_app === true && platform === 'Windows x64' };

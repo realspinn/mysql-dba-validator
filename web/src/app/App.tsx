@@ -38,6 +38,7 @@ function Workspace() {
 	const editor = useRef<HTMLTextAreaElement>(null);
 	useHeartbeat(!PUBLIC_DEMO);
 	const season = useSeason();
+	const [updateCheck, setUpdateCheck] = useState(0);
 
 	useEffect(() => {
 		applyThemeChoice(theme);
@@ -57,7 +58,7 @@ function Workspace() {
 	return (
 		<div className={'app' + (ambient ? '' : ' ambient-paused')}>
 			<AmbientLight />
-			<Sidebar views={VIEWS} view={view} onView={show} onNewReview={startReview}
+			<Sidebar onCheckUpdates={PUBLIC_DEMO ? undefined : () => setUpdateCheck(n => n + 1)} views={VIEWS} view={view} onView={show} onNewReview={startReview}
 				context={where + ' · ' + (database ? 'Database: ' + database : 'Static analysis only')} contextOn={database !== null}
 				theme={theme} onTheme={choice => { setTheme(choice); saveThemeChoice(choice); }}
 				ambient={ambient} onAmbient={() => { setAmbient(!ambient); writeStored(AMBIENT_KEY, ambient ? 'paused' : 'on'); }}
@@ -75,7 +76,7 @@ function Workspace() {
 						Do not paste confidential company scripts, credentials or production-sensitive information. Real database
 						connections are available only in the downloaded application.</p>
 				)}
-				{!PUBLIC_DEMO && <UpdateNotice />}
+				{!PUBLIC_DEMO && <UpdateNotice checkRequest={updateCheck} />}
 				<div key={view} className="view-frame">
 					{view === 'dashboard' && <DashboardView review={review} onStart={startReview} onOpenReview={() => show('review')}
 						onOpenStatement={n => { show('review'); setFocus({ n, seq: Date.now() }); }} />}

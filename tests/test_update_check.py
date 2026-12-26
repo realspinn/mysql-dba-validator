@@ -353,7 +353,7 @@ def test_the_content_security_policy_is_unchanged():
 def test_the_page_asks_only_its_own_backend_and_writes_text_not_html():
     local, notice, rules = source("api/local.ts"), source("app/UpdateNotice.tsx"), source("app/updates.ts")
     assert "fetch('/api/update-' + action, { method: 'POST', cache: 'no-store' })" in local
-    assert "action: 'status' | 'download' | 'progress' | 'cancel' | 'show'" in local
+    assert "action: 'status' | 'check' | 'download' | 'progress' | 'cancel' | 'show' | 'apply'" in local
     page = all_source()
     assert "api.github.com" not in page
     for text in (notice, rules):
@@ -365,7 +365,7 @@ def test_the_page_asks_only_its_own_backend_and_writes_text_not_html():
         for secret in ("password", "username", "credentials", "sessionToken", "pairing", "CONNECTOR_URL"):
             assert secret not in text, secret
     # Not in the online demo.
-    assert "{!PUBLIC_DEMO && <UpdateNotice />}" in source("app/App.tsx")
+    assert "{!PUBLIC_DEMO && <UpdateNotice checkRequest={updateCheck} />}" in source("app/App.tsx")
 
 
 # ---------------------------------------------------------------- the page (headless Chrome)
@@ -789,7 +789,7 @@ def test_verification_is_a_separate_unmeasured_stage(banner):
     verify = banner["verifying"]
     assert verify["title"] == "Verifying download" and verify["stage"] == "verifying"
     assert verify["indeterminate"] is True and verify["valuenow"] is None
-    assert verify["detail"] == "Checking the size, the SHA-256 digest from GitHub and the archive contents."
+    assert verify["detail"] == "Checking the size, the SHA-256 digest from GitHub and the file contents."
     assert verify["secondary"] == "Cancel"
 
 

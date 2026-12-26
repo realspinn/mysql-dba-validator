@@ -70,13 +70,22 @@ sees your IP address and the installed version; no SQL, login or connection
 details are sent. To turn it off, add the line MDV_UPDATE_CHECK=off to a file
 named .env in the folder above (or set it as an environment variable).
 
-Updating: choose Update in the notice. The app downloads the new release ZIP
-into the updates folder inside the folder above and verifies it (size, the
-SHA-256 digest published by GitHub, archive contents). It does not install or
-run anything. When it says Ready to install: choose Show in folder, close
-MySQL DBA Validator, right-click the ZIP > Extract All, and open
-MySQL-DBA-Validator.exe in the new folder. Your saved settings stay in the
-folder above. Keep the old folder until the new version works, then delete it.
+Updating: choose Update in the notice, or Check for updates in the sidebar.
+The app downloads the new release into the updates folder inside the folder
+above and verifies it (size and the SHA-256 digest published by GitHub).
+Nothing runs until you choose Install and confirm. The app then closes:
+  - installed with Setup: the setup window opens. Finish it to install the new
+    version over this one. If you cancel it, open the app again from the Start
+    menu.
+  - portable ZIP: the new version is unpacked into a new folder beside this one
+    and opened. This folder is kept, so you can go back to it; delete it once
+    the new version works. Existing shortcuts still open the old folder.
+Windows may ask you to confirm, because the files are not code signed. The
+prompt can appear behind the browser. In the Console edition, and for versions
+up to v0.12.2, Update only downloads: close the app, then run the setup file or
+extract the ZIP yourself.
+Going back after a Setup update: uninstall, then run the previous setup file.
+Your saved settings in the folder above are not removed.
 
 Updating from v0.8.0 or earlier: those versions only link to the release
 page, so install this version by hand once. Download the windows-x64 ZIP from

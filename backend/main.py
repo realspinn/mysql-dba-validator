@@ -35,7 +35,7 @@ from .validation_results import (
 from .version import APP_VERSION
 from . import rate_limit
 from .update_check import check_for_update
-from . import lock_diagnostics, observed_performance, update_check, update_download
+from . import lock_diagnostics, observed_performance, update_apply, update_check, update_download
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import HTMLResponse, JSONResponse, Response
@@ -875,7 +875,48 @@ def update_status(request: Request):
     result = check_for_update()
     if update_check.in_app_download_supported():
         update_download.remove_installed_downloads()
+    return _update_answer(result, request)
+
+
+def _update_answer(result: dict, request: Request) -> dict:
+    """The check's result, saying so when this app can install the update itself."""
+    if result.get("state") == update_check.UPDATE_AVAILABLE and _can_apply(request):
+        return {**result, "can_apply": True}
     return result
+
+
+def _can_apply(request: Request) -> bool:
+    """Only the windowed desktop app sets request_shutdown (release/launcher.py)."""
+    return (update_check.in_app_download_supported()
+            and getattr(request.app.state, "request_shutdown", None) is not None)
+
+
+@app.post("/api/update-check")
+def update_check_again(request: Request):
+    """"Check for updates": at most one GitHub request a minute."""
+    if not is_own_loopback_page(request):
+        return Response(status_code=403)
+    return _update_answer(update_check.check_again(), request)
+
+
+@app.post("/api/update-apply")
+def update_apply_now(request: Request):
+    """Start the verified download and close the app. Takes no data: the only file it can
+    start is the one this process downloaded from the official release and verified."""
+    if not is_own_loopback_page(request):
+        return Response(status_code=403)
+    if not _can_apply(request):
+        return JSONResponse(status_code=409, content={"error": "update_apply_unavailable"})
+    on_heartbeat = getattr(request.app.state, "on_heartbeat", None)
+    if on_heartbeat is not None:
+        on_heartbeat()  # unpacking must not be cut off by the idle shutdown
+    try:
+        kind = update_apply.apply(getattr(request.app.state, "private_environment", ()))
+    except update_apply.ApplyFailure as failure:
+        return JSONResponse(status_code=409, content={
+            "error": "update_apply_failed", "message": update_apply.MESSAGES[failure.code]})
+    request.app.state.request_shutdown()
+    return {"stage": "applied", "kind": kind}
 
 
 # Download and verify a newer release in the Windows desktop app (backend.update_download).

@@ -21,7 +21,7 @@ jobs:
   windows:
     name: Package (windows-x64)
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         shell: pwsh
@@ -50,6 +50,9 @@ jobs:
 
       - name: Test the installer (install, upgrade, uninstall)
         run: python release/smoke_test_installer.py (Get-ChildItem dist/*-setup.exe).FullName
+
+      - name: Test the in-app update (portable and installed)
+        run: python release/smoke_test_update.py
 
   macos:
     name: Package (macos-arm64-unsigned)

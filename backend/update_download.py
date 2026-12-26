@@ -1,10 +1,9 @@
 """Downloads and verifies a newer official release for the Windows desktop app.
 
-It never installs or runs anything. The user installs the verified ZIP the same way as
-a first download: close the app, extract the ZIP, open the new folder. That keeps
-Windows' own checks: the ZIP is marked as downloaded from the internet (Mark of the
-Web), so Windows SmartScreen checks the extracted program as it would after a browser
-download. The running app's files are never touched.
+This module never installs or runs anything; backend.update_apply does, only when the
+user asks. The downloaded file (the portable ZIP, or the setup file for a copy installed
+with Setup) is marked as downloaded from the internet (Mark of the Web), so Windows
+SmartScreen checks it as it would after a browser download.
 
 Only the file found by backend.update_check is fetched: its name, size, SHA-256 digest
 and download address come from GitHub's release API over verified HTTPS, and must match
@@ -48,10 +47,10 @@ MAX_ARCHIVE_ENTRIES = 20000
 MAX_UNPACKED_BYTES = 1024 * 1024 * 1024
 APP_EXE = "MySQL-DBA-Validator.exe"
 FILE_ATTRIBUTE_REPARSE_POINT = 0x400  # Windows attribute, in the low bits of external_attr
-_OWN_FILE = re.compile(r"MySQL-DBA-Validator-v(\d{1,4})\.(\d{1,4})\.(\d{1,4})-windows-x64\.zip(\.part)?\Z")
+_OWN_FILE = re.compile(r"MySQL-DBA-Validator-v(\d{1,4})\.(\d{1,4})\.(\d{1,4})-windows-x64(\.zip|-setup\.exe)(\.part)?\Z")
 
-IDLE, DOWNLOADING, VERIFYING, READY, FAILED, CANCELLED = (
-    "idle", "downloading", "verifying", "ready", "failed", "cancelled")
+IDLE, DOWNLOADING, VERIFYING, READY, FAILED, CANCELLED, APPLYING = (
+    "idle", "downloading", "verifying", "ready", "failed", "cancelled", "applying")
 ACTIVE = (DOWNLOADING, VERIFYING)
 
 MESSAGES = {
@@ -87,7 +86,7 @@ def updates_dir() -> Path:
 def snapshot() -> dict:
     """What the page shows: the stage, real byte counts, and an error code and message."""
     with _lock:
-        return {key: value for key, value in _state.items() if key != "path"}
+        return {key: value for key, value in _state.items() if key not in ("path", "sha256", "name")}
 
 
 def _set(**fields) -> None:
@@ -102,7 +101,7 @@ def start(asset: dict) -> bool:
     the same version is kept, not fetched again.
     """
     with _lock:
-        if _state["stage"] in ACTIVE:
+        if _state["stage"] in (*ACTIVE, APPLYING):
             return False
         path = _state.get("path")
         if (_state["stage"] == READY and _state.get("version") == asset["version"]
@@ -125,6 +124,25 @@ def ready_file() -> Optional[Path]:
     with _lock:
         path = _state.get("path") if _state["stage"] == READY else None
     return Path(path) if path is not None and Path(path).is_file() else None
+
+
+def claim_ready() -> Optional[dict]:
+    """The verified file, marked as being applied so that nothing else touches it: its
+    path, and the name, version and SHA-256 it was verified against. None when no file is
+    ready or one is already being applied."""
+    with _lock:
+        path = _state.get("path")
+        if _state["stage"] != READY or path is None or not Path(path).is_file():
+            return None
+        _state["stage"] = APPLYING
+        return {key: _state[key] for key in ("path", "name", "version", "sha256")}
+
+
+def release_claim() -> None:
+    """Applying failed: the file is ready again."""
+    with _lock:
+        if _state["stage"] == APPLYING:
+            _state["stage"] = READY
 
 
 def show_in_folder() -> bool:
@@ -187,7 +205,10 @@ def _run(asset: dict) -> None:
     try:
         _download(asset, directory, part)
         _set(stage=VERIFYING)
-        check_archive(part, asset["name"][:-len(".zip")])
+        if asset["name"].endswith(".zip"):
+            check_archive(part, asset["name"][:-len(".zip")])
+        else:
+            check_program(part)
         if _cancel.is_set():
             raise _Cancelled()
         try:
@@ -195,7 +216,7 @@ def _run(asset: dict) -> None:
         except OSError:
             raise UpdateFailure("storage")
         mark_from_internet(final, asset["url"])
-        _set(stage=READY, path=str(final), file=final.name)
+        _set(stage=READY, path=str(final), file=final.name, name=asset["name"], sha256=asset["sha256"])
     except _Cancelled:
         _remove(part)
         _remove(final)
@@ -256,7 +277,17 @@ def _download(asset: dict, directory: Path, part: Path) -> None:
         raise UpdateFailure("digest")
 
 
-def check_archive(path: Path, top: str) -> None:
+def check_program(path: Path) -> None:
+    """The setup file must be a Windows program. Its bytes were already matched to the digest."""
+    try:
+        with open(path, "rb") as handle:
+            if handle.read(2) != b"MZ":
+                raise UpdateFailure("archive")
+    except OSError:
+        raise UpdateFailure("storage")
+
+
+def check_archive(path, top: str) -> None:
     """The ZIP must be the release folder `top` and nothing else: no absolute, drive,
     backslash or '..' paths, no encryption, only plain files and folders (no symbolic
     links or reparse points, which extraction could follow out of the folder), a sane

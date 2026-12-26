@@ -63,7 +63,7 @@ export function sendHeartbeat(): void {
 }
 
 // Update check and in-app download (Windows). The page only asks its own server.
-export async function postUpdate(action: 'status' | 'download' | 'progress' | 'cancel' | 'show'): Promise<Json | null> {
+export async function postUpdate(action: 'status' | 'check' | 'download' | 'progress' | 'cancel' | 'show' | 'apply'): Promise<Json | null> {
 	try {
 		const response = await fetch('/api/update-' + action, { method: 'POST', cache: 'no-store' });
 		if (!(response.ok || response.status === 409)) return null;

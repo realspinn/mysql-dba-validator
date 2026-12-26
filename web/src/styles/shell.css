@@ -196,6 +196,7 @@ nav { display: grid; gap: 2px; }
 .update-body { display: grid; gap: 1px; min-width: 0; flex: 1; }
 .update-body h2 { margin: 0; font-size: 14px; }
 .update-note { color: var(--text-3); font-size: 12.5px; }
+.update-summary { margin: 4px 0 0; padding-left: 18px; color: var(--text-2, var(--text)); font-size: 12.5px; }
 .update-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .update-notice[data-stage="failed"] .ring-value { stroke: var(--critical); }
 .update-notice[data-stage="ready"] .ring-value, .update-notice[data-stage="updated"] .ring-value { stroke: var(--low); }

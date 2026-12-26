@@ -269,11 +269,11 @@ def test_the_working_directory_does_not_decide(monkeypatch, tmp_path):
     assert update_check.installed_edition() is True
 
 
-def test_the_portable_build_still_downloads_in_the_app_and_the_installed_one_never_does(monkeypatch, tmp_path):
+def test_both_the_portable_and_the_installed_build_download_in_the_app(monkeypatch, tmp_path):
     _frozen(monkeypatch, tmp_path / "portable", marker=False)
     assert update_check.in_app_download_supported() is True
     _frozen(monkeypatch, tmp_path / "installed", marker=True)
-    assert update_check.in_app_download_supported() is False
+    assert update_check.in_app_download_supported() is True
 
 
 def _status(monkeypatch):
