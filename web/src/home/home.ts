@@ -124,8 +124,11 @@ if (snowButton && greeting) {
 	const themeMenu = document.querySelector('.theme-menu');
 	const phone = window.matchMedia('(max-width: 640px)');
 	const place = () => {
+		// Moving an element drops its focus: give it back.
+		const focused = document.activeElement === snowButton;
 		if (phone.matches) bar?.append(snowButton);
 		else themeMenu?.before(snowButton);
+		if (focused) snowButton.focus({ preventScroll: true });
 	};
 	phone.addEventListener('change', place);
 	place();
