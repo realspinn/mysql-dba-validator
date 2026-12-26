@@ -316,18 +316,22 @@ exactly the official release page for that tag; every failure is
 computer (Windows x64 or macOS Apple Silicon) when exactly one valid one exists.
 `MDV_UPDATE_CHECK=off` disables it.
 
-In the packaged Windows app, **Update** downloads that ZIP through
+In the packaged Windows app, **Update** downloads that file through
 `backend/update_download.py` (`POST /api/update-download`, `-progress`,
-`-cancel`, `-show`): one download at a time into
-`%LOCALAPPDATA%\MySQLDBAValidator\updates\`, real byte progress, then size,
-SHA-256 and archive checks and the Mark of the Web. It never installs or runs
-it: the user extracts the ZIP and opens the new folder, and the new copy
-confirms its version. The running app's files are never replaced, because the
-portable app cannot safely replace itself while running. Elsewhere the page
-links to the release file for the browser to download. A build installed with the
-Windows setup file (it has `installed-by-setup.txt` beside its executables) never
-offers the ZIP or downloads anything: its notice links to the release page, and the
-user downloads and runs the new setup file. Details: [SECURITY.md](SECURITY.md).
+`-cancel`, `-show`): the ZIP for a portable copy, the setup file for one
+installed with Setup (it has `installed-by-setup.txt` beside its executables).
+One download at a time goes into `%LOCALAPPDATA%\MySQLDBAValidator\updates\`,
+with real byte progress, then size, SHA-256 and content checks and the Mark of
+the Web. `POST /api/update-check` checks again, at most once a minute.
+
+`backend/update_apply.py` (`POST /api/update-apply`) installs it after the user
+confirms, only in the windowed app. It starts the setup file, or unpacks the ZIP
+into a new folder beside the running one and starts that with `--after-update`,
+which every later version must accept: it waits for the port to free. The
+running app's files are never replaced; the app stops once Windows has accepted
+the start. The launcher's job object allows breakaway so the started process
+outlives it. Elsewhere the page links to the release file for the browser to
+download. Details: [SECURITY.md](SECURITY.md).
 
 ## Packaged application
 

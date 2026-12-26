@@ -263,7 +263,9 @@ def kill_with_parent(child: subprocess.Popen):
     if not job:
         return None
     info = ExtendedLimits()
-    info.BasicLimitInformation.LimitFlags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    # KILL_ON_JOB_CLOSE, and SILENT_BREAKAWAY_OK: the backend dies with the launcher, but
+    # what it starts for an update (Setup, the new version) must outlive both.
+    info.BasicLimitInformation.LimitFlags = 0x2000 | 0x1000
     if not kernel32.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info)):
         return None  # 9 = JobObjectExtendedLimitInformation
     if not kernel32.AssignProcessToJobObject(job, wintypes.HANDLE(int(child._handle))):
@@ -420,7 +422,18 @@ def pause_if_interactive() -> None:
 
 # ----------------------------------------------------------------------------- roles
 
-def run_backend() -> int:
+AFTER_UPDATE_FLAG = "--after-update"  # permanent: every later version must accept it
+AFTER_UPDATE_WAIT_SECONDS = 30.0
+SHUTDOWN_TIMEOUT_SECONDS = 10
+
+
+def wait_for_port_free(port: int, timeout: float) -> None:
+    deadline = time.monotonic() + timeout
+    while port_in_use(port) and time.monotonic() < deadline:
+        time.sleep(0.3)
+
+
+def run_backend(private_environment: Sequence[str] = ()) -> int:
     import uvicorn
     from backend.main import app
 
@@ -430,11 +443,15 @@ def run_backend() -> int:
         uvicorn.run(app, host=BACKEND_HOST, port=BACKEND_PORT, log_level="info")
         return 0
 
-    server = uvicorn.Server(uvicorn.Config(app, host=BACKEND_HOST, port=BACKEND_PORT, log_level="info"))
+    server = uvicorn.Server(uvicorn.Config(app, host=BACKEND_HOST, port=BACKEND_PORT, log_level="info",
+                                           timeout_graceful_shutdown=SHUTDOWN_TIMEOUT_SECONDS))
 
     if idle_timeout is not None:
         monitor = IdleMonitor()
         app.state.on_heartbeat = monitor.touch
+        # The windowed app can install an update: it then stops so files can be replaced.
+        app.state.private_environment = tuple(private_environment)
+        app.state.request_shutdown = lambda: setattr(server, "should_exit", True)
 
         def stop() -> None:
             print(f"No page heartbeat for {idle_timeout} seconds; stopping.", flush=True)
@@ -527,7 +544,7 @@ def run_windowed(argv: Sequence[str]) -> int:
     """
     from backend.version import APP_VERSION
 
-    unknown = [arg for arg in argv if arg != "--no-browser"]
+    unknown = [arg for arg in argv if arg not in ("--no-browser", AFTER_UPDATE_FLAG)]
     if unknown:
         show_error(f"Unknown option(s): {' '.join(unknown)}\n\nConnector options are accepted only by "
                    f"{console_executable_name()}.")
@@ -536,6 +553,8 @@ def run_windowed(argv: Sequence[str]) -> int:
 
     app_data = data_dir()
     app_data.mkdir(parents=True, exist_ok=True)
+    if AFTER_UPDATE_FLAG in argv:  # the previous version is closing
+        wait_for_port_free(BACKEND_PORT, AFTER_UPDATE_WAIT_SECONDS)
     if port_in_use(BACKEND_PORT):
         running = running_validator_version()
         if running == APP_VERSION:
@@ -603,9 +622,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         return main_windowed(argv)
     args = _argument_parser().parse_args(argv)
     app_data = data_dir()
+    before = set(os.environ)
     env_loaded = isolate_dotenv(app_data / ".env")
     if getattr(args, "run_backend"):
-        return run_backend()
+        return run_backend(sorted(set(os.environ) - before))
     app_data.mkdir(parents=True, exist_ok=True)
     return run_app(args, app_data, env_loaded)
 

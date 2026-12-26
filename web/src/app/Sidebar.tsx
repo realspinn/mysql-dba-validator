@@ -24,9 +24,10 @@ interface Props {
 	onAmbient: () => void;
 	season: SeasonState;
 	onSnow: () => void;
+	onCheckUpdates?: () => void; // the desktop app only
 }
 
-export function Sidebar({ views, view, onView, onNewReview, context, contextOn, theme, onTheme, ambient, onAmbient, season, onSnow }: Props) {
+export function Sidebar({ views, view, onView, onNewReview, context, contextOn, theme, onTheme, ambient, onAmbient, season, onSnow, onCheckUpdates }: Props) {
 	return (
 		<aside className="sidebar" aria-label="Application">
 			<div className="brand">
@@ -66,6 +67,11 @@ export function Sidebar({ views, view, onView, onNewReview, context, contextOn, 
 					<Icon name={ambient ? 'pause' : 'play'} />
 					{ambient ? 'Pause background motion' : 'Resume background motion'}
 				</button>
+				{onCheckUpdates && (
+					<button type="button" className="btn btn-quiet btn-sm check-updates" onClick={onCheckUpdates}>
+						<Icon name="arrowDown" />Check for updates
+					</button>
+				)}
 			</div>
 		</aside>
 	);

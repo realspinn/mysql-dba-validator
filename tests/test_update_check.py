@@ -353,7 +353,7 @@ def test_the_content_security_policy_is_unchanged():
 def test_the_page_asks_only_its_own_backend_and_writes_text_not_html():
     local, notice, rules = source("api/local.ts"), source("app/UpdateNotice.tsx"), source("app/updates.ts")
     assert "fetch('/api/update-' + action, { method: 'POST', cache: 'no-store' })" in local
-    assert "action: 'status' | 'download' | 'progress' | 'cancel' | 'show'" in local
+    assert "action: 'status' | 'check' | 'download' | 'progress' | 'cancel' | 'show' | 'apply'" in local
     page = all_source()
     assert "api.github.com" not in page
     for text in (notice, rules):
@@ -365,7 +365,7 @@ def test_the_page_asks_only_its_own_backend_and_writes_text_not_html():
         for secret in ("password", "username", "credentials", "sessionToken", "pairing", "CONNECTOR_URL"):
             assert secret not in text, secret
     # Not in the online demo.
-    assert "{!PUBLIC_DEMO && <UpdateNotice />}" in source("app/App.tsx")
+    assert "{!PUBLIC_DEMO && <UpdateNotice checkRequest={updateCheck} />}" in source("app/App.tsx")
 
 
 # ---------------------------------------------------------------- the page (headless Chrome)
@@ -548,6 +548,41 @@ const storage = key => { try { return frame.contentWindow.localStorage.getItem(k
   await settle();
   OUT.calls = frame.contentWindow.__calls.filter(([path]) => path !== '/api/heartbeat' && path !== '/api/update-status');
   OUT.allCalls = frame.contentWindow.__calls;
+  // Installing: nothing is applied until "Install and close".
+  await open({ ...WINDOWS, can_apply: true });
+  answers()['/api/update-download'] = { stage: 'ready', version: '0.7.0', file: 'x.zip' };
+  button('Update').click();
+  await settle();
+  const names = () => [...notice().querySelectorAll('button')].map(b => b.textContent);
+  const applies = () => frame.contentWindow.__calls.filter(([path]) => path === '/api/update-apply').length;
+  const step = () => ({ stage: view().stage, title: view().title, detail: view().detail, buttons: names(), applies: applies() });
+  OUT.install = { ready: step() };
+  button('Install').click();
+  await settle();
+  OUT.install.confirm = step();
+  button('Back').click();
+  await settle();
+  OUT.install.back = step();
+  answers()['/api/update-apply'] = { error: 'update_apply_failed', stage: 'ready', message: 'Windows did not start the update.' };
+  button('Install').click();
+  await settle();
+  button('Install and close').click();
+  await settle();
+  OUT.install.refused = step();
+  answers()['/api/update-apply'] = { error: 'update_apply_failed', stage: 'failed', message: 'The downloaded file changed.' };
+  button('Install').click();
+  await settle();
+  button('Install and close').click();
+  await settle();
+  OUT.install.badFile = step();
+  button('Try again').click();
+  await settle();
+  answers()['/api/update-apply'] = { stage: 'applied', kind: 'portable' };
+  button('Install').click();
+  await settle();
+  button('Install and close').click();
+  await settle();
+  OUT.install.applied = step();
   // Failure, retry, cancellation and an answer for another version.
   await open(WINDOWS);
   answers()['/api/update-download'] = { stage: 'failed', version: '0.7.0', error: 'digest',
@@ -785,11 +820,26 @@ def test_an_unknown_total_shows_no_percentage(banner):
     assert unknown["detail"] == "5.0 MB" and "%" not in unknown["detail"]
 
 
+def test_nothing_is_applied_before_the_user_confirms(banner):
+    steps = banner["install"]
+    assert steps["ready"]["buttons"] == ["Later", "Install", "Show in folder"] and steps["ready"]["applies"] == 0
+    confirm = steps["confirm"]
+    assert confirm["title"] == "Install 0.7.0?" and confirm["buttons"] == ["Back", "Install and close"]
+    assert confirm["detail"].startswith("The app will close.") and confirm["applies"] == 0
+    assert steps["back"]["stage"] == "ready" and steps["back"]["applies"] == 0
+    refused = steps["refused"]
+    assert refused["applies"] == 1 and refused["detail"] == "Windows did not start the update."
+    assert refused["buttons"] == ["Later", "Install", "Show in folder"]
+    bad = steps["badFile"]
+    assert bad["title"] == "Update not installed" and bad["buttons"] == ["Later", "Try again"] and bad["applies"] == 2
+    assert steps["applied"]["stage"] == "applied" and steps["applied"]["applies"] == 3
+
+
 def test_verification_is_a_separate_unmeasured_stage(banner):
     verify = banner["verifying"]
     assert verify["title"] == "Verifying download" and verify["stage"] == "verifying"
     assert verify["indeterminate"] is True and verify["valuenow"] is None
-    assert verify["detail"] == "Checking the size, the SHA-256 digest from GitHub and the archive contents."
+    assert verify["detail"] == "Checking the size, the SHA-256 digest from GitHub and the file contents."
     assert verify["secondary"] == "Cancel"
 
 

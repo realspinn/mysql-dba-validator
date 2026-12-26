@@ -123,7 +123,7 @@ def test_public_pages_and_assets(public):
     assert demo.status_code == 200 and '<html lang="en" data-public-demo>' in demo.text
     # The page (React) shows the privacy notice whenever the server marks it as the demo.
     app_source = (backend_main.FRONTEND_DIR.parent / "web" / "src" / "app" / "App.tsx").read_text(encoding="utf-8")
-    notice = " ".join(app_source[app_source.index("{PUBLIC_DEMO && ("):app_source.index("{!PUBLIC_DEMO && <UpdateNotice />}")].split())
+    notice = " ".join(app_source[app_source.index("{PUBLIC_DEMO && ("):app_source.index("{!PUBLIC_DEMO && <UpdateNotice checkRequest={updateCheck} />}")].split())
     assert ("<strong>Online demo:</strong> SQL is sent to the hosted server for static analysis. Do not paste "
             "confidential company scripts, credentials or production-sensitive information. Real "
             "database connections are available only in the downloaded application.") in notice

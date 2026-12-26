@@ -29,6 +29,7 @@ import re
 import ssl
 import sys
 import threading
+import time
 import urllib.request
 from pathlib import Path
 from typing import Any, Optional
@@ -49,6 +50,8 @@ REQUEST_HEADERS = {
     "User-Agent": f"MySQL-DBA-Validator/{APP_VERSION}",
 }
 TIMEOUT_SECONDS = 5
+RECHECK_SECONDS = 60  # "Check for updates": at most one request in this time
+SUMMARY_LINES, SUMMARY_LINE_CHARS = 5, 160
 MAX_RESPONSE_BYTES = 256 * 1024
 OFF_SWITCH = "MDV_UPDATE_CHECK"
 
@@ -65,6 +68,7 @@ _lock = threading.Lock()
 _result: Optional[dict] = None
 # The checked file for this computer, with its digest, for backend.update_download.
 _asset: Optional[dict] = None
+_checked_at = 0.0
 
 # Where this build runs -> (asset name suffix, how it is shown). The Windows build is
 # x64 only (it also runs on Windows on Arm through emulation); the macOS build is Apple
@@ -97,15 +101,13 @@ def installed_edition() -> bool:
 
 
 def in_app_download_supported() -> bool:
-    """Only the packaged portable Windows app downloads an update itself (backend.update_download).
-    An installed build (installed_edition) never does: it is sent to the release page, where
-    the user downloads the setup file, closes the app and runs it. A ZIP is never offered to it.
+    """The packaged Windows app downloads an update itself (backend.update_download): the ZIP
+    for a portable copy, the setup file for one installed with Setup (installed_edition).
 
     Everywhere else the page links to the file and the browser downloads it, so the
     operating system's own checks for downloaded files (Gatekeeper on macOS) apply.
     """
-    return (sys.platform == "win32" and bool(getattr(sys, "frozen", False)) and bool(os.environ.get("LOCALAPPDATA"))
-            and not installed_edition())
+    return sys.platform == "win32" and bool(getattr(sys, "frozen", False)) and bool(os.environ.get("LOCALAPPDATA"))
 
 
 def enabled() -> bool:
@@ -114,12 +116,29 @@ def enabled() -> bool:
 
 def check_for_update() -> dict:
     """The update state for the page; the first call per process does the one request."""
-    global _result
+    global _result, _checked_at
     if not enabled():
         return {"state": DISABLED}
     with _lock:  # concurrent first calls wait for the one request instead of repeating it
         if _result is None:
-            _result = _check()
+            _result, _checked_at = _check(), time.monotonic()
+        return dict(_result)
+
+
+def check_again() -> dict:
+    """The user asked: check now, unless the last request was under a minute ago. A failed
+    check keeps an update already found, and its file."""
+    global _result, _checked_at, _asset
+    if not enabled():
+        return {"state": DISABLED}
+    with _lock:
+        if _result is None or time.monotonic() - _checked_at >= RECHECK_SECONDS:
+            asset = _asset
+            found, _checked_at = _check(), time.monotonic()
+            if found["state"] == UNAVAILABLE and _result is not None and _result["state"] == UPDATE_AVAILABLE:
+                _asset = asset
+            else:
+                _result = found
         return dict(_result)
 
 
@@ -142,7 +161,23 @@ def _open(request: urllib.request.Request):
     return opener.open(request, timeout=TIMEOUT_SECONDS)
 
 
+def _summary(body: Any) -> list[str]:
+    """The first few list items of the release notes, as plain text."""
+    lines: list[str] = []
+    for line in body.splitlines() if isinstance(body, str) else []:
+        if line.startswith(("- ", "* ")):
+            text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", line[2:])
+            text = re.sub(r"[`*_]", "", text).strip()
+            if text:
+                lines.append(text[:SUMMARY_LINE_CHARS])
+        if len(lines) == SUMMARY_LINES:
+            break
+    return lines
+
+
 def _check() -> dict:
+    global _asset
+    _asset = None
     current = _version(APP_VERSION)
     if current is None:
         return {"state": UNAVAILABLE}
@@ -166,8 +201,10 @@ def _check() -> dict:
         # The installed version, so a freshly updated copy can confirm what it runs.
         return {"state": UP_TO_DATE, "current": APP_VERSION}
     result = {"state": UPDATE_AVAILABLE, "current": APP_VERSION, "version": tag[1:], "url": RELEASE_PAGE + tag}
-    global _asset
-    _asset = None if installed_edition() else platform_asset(release, tag[1:])
+    summary = _summary(release.get("body"))
+    if summary:
+        result["summary"] = summary
+    _asset = platform_asset(release, tag[1:], setup=installed_edition())
     if installed_edition():
         result["installed"] = True  # the page then says to download the setup file
     if _asset is not None:
@@ -178,13 +215,16 @@ def _check() -> dict:
     return result
 
 
-def platform_asset(release: dict, version: str, build: Optional[tuple[str, str]] = None) -> Optional[dict]:
+def platform_asset(release: dict, version: str, build: Optional[tuple[str, str]] = None,
+                   setup: bool = False) -> Optional[dict]:
     """The release file for this computer, or None when there is not exactly one valid one."""
     build = platform_build() if build is None else build
     assets = release.get("assets")
     if build is None or not isinstance(assets, list):
         return None
-    name = f"MySQL-DBA-Validator-v{version}-{build[0]}.zip"
+    if setup and build != WINDOWS:
+        return None
+    name = f"MySQL-DBA-Validator-v{version}-{build[0]}" + ("-setup.exe" if setup else ".zip")
     matches = [asset for asset in assets if isinstance(asset, dict) and asset.get("name") == name]
     if len(matches) != 1:
         return None
