@@ -904,5 +904,6 @@ def test_package_check_builds_and_smoke_tests_like_the_release(package_job, rele
     packaging = [s for s in _release_scripts(release) if s != "check_pytest_skips"]
     assert _release_scripts(package) == packaging
     # Windows: the installer is built and tested from the already smoke-tested folder, last.
-    tail = ["smoke_test_artifact", "build_installer", "smoke_test_installer"] if package_job == "windows" else None
-    assert packaging[-3:] == tail if tail else packaging[-1].startswith("smoke_test_")
+    tail = (["smoke_test_artifact", "build_installer", "smoke_test_installer", "smoke_test_update"]
+            if package_job == "windows" else None)
+    assert packaging[-4:] == tail if tail else packaging[-1].startswith("smoke_test_")
