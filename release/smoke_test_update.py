@@ -16,8 +16,9 @@ including the download checks and backend.update_apply, is the code being releas
 
 Nothing from the test stand-in is ever part of a release. Installs for the current user, so
 it refuses to run outside GitHub Actions unless --allow-local is given. Needs Windows, Inno
-Setup, network access to PyPI and free ports 8420 and 8765. Not covered: SmartScreen and
-other prompts a person sees, and clicking through the setup wizard.
+Setup, network access to PyPI and free ports 8420 and 8765. Windows'
+"Open File - Security Warning" prompt is answered as a user would: first Cancel, then Run.
+Not covered: SmartScreen (off on the runner) and clicking through the setup wizard.
 """
 
 from __future__ import annotations
@@ -128,39 +129,41 @@ def stop_under(folder: Path) -> None:
     smoke.wait_until(lambda: not smoke.port_open(8420), 30)
 
 
-def open_windows() -> list[str]:
-    """Visible top-level windows with their button and text labels (diagnostics)."""
+PROMPT = "Open File - Security Warning"  # Windows asks before running an unsigned download
+BM_CLICK = 0x00F5
+
+
+def answer_prompt(button: str) -> bool:
+    """Press `button` on the Windows security prompt, as the user would. True when it was there."""
     import ctypes
     from ctypes import wintypes
     user32 = ctypes.windll.user32
     proto = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    pressed: list[bool] = []
 
-    def text(handle, call=user32.GetWindowTextW) -> str:
+    def text(handle) -> str:
         buffer = ctypes.create_unicode_buffer(256)
-        call(handle, buffer, 256)
+        user32.GetWindowTextW(handle, buffer, 256)
         return buffer.value
 
-    found: list[str] = []
+    def child(handle, _):
+        if text(handle).replace("&", "") == button:
+            user32.PostMessageW(handle, BM_CLICK, 0, 0)
+            pressed.append(True)
+        return True
 
     def each(handle, _):
-        if user32.IsWindowVisible(handle) and text(handle):
-            labels: list[str] = []
-
-            def child(inner, _):
-                if text(inner):
-                    labels.append(text(inner))
-                return True
-
+        if user32.IsWindowVisible(handle) and text(handle) == PROMPT:
+            user32.SetForegroundWindow(handle)
             user32.EnumChildWindows(handle, proto(child), 0)
-            found.append(f"{text(handle)!r} [{text(handle, user32.GetClassNameW)}] {labels[:12]}")
         return True
 
     user32.EnumWindows(proto(each), 0)
-    return found
+    return bool(pressed)
 
 
-def apply_and_watch() -> tuple[int, dict]:
-    """Ask the app to apply; if it has not answered in a while, report what is on screen."""
+def apply_answering(button: str) -> tuple[int, dict, bool]:
+    """Ask the app to apply and answer Windows' prompt: (status, answer, prompt seen)."""
     result: list[tuple[int, dict]] = []
 
     def ask():
@@ -169,22 +172,18 @@ def apply_and_watch() -> tuple[int, dict]:
         except OSError as error:
             result.append((0, {"error": str(error)}))
 
-    before = set(open_windows())
     worker = threading.Thread(target=ask, daemon=True)
     worker.start()
-    for seconds in (20, 60):
-        worker.join(seconds)
-        if not worker.is_alive():
-            break
-        print("  apply has not answered; new windows:", flush=True)
-        for window in sorted(set(open_windows()) - before):
-            print("    " + window, flush=True)
-    worker.join()
-    return result[0]
+    seen = False
+    while worker.is_alive():
+        worker.join(2)
+        if worker.is_alive():
+            seen = answer_prompt(button) or seen
+    return (*result[0], seen)
 
 
 def download_and_apply(exe: Path, env: dict, cwd: Path) -> dict:
-    """Start the old windowed app and drive the update as its page would."""
+    """Start the old windowed app and drive the update as its page and its user would."""
     proc = smoke.start_windowed(exe, env, cwd)
     check("old version starts", smoke.wait_until(lambda: running_version() == OLD_VERSION, 90), running_version())
     _, found = post("status")
@@ -195,7 +194,12 @@ def download_and_apply(exe: Path, env: dict, cwd: Path) -> dict:
     state: dict = {}
     smoke.wait_until(lambda: (state.update(post("progress")[1]), state.get("stage") in ("ready", "failed"))[1], 180)
     check("download is verified", state.get("stage") == "ready", state)
-    status, answer = apply_and_watch()
+    status, answer, seen = apply_answering("Cancel")
+    check("Windows asks before running the downloaded file", seen)
+    check("declining changes nothing: the old app keeps running and the download stays ready",
+          status == 409 and answer.get("stage") == "ready" and proc.poll() is None
+          and running_version() == OLD_VERSION, (status, answer))
+    status, answer, _ = apply_answering("Run")
     check("apply is accepted", status == 200 and answer.get("stage") == "applied", answer)
     check("the old app closes itself", smoke.wait_until(lambda: proc.poll() is not None, 60), proc.poll())
     return answer

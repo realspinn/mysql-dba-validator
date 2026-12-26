@@ -44,8 +44,8 @@ const readyDetail = (o: Offer) => o.canApply
 	: o.installed ? 'Close MySQL DBA Validator, then run the setup file. Your saved settings are kept.'
 		: 'Close MySQL DBA Validator, extract the ZIP, then open MySQL-DBA-Validator.exe in the new folder. Your saved settings are kept.';
 
-const confirmDetail = (o: Offer) => 'The app will close. ' + (o.installed
-	? 'The setup window opens; Windows may show a prompt behind the browser or on the taskbar. If you cancel setup, open the app again from the Start menu.'
+const confirmDetail = (o: Offer) => 'The app will close. Windows asks you to confirm, because the app is not code signed: choose Run. The prompt may be behind the browser or on the taskbar. ' + (o.installed
+	? 'Then the setup window opens. If you cancel setup, open the app again from the Start menu.'
 	: 'The new version is unpacked into a new folder beside this one and opened; this folder is kept. Your existing shortcuts still open this folder.');
 
 export function UpdateNotice({ checkRequest }: { checkRequest: number }) {

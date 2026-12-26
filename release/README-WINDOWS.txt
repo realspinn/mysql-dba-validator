@@ -80,8 +80,9 @@ Nothing runs until you choose Install and confirm. The app then closes:
   - portable ZIP: the new version is unpacked into a new folder beside this one
     and opened. This folder is kept, so you can go back to it; delete it once
     the new version works. Existing shortcuts still open the old folder.
-Windows may ask you to confirm, because the files are not code signed. The
-prompt can appear behind the browser. In the Console edition, and for versions
+Windows asks you to confirm ("The publisher could not be verified"), because
+the app is not code signed: choose Run. Cancel leaves the current version
+running. The prompt can appear behind the browser. In the Console edition, and for versions
 up to v0.12.2, Update only downloads: close the app, then run the setup file or
 extract the ZIP yourself.
 Going back after a Setup update: uninstall, then run the previous setup file.
