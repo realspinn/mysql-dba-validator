@@ -255,6 +255,8 @@ def desktop_checks(app_dir: Path, exe: Path, env: dict, cwd: Path, data: Path, v
         check("no browser was opened", desktop_probe.browser_process_ids() <= browsers)
         check("closing the window ends the program", window.close(), window.proc.poll())
         check("closing the window ends the backend", wait_until(lambda: not engines(), 20), engines())
+        check("closing the window ends its WebView2 processes",
+              wait_until(lambda: not desktop_probe.webview_processes(data), 30), desktop_probe.webview_processes(data))
     finally:
         window.kill()
 

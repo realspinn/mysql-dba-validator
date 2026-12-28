@@ -197,6 +197,15 @@ def process_ids(folder: Path, name: str) -> list[int]:
     return [int(line) for line in out.stdout.split()]
 
 
+def webview_processes(data: Path) -> list[int]:
+    """WebView2 processes still using this data folder's browser profile."""
+    script = ("Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | Where-Object "
+              "{ $_.CommandLine -like ('*' + $env:MDV_PROBE_DATA + '*') } | ForEach-Object { $_.ProcessId }")
+    out = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], capture_output=True,
+                         text=True, env={**os.environ, "MDV_PROBE_DATA": str(data / "webview")}, timeout=60)
+    return [int(line) for line in out.stdout.split()]
+
+
 def loopback_listeners(pid: int) -> list[str]:
     """Local addresses a process is listening on."""
     script = (f"Get-NetTCPConnection -State Listen -OwningProcess {int(pid)} -ErrorAction SilentlyContinue "
