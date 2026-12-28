@@ -287,6 +287,66 @@ def desktop_checks(app_dir: Path, exe: Path, env: dict, cwd: Path, data: Path, v
     check("the desktop log holds no submitted SQL or token header", "DELETE FROM" not in log and "x-mdv-token" not in log.lower())
 
 
+def desktop_outside_world(app_dir: Path, exe: Path, env: dict, cwd: Path) -> None:
+    """The window with the connector, with links to other sites, and with no network."""
+    console = app_dir / "MySQL-DBA-Validator Console.exe"
+    connector = App(console, env, cwd)
+    window = None
+    try:
+        check("Console edition starts beside the desktop window's data", connector.wait_ready(), connector.output()[-800:])
+        window = desktop_probe.Window(exe, env, cwd)
+        check("desktop window starts while the Console edition runs", window.wait_ready(), window.proc.poll())
+        # The page's own cross-origin requests: CORS, the CSP and Chromium's rules for
+        # requests to this computer all apply, as when a user presses Pair.
+        try:
+            paired = window.evaluate(
+                f"fetch('{CONNECTOR}/pair', {{method: 'POST', headers: {{'Content-Type': 'application/json'}}, "
+                f"body: JSON.stringify({{pairing_token: {json.dumps(connector.pairing_code())}}})}})"
+                ".then(async r => { const answer = await r.json(); return fetch("
+                f"'{CONNECTOR}/company/targets', {{headers: {{Authorization: 'Bearer ' + answer.session_token}}}})"
+                ".then(async t => [r.status, t.status, await t.text()]) }).catch(e => ['blocked', String(e)])", 30)
+        except OSError as error:
+            paired = ["no answer", str(error)]
+        check("desktop window: pairs with the connector and lists the approved target",
+              paired[:2] == [200, 200] and "t-dns" in paired[2], str(paired)[:300])
+
+        before = desktop_probe.browser_process_ids()
+        window.evaluate("window.open('https://example.com/'), 1")
+        check("an external https link opens in the default browser",
+              wait_until(lambda: desktop_probe.browser_process_ids() - before, 45))
+        window.evaluate("setTimeout(() => { location.href = 'https://example.org/' }, 0), 1")
+        time.sleep(5)
+        check("the window itself stays on the application's page",
+              window.evaluate("location.origin") == "http://mdv.localhost")
+    finally:
+        if window is not None:
+            window.close()
+            window.kill()
+        connector.stop_graceful()
+
+    # No network for the program: outbound connections of the engine are blocked by the
+    # Windows firewall (loopback is not filtered). Needs administrator rights, as on a runner.
+    rule = "mdv-smoke-offline"
+    added = subprocess.run(["netsh", "advfirewall", "firewall", "add", "rule", f"name={rule}", "dir=out",
+                            "action=block", f"program={console}"], capture_output=True).returncode == 0
+    if not added:
+        print("NOT VERIFIED offline behaviour: no right to add a firewall rule", flush=True)
+        return
+    window = desktop_probe.Window(exe, env, cwd)
+    try:
+        check("offline: the desktop window starts", window.wait_ready(), window.proc.poll())
+        status, answer = window.fetch("POST", "/api/validate", {"sql": "DELETE FROM users"})
+        check("offline: local SQL analysis works",
+              status == 200 and answer.get("overall_risk_level") in {"HIGH", "CRITICAL"}, (status, answer))
+        status, answer = window.fetch("POST", "/api/update-check", timeout=60)
+        check("offline: the update check says it is unavailable",
+              status == 200 and answer.get("state") == "unavailable", (status, answer))
+    finally:
+        window.close()
+        window.kill()
+        subprocess.run(["netsh", "advfirewall", "firewall", "delete", "rule", f"name={rule}"], capture_output=True)
+
+
 def main() -> int:
     if len(sys.argv) != 2:
         sys.exit(__doc__)
@@ -481,6 +541,7 @@ def main() -> int:
 
     # ------------------------------------------------------------------ desktop window
     desktop_checks(app_dir, windowed_exe, env, cwd, data, version)
+    desktop_outside_world(app_dir, windowed_exe, env, cwd)
 
     # ------------------------------------------------------------------ persistent state + leaks
     after = tree(app_dir)
