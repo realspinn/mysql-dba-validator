@@ -1,0 +1,32 @@
+# The Windows desktop window (release/build_windows.py builds it). The engine is the
+# Python backend beside it; this only shows its page and forwards the page's requests.
+[package]
+name = "mdv-desktop"
+version = "0.0.0"  # the shipped version comes from backend/version.py
+edition = "2021"
+publish = false
+
+[dependencies]
+tauri = { version = "2", features = ["custom-protocol"] }
+ureq = { version = "3", default-features = false }
+getrandom = "0.3"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_JobObjects",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[build-dependencies]
+tauri-build = "2"
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
+panic = "abort"

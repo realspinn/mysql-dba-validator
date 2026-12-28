@@ -1,0 +1,8 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "MySQL DBA Validator",
+  "identifier": "io.github.realspinn.mysql-dba-validator",
+  "build": {},
+  "app": { "windows": [], "security": { "capabilities": [] }, "withGlobalTauri": false },
+  "bundle": { "active": false, "icon": ["../release/mysql-dba-validator.ico"] }
+}

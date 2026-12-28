@@ -1,0 +1,350 @@
+//! MySQL DBA Validator's Windows desktop window.
+//!
+//! The engine is the existing Python backend, run from the Console executable beside this
+//! one (`--desktop-backend`, release/launcher.py). It listens on a loopback port it picks
+//! itself and answers only requests carrying this run's token. The window shows
+//! http://mdv.localhost/, a scheme handled here: each request is forwarded to the backend
+//! with the token added, so the page never sees the token, its origin (and so its saved
+//! settings) stays the same whatever the port is, and no cross-origin access is needed.
+//! The page is given no Tauri capability and there are no commands.
+#![cfg_attr(not(test), windows_subsystem = "windows")]
+
+use std::io::{BufRead, BufReader};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use tauri::webview::NewWindowResponse;
+use tauri::{http, AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+
+mod win;
+
+const TITLE: &str = "MySQL DBA Validator";
+const ENGINE: &str = "MySQL-DBA-Validator Console.exe";
+const PAGE: &str = "http://mdv.localhost/";
+const PAGE_ORIGIN: &str = "http://mdv.localhost";
+const TOKEN_HEADER: &str = "x-mdv-token";
+const START_TIMEOUT: Duration = Duration::from_secs(60);
+const AFTER_UPDATE_WAIT: Duration = Duration::from_secs(30);
+
+#[derive(Clone)]
+enum State {
+    Starting,
+    Ready(u16),
+    Failed(String),
+}
+
+struct Backend {
+    state: Mutex<State>,
+    token: String,
+    agent: ureq::Agent,
+    log: PathBuf,
+}
+
+impl Backend {
+    fn state(&self) -> State {
+        self.state.lock().unwrap().clone()
+    }
+
+    fn set(&self, state: State) {
+        *self.state.lock().unwrap() = state;
+    }
+}
+
+fn new_agent() -> ureq::Agent {
+    ureq::Agent::config_builder()
+        // Never through a proxy from the environment: requests carry the token, the
+        // submitted SQL and any MySQL password, and go to this computer only.
+        .proxy(None)
+        .max_redirects(0)
+        .http_status_as_error(false)
+        .build()
+        .into()
+}
+
+fn new_token() -> String {
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes).expect("the system random source");
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn data_dir() -> Option<PathBuf> {
+    std::env::var_os("LOCALAPPDATA").map(|base| PathBuf::from(base).join("MySQLDBAValidator"))
+}
+
+fn main() {
+    let version = env!("MDV_APP_VERSION");
+    let after_update = std::env::args().any(|a| a == "--after-update"); // every version must accept it
+    let Some(data) = data_dir() else {
+        return win::error(TITLE, "This computer has no local application data folder (LOCALAPPDATA).");
+    };
+
+    let running_file = data.join("desktop-version.txt");
+    if !win::single_instance(after_update.then_some(AFTER_UPDATE_WAIT)) {
+        let running = std::fs::read_to_string(&running_file).unwrap_or_default();
+        if after_update || (!running.is_empty() && running != version) {
+            win::error(TITLE, &format!(
+                "{TITLE} {running} is still running, so version {version} cannot start yet.\n\nClose that window first, then open this copy again."
+            ));
+        } else {
+            win::focus(TITLE);
+        }
+        return;
+    }
+
+    if tauri::webview_version().is_err() {
+        return win::error(TITLE, &format!(
+            "{TITLE} needs the Microsoft Edge WebView2 Runtime, which is part of Windows 11 and of up to date Windows 10.\n\nInstall it from https://developer.microsoft.com/microsoft-edge/webview2/ and open the app again."
+        ));
+    }
+    let engine = match std::env::current_exe().map(|exe| exe.with_file_name(ENGINE)) {
+        Ok(path) if path.is_file() => path,
+        _ => return win::error(TITLE, &format!(
+            "{TITLE} {version} cannot start: {ENGINE} is missing from the program folder. Install it again, or extract the whole release zip again."
+        )),
+    };
+    if let Err(error) = std::fs::create_dir_all(data.join("logs")) {
+        return win::error(TITLE, &format!("Cannot write to {}: {error}", data.display()));
+    }
+    let _ = std::fs::write(&running_file, version);
+
+    let backend = Arc::new(Backend {
+        state: Mutex::new(State::Starting),
+        token: new_token(),
+        agent: new_agent(),
+        log: data.join("logs").join("desktop.log"),
+    });
+    let proxy = backend.clone();
+    let webview_data = data.join("webview");
+
+    let run = tauri::Builder::default()
+        .register_asynchronous_uri_scheme_protocol("mdv", move |_, request, responder| {
+            let backend = proxy.clone();
+            std::thread::spawn(move || responder.respond(answer(&backend, request)));
+        })
+        .setup(move |app| {
+            let url: tauri::Url = "mdv://localhost/".parse()?;
+            WebviewWindowBuilder::new(app, "main", WebviewUrl::CustomProtocol(url))
+                .title(TITLE)
+                .inner_size(1280.0, 860.0)
+                .min_inner_size(900.0, 600.0)
+                .data_directory(webview_data)
+                // The app stays on its own page; https links go to the default browser.
+                .on_navigation(|url| {
+                    let own = url.scheme() == "mdv" || (url.scheme() == "http" && url.host_str() == Some("mdv.localhost"));
+                    if !own && url.scheme() == "https" {
+                        win::open(url.as_str());
+                    }
+                    own
+                })
+                .on_new_window(|url, _| {
+                    if url.scheme() == "https" {
+                        win::open(url.as_str());
+                    }
+                    NewWindowResponse::Deny
+                })
+                .build()?;
+            let handle = app.handle().clone();
+            let backend = backend.clone();
+            std::thread::spawn(move || run_engine(&engine, &data, &backend, &handle));
+            Ok(())
+        })
+        .run(tauri::generate_context!());
+    if let Err(error) = run {
+        win::error(TITLE, &format!("{TITLE} could not start: {error}"));
+    }
+}
+
+/// Start the backend, wait until it answers, then watch it until it exits.
+fn run_engine(engine: &Path, data: &Path, backend: &Backend, app: &AppHandle) {
+    let mut child = match start(engine, data, &backend.token) {
+        Ok(child) => child,
+        Err(error) => return backend.set(State::Failed(format!("The analysis engine could not be started: {error}"))),
+    };
+    match ready(&mut child, backend) {
+        Ok(port) => backend.set(State::Ready(port)),
+        Err(error) => {
+            let _ = child.kill();
+            return backend.set(State::Failed(error));
+        }
+    }
+    match child.wait() {
+        // The backend stops itself only after an update has been started.
+        Ok(status) if status.success() => app.exit(0),
+        result => {
+            let code = result.ok().and_then(|s| s.code()).unwrap_or(-1);
+            backend.set(State::Failed(format!("The analysis engine stopped unexpectedly (exit code {code}).")));
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.eval("location.reload()");
+            }
+        }
+    }
+}
+
+/// Suspended, put in a job that ends it with this process, then resumed: the backend
+/// cannot outlive the window, however the window ends. What it starts for an update
+/// (Setup, the new version) breaks away from the job and survives.
+fn start(engine: &Path, data: &Path, token: &str) -> std::io::Result<Child> {
+    use std::os::windows::process::CommandExt;
+    let mut command = Command::new(engine);
+    command
+        .arg("--desktop-backend")
+        .current_dir(data)
+        .env("MDV_DESKTOP_TOKEN", token)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .creation_flags(win::SUSPENDED_WITHOUT_WINDOW);
+    let mut child = command.spawn()?;
+    if let Err(error) = win::bind_to_this_process(&child).and_then(|()| win::resume(child.id())) {
+        let _ = child.kill();
+        return Err(error);
+    }
+    Ok(child)
+}
+
+/// The port the backend printed, once /api/health answers on it with this run's token.
+fn ready(child: &mut Child, backend: &Backend) -> Result<u16, String> {
+    let deadline = Instant::now() + START_TIMEOUT;
+    let output = child.stdout.take().ok_or("no output from the analysis engine")?;
+    let (send, receive) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut line = String::new();
+        let _ = BufReader::new(output).read_line(&mut line);
+        let _ = send.send(line);
+    });
+    let line = receive.recv_timeout(START_TIMEOUT).map_err(|_| "The analysis engine did not start in time.")?;
+    let port: u16 = line.trim().strip_prefix("MDV_PORT=").and_then(|p| p.parse().ok())
+        .ok_or("The analysis engine did not start.")?;
+    let health = format!("http://127.0.0.1:{port}/api/health");
+    while Instant::now() < deadline {
+        if child.try_wait().ok().flatten().is_some() {
+            return Err("The analysis engine stopped while starting.".into());
+        }
+        if let Ok(response) = backend.agent.get(&health).header(TOKEN_HEADER, &backend.token).call() {
+            if response.status() == 200 {
+                return Ok(port);
+            }
+        }
+        std::thread::sleep(Duration::from_millis(150));
+    }
+    Err("The analysis engine did not answer in time.".into())
+}
+
+fn answer(backend: &Backend, request: http::Request<Vec<u8>>) -> http::Response<Vec<u8>> {
+    let api = request.uri().path().starts_with("/api/");
+    match backend.state() {
+        State::Ready(port) => forward(backend, port, request).unwrap_or_else(|_| {
+            plain(502, "application/json", r#"{"detail":"The analysis engine did not answer."}"#.into())
+        }),
+        State::Starting if !api => page(200, "<meta http-equiv=\"refresh\" content=\"1\">", "Starting…", ""),
+        State::Failed(why) if !api => page(200, "", &why, &format!(
+            "Close this window and open {TITLE} again. Details are in {}", backend.log.display()
+        )),
+        _ => plain(503, "application/json", r#"{"detail":"The analysis engine is not running."}"#.into()),
+    }
+}
+
+/// The request's headers as the backend should see them. The page's own origin becomes
+/// the backend's (backend.main accepts some requests only from its own page); any other
+/// origin is passed on unchanged, so it is refused, and none is ever added.
+fn forwarded_headers(headers: &http::HeaderMap, port: u16, token: &str) -> http::HeaderMap {
+    let mut out = http::HeaderMap::new();
+    for (name, value) in headers {
+        if matches!(name.as_str(), "host" | "origin" | "connection" | "content-length" | TOKEN_HEADER) {
+            continue;
+        }
+        out.append(name.clone(), value.clone());
+    }
+    let own = format!("127.0.0.1:{port}");
+    if let Some(origin) = headers.get(http::header::ORIGIN) {
+        let value = if origin == PAGE_ORIGIN {
+            http::HeaderValue::from_str(&format!("http://{own}")).expect("an address is a valid header")
+        } else {
+            origin.clone()
+        };
+        out.insert(http::header::ORIGIN, value);
+    }
+    out.insert(http::header::HOST, http::HeaderValue::from_str(&own).expect("an address is a valid header"));
+    out.insert(TOKEN_HEADER, http::HeaderValue::from_str(token).expect("a hex token is a valid header"));
+    out
+}
+
+fn forward(backend: &Backend, port: u16, request: http::Request<Vec<u8>>) -> Result<http::Response<Vec<u8>>, ureq::Error> {
+    let (parts, body) = request.into_parts();
+    let path = parts.uri.path_and_query().map_or("/", |p| p.as_str());
+    let mut out = http::Request::new(body);
+    *out.method_mut() = parts.method.clone();
+    *out.uri_mut() = format!("http://127.0.0.1:{port}{path}").parse().map_err(http::Error::from)?;
+    *out.headers_mut() = forwarded_headers(&parts.headers, port, &backend.token);
+    let response = if matches!(parts.method, http::Method::GET | http::Method::HEAD) {
+        backend.agent.run(out.map(|_| ()))?
+    } else {
+        backend.agent.run(out)?
+    };
+    let (parts, mut body) = response.into_parts();
+    let bytes = body.with_config().limit(u64::MAX).read_to_vec()?;
+    let mut answer = http::Response::new(bytes);
+    *answer.status_mut() = parts.status;
+    for (name, value) in &parts.headers {
+        if !matches!(name.as_str(), "connection" | "transfer-encoding" | "content-length") {
+            answer.headers_mut().append(name.clone(), value.clone());
+        }
+    }
+    Ok(answer)
+}
+
+fn plain(status: u16, kind: &str, body: Vec<u8>) -> http::Response<Vec<u8>> {
+    http::Response::builder()
+        .status(status)
+        .header("content-type", kind)
+        .header("cache-control", "no-store")
+        .body(body)
+        .expect("a fixed response")
+}
+
+/// The starting and error pages: this program's own text only, escaped.
+fn page(status: u16, head: &str, title: &str, detail: &str) -> http::Response<Vec<u8>> {
+    let escape = |text: &str| text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+    let html = format!(
+        "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\">{head}<title>{TITLE}</title>\
+         <style>:root{{color-scheme:light dark}}body{{margin:0;height:100vh;display:grid;place-content:center;\
+         text-align:center;font:15px/1.6 'Segoe UI',sans-serif;background:Canvas;color:CanvasText;padding:0 32px}}\
+         h1{{font-size:18px;margin:0 0 8px}}p{{margin:0;opacity:.75;max-width:60ch}}</style>\
+         <main role=\"status\"><h1>{}</h1><p>{}</p></main></html>",
+        escape(title), escape(detail)
+    );
+    plain(status, "text/html; charset=utf-8", html.into_bytes())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn headers(pairs: &[(&'static str, &'static str)]) -> http::HeaderMap {
+        pairs.iter().map(|(n, v)| (http::HeaderName::from_static(n), http::HeaderValue::from_static(v))).collect()
+    }
+
+    #[test]
+    fn only_the_pages_own_origin_is_rewritten_and_none_is_added() {
+        let own = forwarded_headers(&headers(&[("origin", PAGE_ORIGIN)]), 50000, "t");
+        assert_eq!(own["origin"], "http://127.0.0.1:50000");
+        let foreign = forwarded_headers(&headers(&[("origin", "http://evil.example")]), 50000, "t");
+        assert_eq!(foreign["origin"], "http://evil.example");
+        assert!(!forwarded_headers(&headers(&[]), 50000, "t").contains_key("origin"));
+    }
+
+    #[test]
+    fn the_page_cannot_supply_the_token_or_the_host() {
+        let out = forwarded_headers(&headers(&[("x-mdv-token", "forged"), ("host", "evil.example")]), 50000, "real");
+        assert_eq!(out.get_all(TOKEN_HEADER).iter().collect::<Vec<_>>(), vec!["real"]);
+        assert_eq!(out["host"], "127.0.0.1:50000");
+    }
+
+    #[test]
+    fn error_text_is_escaped() {
+        let body = String::from_utf8(page(200, "", "<script>", "a&b").into_body()).unwrap();
+        assert!(body.contains("&lt;script&gt;") && body.contains("a&amp;b"));
+    }
+}
