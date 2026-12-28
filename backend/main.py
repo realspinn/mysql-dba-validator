@@ -34,6 +34,7 @@ from .validation_results import (
 )
 from .version import APP_VERSION
 from . import rate_limit
+from .consequences import map_statement
 from .update_check import check_for_update
 from . import lock_diagnostics, observed_performance, update_apply, update_check, update_download
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
@@ -957,6 +958,82 @@ def update_download_show(request: Request):
     if not update_check.in_app_download_supported() or not update_download.show_in_folder():
         return JSONResponse(status_code=409, content={"error": "update_not_ready"})
     return Response(status_code=204)
+
+
+class ConsequenceMapRequest(BaseModel):
+    """One statement of a script to map. A loopback login and database are optional:
+    without them the map comes from the SQL text only."""
+    model_config = ConfigDict(extra="forbid")
+
+    sql: str
+    statement: int = Field(default=1, ge=1, le=16)
+    host: str | None = None
+    port: int = Field(default=3306, ge=1, le=65535)
+    username: str | None = None
+    password: SecretStr | None = None
+    database: str | None = None
+    include_workload: bool = False
+
+
+@app.post("/api/consequence-map")
+def consequence_map_endpoint(req: ConsequenceMapRequest):
+    """The Change Consequence Map (backend.consequences). Separate from validation:
+    dependency metadata is read only when the operator asks for a map. Nothing here
+    changes a score, and the submitted SQL is never sent to MySQL."""
+    if PUBLIC_DEMO:  # also unreachable there (PublicDemoGuard)
+        return public_demo_refusal()
+    try:
+        return _consequence_map(req)
+    except RecursionError:
+        return {"error": "sql_too_complex"}
+
+
+def _consequence_map(req: ConsequenceMapRequest):
+    if len(req.sql.encode("utf-8")) > MAX_SQL_BYTES:
+        return {"error": "request_too_large"}
+    if req.database is not None and not validate_database_identifier(req.database):
+        return {"error_code": "invalid_database", "message": "Invalid database selection."}
+
+    username = (req.username or "").strip()
+    password = req.password.get_secret_value() if req.password is not None else ""
+    wants_database = bool(req.host and username and password and req.database)
+    if wants_database:
+        try:
+            _validate_local_only_target(req.host, req.port)
+        except ValueError:
+            return {
+                "error_code": "local_only_target_required",
+                "message": "Only loopback MySQL targets are permitted for Local Mode.",
+            }
+
+    early_error = early_script_error(req.sql)
+    if early_error is not None:
+        return {"error": early_error}
+    all_facts = parse_sql(req.sql)
+    error = script_error(req.sql, all_facts)
+    if error is not None:
+        return {"error": error}
+    if req.statement > len(all_facts):
+        return {"error": "statement_not_found"}
+
+    connection, status = None, "not_attempted"
+    if wants_database:
+        connection, status = open_evidence_connection(
+            ConnectionProfile(host=req.host.strip(), port=req.port, username=username, password=password),
+            req.database,
+        )
+        status = status or "connected"
+    try:
+        result = map_statement(all_facts, req.statement - 1, connection, req.database,
+                               workload=req.include_workload)
+    finally:
+        if connection is not None:
+            try:
+                connection.close()
+            except Exception:
+                pass
+    result["connection"] = status
+    return result
 
 
 class EvidenceRequest(PydanticBaseModel):

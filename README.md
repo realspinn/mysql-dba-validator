@@ -27,6 +27,7 @@ Both screenshots show made-up SQL reviewed with static analysis only, without a 
 - **Optimization advice:** flags selected SQL patterns using fixed advisory rules. It does not rewrite SQL, change risk scores or measure performance.
 - **Observed performance (optional):** on request, reads the statement families MySQL has already recorded for one schema in Performance Schema. It does not measure the SQL in your review and never changes a result. See [docs/historical-schema-workload.md](docs/historical-schema-workload.md).
 - **Lock diagnostics (optional):** on request, shows current InnoDB row lock waits in one schema: the waiting and blocking sessions, table, index and lock modes. Nothing is killed, committed or rolled back. See [docs/innodb-lock-waits.md](docs/innodb-lock-waits.md).
+- **Consequence map (optional):** from a reviewed statement, shows what the change could affect (foreign keys, views, triggers, documented DDL behaviour), the evidence for each point and what stays unknown. See [docs/change-consequence-map.md](docs/change-consequence-map.md).
 - **No submitted SQL execution:** the validator never executes the SQL being reviewed. Risk decisions are deterministic; no AI or LLM makes them.
 
 ## Important limitations
@@ -83,6 +84,7 @@ Without a database login, analysis is based on SQL text only. Optional database 
 | Document | What it covers |
 | --- | --- |
 | [Architecture](ARCHITECTURE.md) | Components, request flows, scoring and evidence model |
+| [Change Consequence Map](docs/change-consequence-map.md) | What the map reads, what its labels mean and its limits |
 | [Evidence contract](docs/v2-database-evidence-contract.md) | Result fields, evidence rules and known analysis limitations |
 | [Security policy](SECURITY.md) | Security boundaries and private vulnerability reporting |
 | [Verification](VERIFICATION.md) | What has and has not been tested |

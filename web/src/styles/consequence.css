@@ -1,0 +1,78 @@
+/* The consequence map. Certainty is always written out; line style only repeats it. */
+
+.cmap { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.cmap h2 { margin: 0 0 10px; font: 650 16px/1.3 var(--font-display); }
+.cmap h3 { margin: 14px 0 6px; color: var(--text-3); font-size: 11.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.cmap h4 { margin: 0; font-size: 14.5px; }
+.cmap ul { margin: 0; padding: 0; list-style: none; }
+.cmap p { margin: 4px 0 0; }
+.cmap .panel { padding: 16px; min-width: 0; }
+.cmap .mono { overflow-wrap: anywhere; }
+
+.cmap-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.cmap-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; }
+.cmap-bar .row { margin-left: auto; }
+.cmap-check { display: flex; align-items: center; gap: 8px; }
+.cmap-check input { flex: none; width: 16px; height: 16px; min-height: 0; margin: 0; accent-color: var(--accent); }
+.cmap-note { flex-basis: 100%; color: var(--text-3); font-size: 12.5px; }
+.cmap-summary .sql-block { margin: 0 0 10px; }
+.cmap-changes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px !important; }
+.cmap-changes li { padding: 2px 8px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); font-size: 12.5px; }
+
+.cmap-grid { display: grid; grid-template-columns: minmax(200px, 260px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.cmap-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.cmap-objects h3:first-of-type { margin-top: 0; }
+.cmap-objects button, .cmap-graph button {
+	width: 100%; border: 1px solid transparent; border-radius: var(--r-sm); background: transparent;
+	color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.cmap-objects button { display: flex; justify-content: space-between; gap: 8px; padding: 5px 8px; }
+.cmap-objects button:hover, .cmap-graph button:hover { background: var(--btn-2-hover); }
+.cmap-objects button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.cmap button:focus-visible, .cmap summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.cmap small { color: var(--text-3); font-size: 11.5px; }
+
+.cmap-graph { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr); gap: 14px; align-items: center; }
+.cmap-graph h3 { margin-top: 0; }
+.cmap-graph li { margin-top: 8px; border: 1px solid var(--line-strong); border-radius: var(--r-md); }
+.cmap-graph li.possible { border-style: dashed; }
+.cmap-graph li button { display: flex; flex-direction: column; padding: 8px 10px; }
+.cmap-graph li .cmap-evidence { margin: 0; padding: 0 10px 8px; }
+.cmap-relation { color: var(--text-2); font-size: 12px; }
+.cmap-centre {
+	display: flex; flex-direction: column; align-items: center; max-width: 240px; padding: 14px 18px;
+	border: 2px solid var(--accent); border-radius: var(--r-lg); background: var(--accent-soft); text-align: center;
+}
+
+.cmap-item { padding: 12px 0; border-top: 1px solid var(--line); }
+.cmap-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.cmap-tag {
+	display: inline-block; padding: 1px 8px; border: 1px solid var(--line-strong); border-radius: 999px;
+	color: var(--text-2); font-size: 11.5px; font-weight: 600; white-space: nowrap;
+}
+.cmap-tag.rel-possible, .cmap-tag.effect-possible { border-style: dashed; }
+.cmap-tag.effect-observed { border-color: var(--accent); color: var(--accent-text); }
+.cmap-conditions { margin-top: 6px !important; padding-left: 18px !important; color: var(--text-2); list-style: disc !important; }
+.cmap-evidence { margin-top: 6px; font-size: 12.5px; }
+.cmap-evidence summary, .cmap-gaps summary { color: var(--accent-text); cursor: pointer; }
+.cmap-evidence li { margin-top: 8px; padding-left: 10px; border-left: 2px solid var(--line-strong); overflow-wrap: anywhere; }
+
+.cmap-gaps > ul > li, .cmap-gaps details li { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.cmap-gaps li > .cmap-tag { justify-self: start; align-self: start; }
+.cmap-gaps b { display: inline-block; }
+.cmap-gaps b::first-letter { text-transform: uppercase; }
+.cmap-gaps details { margin-top: 12px; }
+.cmap-tag.status-permission_denied { border-color: var(--medium); color: var(--medium); }
+
+.cmap-open { margin-top: 10px; }
+
+@media (max-width: 900px) {
+	.cmap-grid { grid-template-columns: minmax(0, 1fr); }
+	.cmap-graph { grid-template-columns: minmax(0, 1fr); }
+	.cmap-centre { max-width: none; }
+	.cmap-bar .row { margin-left: 0; }
+}
+
+@media (max-width: 520px) {
+	.cmap-gaps > ul > li, .cmap-gaps details li { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+}

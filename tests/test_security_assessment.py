@@ -142,7 +142,7 @@ import backend.main as main
 client = TestClient(main.app, base_url="http://" + (__import__("os").environ.get("MDV_ALLOWED_HOSTS") or "127.0.0.1:8420"), raise_server_exceptions=False)
 body = {"host": "127.0.0.1", "port": 3306, "username": "u", "password": "p", "database": "d", "sql": "select 1"}
 paths = ["/", "/demo", "/api/health", "/api/validate", "/api/connections/test", "/api/connections/discover-databases",
-         "/api/diagnostics/lock-waits", "/api/diagnostics/observed-performance", "/api/evidence", "/api/heartbeat",
+         "/api/diagnostics/lock-waits", "/api/diagnostics/observed-performance", "/api/consequence-map", "/api/evidence", "/api/heartbeat",
          "/api/update-status", "/api/update-download", "/docs", "/openapi.json", "/redoc", "/api/validate/", "/API/validate",
          "//api/validate", "/api/./validate", "/api/%2e%2e/api/validate", "/static/assets/../../backend/main.py",
          "/static/assets/%2e%2e/%2e%2e/backend/main.py", "/static/app/assets/..%5c..%5cmain.py", "/demo/", "/Demo"]

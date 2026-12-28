@@ -2,6 +2,7 @@
 export const ICONS = {
 	dashboard: 'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z',
 	review: 'M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h5',
+	map: 'M4 5h5v5H4zM15 14h5v5h-5zM15 4h5v5h-5zM9 7.5h6M6.5 10v6.5H15',
 	performance: 'M4 20h16M7 16V9M12 16V5M17 16v-4',
 	locks: 'M7 11V8a5 5 0 0 1 10 0v3M5 11h14v9H5zM12 15v2',
 	pause: 'M9 6v12M15 6v12',

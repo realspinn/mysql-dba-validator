@@ -11,7 +11,7 @@ import {
 export interface FocusRequest { n: number; seq: number }
 let lastFocusSeq = 0;
 
-export function StatementList({ statements, focus }: { statements: Statement[]; focus: FocusRequest | null }) {
+export function StatementList({ statements, focus, onMap }: { statements: Statement[]; focus: FocusRequest | null; onMap?: (statement: number) => void }) {
 	// Several can be open at once, to compare statements; a single statement starts open.
 	const [open, setOpen] = useState<ReadonlySet<number>>(() => new Set(statements.length === 1 ? [1] : []));
 	const toggle = (n: number) => setOpen(now => {
@@ -61,14 +61,14 @@ export function StatementList({ statements, focus }: { statements: Statement[]; 
 			</div>
 			<ol>
 				{statements.map((s, index) => (
-					<StatementItem key={index} s={s} n={index + 1} open={open.has(index + 1)} onToggle={() => toggle(index + 1)} />
+					<StatementItem key={index} s={s} n={index + 1} open={open.has(index + 1)} onToggle={() => toggle(index + 1)} onMap={onMap} />
 				))}
 			</ol>
 		</section>
 	);
 }
 
-function StatementItem({ s, n, open, onToggle }: { s: Statement; n: number; open: boolean; onToggle: () => void }) {
+function StatementItem({ s, n, open, onToggle, onMap }: { s: Statement; n: number; open: boolean; onToggle: () => void; onMap?: (statement: number) => void }) {
 	const id = 'statement-detail-' + n;
 	return (
 		<li id={'statement-' + n} className={'statement ' + riskClass(s.risk_level) + (open ? ' open' : '')}>
@@ -84,7 +84,7 @@ function StatementItem({ s, n, open, onToggle }: { s: Statement; n: number; open
 				<svg viewBox="0 0 24 24" className="chevron" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
 			</button>
 			<div className="statement-detail" id={id} hidden={!open}>
-				{open && <StatementDetail s={s} />}
+				{open && <StatementDetail s={s} onMap={onMap && (() => onMap(n))} />}
 			</div>
 		</li>
 	);
@@ -111,7 +111,7 @@ function Block({ title, children, className = '' }: { title: string; children: R
 	return <section className={'detail-block ' + className}><h3>{title}</h3>{children}</section>;
 }
 
-function StatementDetail({ s }: { s: Statement }) {
+function StatementDetail({ s, onMap }: { s: Statement; onMap?: () => void }) {
 	const evidence = evidenceView(s);
 	const meta = metadataSummary(s);
 	const scope = scopeLine(s);
@@ -123,6 +123,7 @@ function StatementDetail({ s }: { s: Statement }) {
 			)}
 			{s.parse_error && <p className="detail-error">{keyFinding(s)}</p>}
 			<pre className="sql-block mono">{s.sql}</pre>
+			{onMap && <button type="button" className="btn btn-secondary cmap-open" onClick={onMap}>Open consequence map</button>}
 			<dl className="detail-metrics">
 				<div><dt>Final score</dt><dd className="mono">{s.score} / 100</dd></div>
 				<div><dt>Confidence</dt><dd>{text(s.confidence)}</dd></div>
