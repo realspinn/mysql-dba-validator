@@ -40,7 +40,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from backend import update_check  # noqa: E402
 from backend.version import APP_VERSION  # noqa: E402
-from release import build_installer, smoke_test_artifact as smoke, smoke_test_installer as installer  # noqa: E402
+from release import build_installer, desktop_probe, smoke_test_artifact as smoke, smoke_test_installer as installer  # noqa: E402
 from release.build_windows import APP_DIR_NAME, DIST, sha256  # noqa: E402
 
 OLD_VERSION = "0.0.1"
@@ -99,20 +99,6 @@ def build_old(work: Path) -> Path:
     return source / "dist"
 
 
-def post(action: str, timeout: float = 120) -> tuple[int, dict]:
-    status, _, body = smoke.request("POST", f"{smoke.PAGE}/api/update-{action}",
-                                    headers={"Origin": smoke.PAGE}, timeout=timeout)
-    return status, smoke.as_json(body) or {}
-
-
-def running_version() -> str | None:
-    try:
-        status, _, body = smoke.request("GET", smoke.PAGE + "/api/health", timeout=3)
-    except OSError:
-        return None
-    return (smoke.as_json(body) or {}).get("version") if status == 200 else None
-
-
 def processes_under(folder: Path) -> list[int]:
     """Processes started from this test's own folder."""
     script = ("Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and "
@@ -126,7 +112,7 @@ def processes_under(folder: Path) -> list[int]:
 def stop_under(folder: Path) -> None:
     for pid in processes_under(folder):
         subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True)
-    smoke.wait_until(lambda: not smoke.port_open(8420), 30)
+    smoke.wait_until(lambda: not processes_under(folder), 30)
 
 
 PROMPT = "Open File - Security Warning"  # Windows asks before running an unsigned download
@@ -162,13 +148,13 @@ def answer_prompt(button: str) -> bool:
     return bool(pressed)
 
 
-def apply_answering(button: str) -> tuple[int, dict, bool]:
+def apply_answering(window: desktop_probe.Window, button: str) -> tuple[int, dict, bool]:
     """Ask the app to apply and answer Windows' prompt: (status, answer, prompt seen)."""
     result: list[tuple[int, dict]] = []
 
     def ask():
         try:
-            result.append(post("apply", timeout=180))
+            result.append(window.fetch("POST", "/api/update-apply", timeout=180))
         except OSError as error:
             result.append((0, {"error": str(error)}))
 
@@ -183,26 +169,33 @@ def apply_answering(button: str) -> tuple[int, dict, bool]:
 
 
 def download_and_apply(exe: Path, env: dict, cwd: Path) -> dict:
-    """Start the old windowed app and drive the update as its page and its user would."""
-    proc = smoke.start_windowed(exe, env, cwd)
-    check("old version starts", smoke.wait_until(lambda: running_version() == OLD_VERSION, 90), running_version())
-    _, found = post("status")
+    """Start the old desktop app and drive the update as its page and its user would."""
+    window = desktop_probe.Window(exe, env, cwd)
+    check("old version starts", window.wait_ready() and window.version() == OLD_VERSION, window.proc.poll())
+    _, found = window.fetch("POST", "/api/update-status")
     check("the old version finds the update and may install it",
           found.get("state") == "update_available" and found.get("can_apply") is True, found)
-    status, answer = post("download")
+    status, answer = window.fetch("POST", "/api/update-download", timeout=120)
     check("download starts", status == 200, answer)
     state: dict = {}
-    smoke.wait_until(lambda: (state.update(post("progress")[1]), state.get("stage") in ("ready", "failed"))[1], 180)
+    smoke.wait_until(lambda: (state.update(window.fetch("POST", "/api/update-progress")[1]),
+                              state.get("stage") in ("ready", "failed"))[1], 180)
     check("download is verified", state.get("stage") == "ready", state)
-    status, answer, seen = apply_answering("Cancel")
+    status, answer, seen = apply_answering(window, "Cancel")
     check("Windows asks before running the downloaded file", seen)
     check("declining changes nothing: the old app keeps running and the download stays ready",
-          status == 409 and answer.get("stage") == "ready" and proc.poll() is None
-          and running_version() == OLD_VERSION, (status, answer))
-    status, answer, _ = apply_answering("Run")
+          status == 409 and answer.get("stage") == "ready" and window.proc.poll() is None
+          and window.version() == OLD_VERSION, (status, answer))
+    status, answer, _ = apply_answering(window, "Run")
     check("apply is accepted", status == 200 and answer.get("stage") == "applied", answer)
-    check("the old app closes itself", smoke.wait_until(lambda: proc.poll() is not None, 60), proc.poll())
+    check("the old app closes itself", smoke.wait_until(lambda: window.proc.poll() is not None, 60), window.proc.poll())
+    window.disconnect()
     return answer
+
+
+def new_version_running(folder: Path) -> bool:
+    """The new copy wrote its version and its backend runs from its folder."""
+    return bool(desktop_probe.process_ids(folder, "MySQL-DBA-Validator Console.exe"))
 
 
 def portable(work: Path, old_dist: Path, new_zip: Path, release: Path) -> None:
@@ -221,9 +214,10 @@ def portable(work: Path, old_dist: Path, new_zip: Path, release: Path) -> None:
     try:
         answer = download_and_apply(old / APP_EXE, env, work)
         check("portable route taken", answer.get("kind") == "portable", answer)
-        check("the new version answers after the restart",
-              smoke.wait_until(lambda: running_version() == APP_VERSION, 120), running_version())
         new = apps / new_zip.name[:-len(".zip")]
+        written = data / "desktop-version.txt"
+        check("the new version starts after the old one closes",
+              smoke.wait_until(lambda: new_version_running(new) and written.read_text() == APP_VERSION, 120))
         check("new version unpacked beside the old one", (new / APP_EXE).is_file(), new)
         check("old folder unchanged", installer.hashes(old) == before)
         now = installer.user_files(data)
@@ -260,10 +254,10 @@ def installed(work: Path, old_dist: Path, new_setup: Path, release: Path) -> Non
               and found["DisplayVersion"] == APP_VERSION and Path(found["InstallLocation"]) == app_dir, (code, found))
         now = installer.user_files(data)
         check("user data kept", all(now.get(k) == v for k, v in user_data.items()), sorted(now))
-        proc = smoke.start_windowed(app_dir / APP_EXE, env, work)
+        window = desktop_probe.Window(app_dir / APP_EXE, env, work)
         check("upgraded app reports the new version",
-              smoke.wait_until(lambda: running_version() == APP_VERSION, 90), running_version())
-        del proc
+              window.wait_ready() and window.version() == APP_VERSION, window.proc.poll())
+        window.kill()
     finally:
         stop_under(work)
         found = installer.entry()

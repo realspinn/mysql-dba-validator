@@ -58,7 +58,7 @@ src/
     diagnostics/ observed performance and lock waits (one shared snapshot mechanism)
   shared/        environment (demo flag, local server), storage, theme, icons
   styles/        tokens, base, ambient light, controls, shell, one file per view
-  home/          the homepage's script and stylesheet (shares tokens and the light)
+  home/          the homepage's script and stylesheet (shares the tokens)
 ```
 
 Rules the tests hold this code to (`tests/test_frontend_*.py`, `test_homepage.py`,
@@ -68,7 +68,7 @@ Rules the tests hold this code to (`tests/test_frontend_*.py`, `test_homepage.py
   `/api/*` routes are called only from `api/local.ts`, for MySQL on this computer.
 - The connector session comes only from explicit pairing and lives in memory.
 - Browser storage holds only per-viewer conveniences (theme, ambient light, editor
-  split, update versions, snowfall off, dismissed New Year), through `shared/storage.ts`. Never a login, token, SQL or
+  split, update versions, this season's snowfall choice, dismissed New Year), through `shared/storage.ts`. Never a login, token, SQL or
   database name.
 - A database is used only if it came from discovery for this target, login and session.
 - Messages for stable server codes are fixed text (`api/messages.ts`, `reviewText.ts`).
@@ -92,8 +92,8 @@ Rules the tests hold this code to (`tests/test_frontend_*.py`, `test_homepage.py
   the embedded font is used, because the CSP refuses `data:` fonts.
 - **No CSS framework or animation library**: tokens and plain CSS cover the design;
   motion is CSS transitions and keyframes, all off under `prefers-reduced-motion`.
-- **The homepage has no framework**: it is static content; it shares the tokens, base
-  styles and ambient light, which is all it needs to look like the product.
+- **The homepage has no framework**: it is static content; it shares the tokens and base
+  styles, which is all it needs to look like the product.
 
 Costs, stated plainly: the validator's script is about 1.2 MB (270 KB gzipped), most of
 it React and Cloudscape (including its runtime theming); the build output is committed,

@@ -1,20 +1,28 @@
 // The seasonal touch, shared by the workspace and the homepage: falling snow from 20
 // December to 1 January, and a New Year greeting on 1 January, by the viewer's own
-// calendar. It stores two words (snow off, and the year whose greeting was dismissed),
-// makes no requests and runs no animation loop: the flakes are CSS animations.
+// calendar. It stores two words (the snowfall choice for one season, and the year whose
+// greeting was dismissed) and makes no requests. shared/snowfall.ts draws the snow.
+import { createSnowfall, type Snowfall } from './snowfall.ts';
 import { readStored, writeStored } from './storage.ts';
 
 const SNOW_KEY = 'mdv-snow';
 const GREETING_KEY = 'mdv-newyear-dismissed';
 
 // Local getters only: toISOString() would give the UTC date, which is the wrong day for
-// part of every day away from Greenwich.
-export function seasonFor(date: Date): { snow: boolean; newYear: number | null } {
+// part of every day away from Greenwich. A season is named after the December it starts
+// in, so 1 January belongs to the season of the year before.
+export function seasonFor(date: Date): { snow: boolean; cycle: number | null; newYear: number | null } {
 	const month = date.getMonth();
 	const day = date.getDate();
+	const year = date.getFullYear();
 	const newYear = month === 0 && day === 1;
-	return { snow: newYear || (month === 11 && day >= 20), newYear: newYear ? date.getFullYear() : null };
+	const cycle = month === 11 && day >= 20 ? year : newYear ? year - 1 : null;
+	return { snow: cycle !== null, cycle, newYear: newYear ? year : null };
 }
+
+// A choice holds for the season it was made in; the next one starts with the snow on.
+// A bare "off" was written by the first release with snow, during the 2026 season.
+const chosenOff = (stored: string | null, cycle: number) => stored === 'off:' + cycle || (stored === 'off' && cycle === 2026);
 
 // Built from calendar parts, so a 23 or 25 hour day (summer time) still ends at midnight.
 export const msToNextDay = (now: Date) =>
@@ -33,15 +41,16 @@ export interface Season {
 	destroy: () => void;
 }
 
-export function createSeason(onChange: (state: SeasonState) => void, now: () => Date = () => new Date()): Season {
+export function createSeason(onChange: (state: SeasonState) => void, now: () => Date = () => new Date(),
+	snowfall: () => Snowfall = createSnowfall): Season {
 	const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
 	// Set only when storage refuses a write, so both buttons still work on this page.
 	let unsavedSnow: string | null = null;
 	let unsavedYear: string | null = null;
-	let layer: HTMLElement | null = null;
+	let layer: Snowfall | null = null;
 	let timer = 0;
 
-	const enabled = () => (unsavedSnow ?? readStored(SNOW_KEY)) !== 'off';
+	const enabled = (cycle: number) => !chosenOff(unsavedSnow ?? readStored(SNOW_KEY), cycle);
 	const save = (key: string, value: string) => {
 		writeStored(key, value);
 		return readStored(key) === value ? null : value;
@@ -51,15 +60,13 @@ export function createSeason(onChange: (state: SeasonState) => void, now: () => 
 		const date = now();
 		const season = seasonFor(date);
 		const reduced = motion.matches;
-		const on = season.snow && !reduced && enabled();
-		if (on && !layer) {
-			layer = snowLayer(window.matchMedia('(max-width: 700px)').matches ? 18 : 36);
-			document.body.append(layer);
-		} else if (!on && layer) {
-			layer.remove();
+		const on = season.cycle !== null && !reduced && enabled(season.cycle);
+		if (on && !layer) layer = snowfall();
+		else if (!on && layer) {
+			layer.destroy();
 			layer = null;
 		}
-		layer?.classList.toggle('snow-paused', document.hidden);
+		layer?.setPaused(document.hidden);
 		onChange({
 			control: season.snow, on, reduced,
 			greeting: season.newYear !== null && (unsavedYear ?? readStored(GREETING_KEY)) !== String(season.newYear),
@@ -79,7 +86,8 @@ export function createSeason(onChange: (state: SeasonState) => void, now: () => 
 	return {
 		toggle() {
 			if (motion.matches) return;  // the saved choice is left as it was
-			unsavedSnow = save(SNOW_KEY, enabled() ? 'off' : 'on');
+			const { cycle } = seasonFor(now());
+			if (cycle !== null) unsavedSnow = save(SNOW_KEY, (enabled(cycle) ? 'off:' : 'on:') + cycle);
 			update();
 		},
 		dismissGreeting() {
@@ -93,7 +101,7 @@ export function createSeason(onChange: (state: SeasonState) => void, now: () => 
 			window.removeEventListener('focus', update);
 			window.removeEventListener('pageshow', update);
 			motion.removeEventListener('change', update);
-			layer?.remove();
+			layer?.destroy();
 			layer = null;
 		},
 	};
@@ -103,27 +111,3 @@ export function createSeason(onChange: (state: SeasonState) => void, now: () => 
 export const snowHint = (state: SeasonState) => state.reduced
 	? 'Snowfall is off because your system asks for reduced motion'
 	: state.on ? 'Turn snowfall off' : 'Turn snowfall on';
-
-// Decorative only: hidden from assistive technology, behind the page's content and
-// ignored by the pointer (snow.css).
-function snowLayer(count: number): HTMLElement {
-	const layer = document.createElement('div');
-	layer.className = 'snow';
-	layer.setAttribute('aria-hidden', 'true');
-	const between = (low: number, high: number) => low + Math.random() * (high - low);
-	for (let i = 0; i < count; i++) {
-		const flake = document.createElement('i');
-		const seconds = between(11, 22);
-		const set = (name: string, value: string) => flake.style.setProperty(name, value);
-		// One flake to each slice of the width, so they never bunch on one side.
-		set('--x', ((i + Math.random()) / count * 100).toFixed(2) + '%');
-		set('--size', between(2, 5).toFixed(1) + 'px');
-		set('--alpha', between(.35, .8).toFixed(2));
-		set('--drift', between(-45, 45).toFixed(0) + 'px');
-		set('--time', seconds.toFixed(1) + 's');
-		// A negative delay starts each flake part of the way down.
-		set('--delay', (-between(0, seconds)).toFixed(1) + 's');
-		layer.append(flake);
-	}
-	return layer;
-}

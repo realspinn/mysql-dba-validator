@@ -1,28 +1,28 @@
-MySQL DBA Validator - Windows portable release
-==============================================
+MySQL DBA Validator - Windows desktop application
+=================================================
 
-Deterministic risk review for MySQL ticket SQL. Paste SQL into the page and get
-the statement classification, a risk score, confidence, findings and a DBA
-checklist. Python is not required; everything needed is in this folder.
+Deterministic risk review for MySQL ticket SQL. Paste SQL into the window and
+get the statement classification, a risk score, confidence, findings and a DBA
+checklist. The submitted SQL is never executed. Python is not required.
 
-
-Installed with the setup file instead? The same application is in the Start menu
-(MySQL DBA Validator, and MySQL DBA Validator Console (company connector)). It is in
-%LOCALAPPDATA%\Programs\MySQL DBA Validator and uses the same data folder as below.
-To upgrade it, download the newer setup file, close the app and run the file. Uninstall
-it from Windows Settings > Apps; your data (below) is kept. This ZIP is the portable
-edition: nothing is installed and nothing here changes.
+The application is in the Start menu (MySQL DBA Validator, and MySQL DBA
+Validator Console (company connector)). It is installed in
+%LOCALAPPDATA%\Programs\MySQL DBA Validator. To upgrade it, use Update in the
+application, or close it and run the newer setup file. Uninstall it from
+Windows Settings > Apps; your data (below) is kept.
 
 
 RUN
 ---
-1. Extract the whole zip to any folder you can write to or read from, for
-   example C:\Tools\ or your Desktop. Keep the folder structure intact.
-2. Double-click MySQL-DBA-Validator.exe.
-3. Your browser opens http://127.0.0.1:8420. No other window opens.
-4. To stop, close the page. The app stops on its own about 15 minutes after
-   the last page of it was closed. Double-clicking again while it is running
-   just opens the page.
+1. Open MySQL DBA Validator from the Start menu.
+2. A start-up screen appears, then the application in its own window. No
+   browser is used.
+3. To stop, close the window; nothing keeps running. Opening it again while it
+   is open brings that window to the front.
+
+The window needs the Microsoft Edge WebView2 Runtime, which is part of
+Windows 11 and of up to date Windows 10. If it is missing, the app says so and
+gives Microsoft's download address.
 
 For approved company/remote MySQL targets, use "MySQL-DBA-Validator Console.exe"
 instead (see COMPANY TARGETS below). It opens a console window, which is the
@@ -32,17 +32,19 @@ Windows SmartScreen may warn about an unrecognised app because this build is
 not code-signed. Verify the SHA256 checksum published with the release before
 choosing "More info" > "Run anyway".
 
-Verify the download (PowerShell):
-    Get-FileHash .\MySQL-DBA-Validator-v<version>-windows-x64.zip -Algorithm SHA256
-and compare with the .sha256 file from the release page.
+Verify a downloaded setup file (PowerShell):
+    Get-FileHash .\MySQL-DBA-Validator-v<version>-windows-x64-setup.exe -Algorithm SHA256
+and compare with the SHA-256 in the release notes.
 
 
 WHAT RUNS
 ---------
-- MySQL-DBA-Validator.exe: the web page and validation API on
-  http://127.0.0.1:8420 (this machine only). No console window and no
+- MySQL-DBA-Validator.exe: the application window. It starts its own engine
+  (MySQL-DBA-Validator Console.exe, with no window) on a port Windows picks on
+  127.0.0.1, which answers only this window. No console window and no
   connector: static validation and local MySQL evidence.
-- MySQL-DBA-Validator Console.exe: the same web page and API, plus the local
+- MySQL-DBA-Validator Console.exe: the web page and API on
+  http://127.0.0.1:8420 for a browser, plus the local
   connector on 127.0.0.1:8765 (this machine only), used only for approved
   remote/company MySQL targets. Its console window is the connector's
   terminal: it shows the pairing code and accepts operator commands. Type
@@ -58,7 +60,9 @@ The program folder is never written to. Per-user data lives in:
     %LOCALAPPDATA%\MySQLDBAValidator\
         connector-targets.json   approved company targets (no credentials)
         trust\                   CA bundle files added from the page
-        logs\backend.log         web app log, replaced on each start
+        logs\desktop.log         the application's log, replaced on each start
+        logs\backend.log         the Console edition's log, replaced on each start
+        webview\                 the window's saved settings (theme and layout)
 MySQL usernames and passwords typed into the page are used for that request
 only. They are not written to disk, the target registry, the logs or browser
 storage.
@@ -71,33 +75,20 @@ details are sent. To turn it off, add the line MDV_UPDATE_CHECK=off to a file
 named .env in the folder above (or set it as an environment variable).
 
 Updating: choose Update in the notice, or Check for updates in the sidebar.
-The app downloads the new release into the updates folder inside the folder
+The app downloads the new setup file into the updates folder inside the folder
 above and verifies it (size and the SHA-256 digest published by GitHub).
-Nothing runs until you choose Install and confirm. The app then closes:
-  - installed with Setup: the setup window opens. Finish it to install the new
-    version over this one. If you cancel it, open the app again from the Start
-    menu.
-  - portable ZIP: the new version is unpacked into a new folder beside this one
-    and opened. This folder is kept, so you can go back to it; delete it once
-    the new version works. Existing shortcuts still open the old folder.
-Windows asks you to confirm ("The publisher could not be verified"), because
-the app is not code signed: choose Run. Cancel leaves the current version
-running. The prompt can appear behind the browser. In the Console edition, and for versions
-up to v0.12.2, Update only downloads: close the app, then run the setup file or
-extract the ZIP yourself.
+Nothing runs until you choose Install and confirm. The app then closes and the
+setup window opens. Finish it to install the new version over this one. If you
+cancel it, open the app again from the Start menu. Windows asks you to confirm
+("The publisher could not be verified"), because the app is not code signed:
+choose Run. The prompt can appear behind the window. The Console edition only
+downloads.
 Going back after a Setup update: uninstall, then run the previous setup file.
 Your saved settings in the folder above are not removed.
 
-Updating from v0.8.0 or earlier: those versions only link to the release
-page, so install this version by hand once. Download the windows-x64 ZIP from
-the release page, check it against its .sha256 file, and extract it to a new
-folder. Close the old version first: close its console window, or close its
-browser page and wait up to 15 minutes for it to stop (if it is still running,
-this version says so instead of starting). Then open MySQL-DBA-Validator.exe in
-the new folder. Saved targets and the .env file in the folder above, and the
-theme in your browser, are kept. logs\backend.log is replaced when the new
-version starts: copy it first if you need it. The app never saves logins; if
-you put MYSQL_* settings in .env yourself, that file stays as it is.
+Updating from a version that opened in the browser: targets and the .env file
+are kept. The theme and layout choices were stored by your browser, so choose
+them once again in the window.
 
 
 LOCAL MYSQL EVIDENCE
@@ -127,8 +118,9 @@ the data folder. That file is no longer used for validation evidence.
 OPTIONAL: COMPANY TARGETS THROUGH THE CONNECTOR
 -----------------------------------------------
 Company MySQL connections always use TLS, verified against the certificates
-that sign the company servers. Start the Console version from a terminal in
-this folder:
+that sign the company servers. The window pairs with the connector too:
+start the Console version (its Start menu shortcut does not open a browser), or
+start it from a terminal in this folder:
 
     & ".\MySQL-DBA-Validator Console.exe" --tls-ca C:\path\to\company-ca.pem
 
@@ -166,13 +158,14 @@ TLS) has not yet been verified for this release.
 
 TROUBLESHOOTING
 ---------------
-- "port(s) ... already in use": the validator is already running (close its
-  page and wait, or close the Console window), or another program uses port
-  8420 or 8765.
+- "port(s) ... already in use" (Console edition): it is already running (close
+  its window), or another program uses port 8420 or 8765. The application
+  window does not use those ports.
 - "... is still running, so this copy cannot start yet": another version of
   the validator (usually the one you updated from) is still running. Close it
   as the message says, then open this copy again.
-- The page does not open: browse to http://127.0.0.1:8420 yourself.
+- The window says the engine stopped: close it and open the app again, and
+  read %LOCALAPPDATA%\MySQLDBAValidator\logs\desktop.log.
 - "cannot load target registry": the registry file named in the message could
   not be loaded. The program refuses to start rather than change it. After an
   upgrade, one cause is a saved target whose host name the current, stricter
@@ -185,4 +178,4 @@ TROUBLESHOOTING
   old name has no valid form, another DNS name or alias that resolves to the
   same server, if your DNS provides one. Otherwise the file is damaged: move
   or fix it.
-- The web app did not start: read %LOCALAPPDATA%\MySQLDBAValidator\logs\backend.log.
+- The Console edition did not start: read logs\backend.log in the same folder.

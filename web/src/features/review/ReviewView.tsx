@@ -17,12 +17,13 @@ const readSplit = () => {
 	return value >= 32 && value <= 64 ? value : 46;
 };
 
-export function ReviewView({ review, editorRef, settingsOpen, setSettingsOpen, focus }: {
+export function ReviewView({ review, editorRef, settingsOpen, setSettingsOpen, focus, onMap }: {
 	review: ReviewStore;
 	focus: FocusRequest | null;
 	editorRef: React.Ref<HTMLTextAreaElement>;
 	settingsOpen: boolean;
 	setSettingsOpen: (open: boolean) => void;
+	onMap?: (statement: number) => void;
 }) {
 	const { state } = useConnectionContext();
 	const [split, setSplit] = useState(readSplit);
@@ -56,7 +57,7 @@ export function ReviewView({ review, editorRef, settingsOpen, setSettingsOpen, f
 				</div>
 				<Separator value={split} onChange={value => { setSplit(value); writeStored(SPLIT_KEY, String(value)); }} />
 				<div className="pane pane-result">
-					<Results run={review.run} reviewed={review.reviewed} stale={stale} onRetry={run} focus={focus} />
+					<Results run={review.run} reviewed={review.reviewed} stale={stale} onRetry={run} focus={focus} onMap={onMap} />
 				</div>
 			</div>
 		</section>

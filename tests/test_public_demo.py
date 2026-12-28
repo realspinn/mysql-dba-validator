@@ -151,6 +151,7 @@ def test_public_pages_and_assets(public):
     ("POST", "/api/evidence"),
     ("POST", "/api/diagnostics/observed-performance"),
     ("POST", "/api/diagnostics/lock-waits"),
+    ("POST", "/api/consequence-map"),
     ("POST", "/api/heartbeat"),
     ("POST", "/api/update-status"),
     ("POST", "/api/update-download"),
@@ -178,6 +179,7 @@ def test_everything_else_is_not_served(public, network, method, path):
 @pytest.mark.parametrize("path, handler", [
     ("/api/diagnostics/observed-performance", "observed_performance_endpoint"),
     ("/api/diagnostics/lock-waits", "lock_waits_endpoint"),
+    ("/api/consequence-map", "consequence_map_endpoint"),
 ])
 def test_diagnostics_are_refused_even_past_the_route_guard(public, network, path, handler):
     # The route guard 404s them first; each handler also refuses before any lookup.

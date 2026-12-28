@@ -278,7 +278,9 @@ def test_collector_stays_out_of_sql_validation_and_scoring():
                 names = [alias.name for alias in node.names]
             if any("observed_performance" in name for name in names):
                 importers.append(path.name)
-    assert sorted(set(importers)) == ["main.py", "server.py"]
+    # dependencies.py is the consequence map, which reads it only when the operator asks;
+    # test_consequence_map checks that no scoring module can reach the map.
+    assert sorted(set(importers)) == ["dependencies.py", "main.py", "server.py"]
 
 
 # ---------------------------------------------------------------- local route

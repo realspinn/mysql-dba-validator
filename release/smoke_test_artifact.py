@@ -48,6 +48,9 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from release import desktop_probe  # noqa: E402
 PAGE = "http://127.0.0.1:8420"
 CONNECTOR = "http://127.0.0.1:8765"
 SECRET = "Smoke-Artifact-Secret-8841"
@@ -168,11 +171,6 @@ def pe_subsystem(exe: Path) -> int:
     return int.from_bytes(head[pe + 92:pe + 94], "little")
 
 
-def start_windowed(exe: Path, env: dict, cwd: Path) -> subprocess.Popen:
-    return subprocess.Popen([str(exe), "--no-browser"], cwd=str(cwd), env=env, stdin=subprocess.DEVNULL,
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-
-
 def wait_until(predicate, timeout: float) -> bool:
     end = time.time() + timeout
     while time.time() < end:
@@ -184,6 +182,342 @@ def wait_until(predicate, timeout: float) -> bool:
 
 def tree(folder: Path) -> dict[str, int]:
     return {p.relative_to(folder).as_posix(): p.stat().st_size for p in folder.rglob("*") if p.is_file()}
+
+
+def desktop_checks(app_dir: Path, exe: Path, env: dict, cwd: Path, data: Path, version: str) -> None:
+    """The desktop window: its own page, its own backend, and nothing left behind."""
+    engine = "MySQL-DBA-Validator Console.exe"
+
+    def engines() -> list[int]:
+        return desktop_probe.process_ids(app_dir, engine)
+
+    imports = exe.read_bytes().lower()
+    check("the window needs no Visual C++ runtime DLL beside it", b"vcruntime140.dll" not in imports)
+    browsers = desktop_probe.browser_process_ids()
+    # First exactly as a user starts it, with no test debugger: the backend's own log shows
+    # whether the window went on from its starting page to the application's page.
+    window = desktop_probe.Window(exe, env, cwd, debug=False)
+    desktop_log = data / "logs" / "desktop.log"
+    try:
+        def page_requested() -> bool:
+            return desktop_log.is_file() and '"GET / HTTP/1.1" 200' in desktop_log.read_text("utf-8", "replace")
+
+        check("without a test debugger the window loads the application page", wait_until(page_requested, 90),
+              desktop_log.read_text("utf-8", "replace")[-800:] if desktop_log.is_file() else "no log")
+    finally:
+        window.kill()
+    wait_until(lambda: not engines(), 20)
+    window = desktop_probe.Window(exe, env, cwd)
+    splash = desktop_probe.PAGE + "splash"
+    try:
+        check("the start-up screen is shown first", wait_until(lambda: splash in window.pages(), 45), window.pages())
+        if not check("desktop window starts and its backend answers", window.wait_ready(), window.proc.poll()):
+            print(window.describe(data))
+            return
+        check("the start-up screen then gives way to the application window",
+              wait_until(lambda: splash not in window.pages()
+                         and window.evaluate("document.visibilityState") == "visible", 30), window.pages())
+        check("desktop window: reports the release version", window.version() == version, window.version())
+        status, answer = window.fetch("POST", "/api/validate", {"sql": "DELETE FROM users"})
+        check("desktop window: static validation works",
+              status == 200 and answer.get("overall_risk_level") in {"HIGH", "CRITICAL"}, (status, answer))
+        status, answer = window.fetch("POST", "/api/consequence-map", {"sql": "ALTER TABLE orders DROP COLUMN status"})
+        check("desktop window: the consequence map answers from the SQL alone",
+              status == 200 and "error" not in answer and answer.get("connection") == "not_attempted", (status, answer))
+        status, _ = window.fetch("POST", "/api/validate", {
+            "sql": "SELECT 1", "host": "127.0.0.1", "port": 3306, "username": "smoke_fake_user",
+            "password": SECRET, "database": "smoke_fake_db"})
+        check("desktop window: a request carrying a login is answered", status == 200, status)
+        check("desktop window: the page's own requests are accepted (Origin reaches the backend)",
+              window.fetch("POST", "/api/heartbeat")[0] == 204)
+        pids = engines()
+        check("exactly one backend process", len(pids) == 1, pids)
+        listening = [address for pid in pids for address in desktop_probe.loopback_listeners(pid)]
+        check("the backend listens on one loopback port only, not 8420",
+              len(listening) == 1 and listening[0].startswith("127.0.0.1:") and not listening[0].endswith(":8420"), listening)
+        port = listening[0].rsplit(":", 1)[1] if listening else "0"
+        for label, path, headers in (("health", "/api/health", {}), ("the page", "/", {}),
+                                     ("validation", "/api/validate", {"x-mdv-token": "0" * 64})):
+            try:
+                status = request("GET", f"http://127.0.0.1:{port}{path}", headers=headers)[0]
+            except OSError as error:
+                status = repr(error)
+            check(f"without this run's token {label} is refused", status == 401, status)
+        check("the page has no Tauri command access",
+              window.evaluate("window.__TAURI_INTERNALS__ ? window.__TAURI_INTERNALS__.invoke('plugin:window|close')"
+                              ".then(() => 'allowed', () => 'refused') : 'absent'") in ("refused", "absent"))
+        check("clipboard writing is available to the page",
+              window.evaluate("window.isSecureContext && !!(navigator.clipboard && navigator.clipboard.writeText)") is True)
+        window.evaluate("localStorage.setItem('mdv-smoke', 'kept')")
+        second = desktop_probe.Window(exe, env, cwd)
+        try:
+            second.proc.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            pass
+        check("a second start focuses the running window and exits",
+              second.proc.poll() == 0 and window.proc.poll() is None and len(engines()) == 1, second.proc.poll())
+        second.kill()
+        check("no browser was opened", desktop_probe.browser_process_ids() <= browsers)
+        check("closing the window ends the program", window.close(), window.proc.poll())
+        check("closing the window ends the backend", wait_until(lambda: not engines(), 20), engines())
+        first_log = desktop_log.read_text(encoding="utf-8", errors="replace")
+        check("the log of the session that received SQL and a password holds neither, nor the token header",
+              '"POST /api/validate HTTP/1.1" 200' in first_log and "DELETE FROM" not in first_log
+              and SECRET not in first_log and "x-mdv-token" not in first_log.lower(), first_log[-600:])
+        check("closing the window ends its WebView2 processes",
+              wait_until(lambda: not desktop_probe.webview_processes(data), 30), desktop_probe.webview_processes(data))
+    finally:
+        window.kill()
+
+    window = desktop_probe.Window(exe, env, cwd)
+    try:
+        check("desktop window opens again", window.wait_ready(), window.proc.poll())
+        check("saved settings survive a restart (new backend port, same page origin)",
+              window.evaluate("localStorage.getItem('mdv-smoke')") == "kept")
+        for pid in engines():
+            subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True)
+        check("an ended backend is reported in the window",
+              wait_until(lambda: "stopped unexpectedly" in str(window.evaluate("document.body.innerText")), 30))
+        window.kill()
+        check("killing the window leaves no backend", wait_until(lambda: not engines(), 20), engines())
+    finally:
+        window.kill()
+
+    window = desktop_probe.Window(exe, env, cwd)
+    try:
+        ready = window.wait_ready()
+        window.kill()
+        check("a hard kill of a running window ends its backend (Job Object)",
+              ready and wait_until(lambda: not engines(), 20), engines())
+    finally:
+        window.kill()
+
+
+COLD_STARTS = 8
+
+
+def desktop_startup_checks(app_dir: Path, exe: Path, env: dict, cwd: Path, data: Path) -> None:
+    """Starting, stopping while starting, and failing to start."""
+    engine = app_dir / "MySQL-DBA-Validator Console.exe"
+    desktop_log, window_log = data / "logs" / "desktop.log", data / "logs" / "window.log"
+
+    def engines() -> list[int]:
+        return desktop_probe.process_ids(app_dir, engine.name)
+
+    def page_requested() -> bool:
+        return desktop_log.is_file() and '"GET / HTTP/1.1" 200' in desktop_log.read_text("utf-8", "replace")
+
+    loaded, retried = 0, 0
+    for _ in range(COLD_STARTS):
+        desktop_log.unlink(missing_ok=True)
+        window = desktop_probe.Window(exe, env, cwd, debug=False)
+        try:
+            loaded += wait_until(page_requested, 90)
+            retried += window_log.is_file()
+        finally:
+            window.kill()
+        wait_until(lambda: not engines() and not desktop_probe.webview_processes(data), 30)
+    print(f"cold starts: {loaded}/{COLD_STARTS} loaded the page; {retried} needed the page sent again", flush=True)
+    check(f"all {COLD_STARTS} cold starts load the application page", loaded == COLD_STARTS, loaded)
+
+    window = desktop_probe.Window(exe, env, cwd)
+    try:
+        shown = wait_until(lambda: desktop_probe.PAGE + "splash" in window.pages(), 45)
+        check("closing during start-up (as Alt+F4) ends the program", shown and window.close(), window.proc.poll())
+        check("closing during start-up leaves no backend and no WebView2 process",
+              wait_until(lambda: not engines() and not desktop_probe.webview_processes(data), 30), engines())
+    finally:
+        window.kill()
+
+    def message_for(label: str, expected: str) -> None:
+        window = desktop_probe.Window(exe, env, cwd, debug=False)
+        try:
+            wait_until(lambda: expected in desktop_probe.message_box_text(window.proc.pid), 60)
+            text = desktop_probe.message_box_text(window.proc.pid)
+            check(label, expected in text and not engines(), (window.proc.poll(), text))
+        finally:
+            window.kill()
+
+    hidden = engine.with_name("engine.hidden")
+    engine.rename(hidden)
+    try:
+        message_for("a missing engine is explained in a message", "is missing from the program folder")
+    finally:
+        hidden.rename(engine)
+
+    empty = data.parent / "no webview runtime"
+    empty.mkdir(exist_ok=True)
+    if desktop_probe.webview_runtime_override(exe.name, str(empty)):
+        try:
+            message_for("a missing WebView2 runtime is explained in a message", "WebView2 Runtime")
+        finally:
+            desktop_probe.webview_runtime_override(exe.name, None)
+    elif os.environ.get("GITHUB_ACTIONS") == "true":
+        check("a missing WebView2 runtime can be simulated", False)
+    else:
+        print("NOT VERIFIED missing WebView2 message: no right to set the policy", flush=True)
+
+    # The engine cannot open its log, so it ends while starting: the window says so.
+    desktop_log.unlink(missing_ok=True)
+    desktop_log.mkdir()
+    window = desktop_probe.Window(exe, env, cwd)
+    try:
+        def error_page() -> bool:
+            try:
+                return "did not start" in str(window.evaluate("document.body.innerText", 10)) \
+                    and window.evaluate("document.visibilityState", 10) == "visible"
+            except OSError:
+                return False
+
+        check("an engine that fails to start is reported in the window", wait_until(error_page, 90))
+    finally:
+        window.close()
+        window.kill()
+        desktop_log.rmdir()
+
+
+def database_evidence_checks(exe: Path, env: dict, cwd: Path, work: Path) -> None:
+    """The consequence map and evidence from a real database, asked for by the window's page.
+    A disposable MySQL on 127.0.0.1:3306 (the only local port the app allows)."""
+    import pymysql
+
+    def not_verified(why: str) -> None:
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            check("a disposable MySQL is available for the evidence checks", False, why)
+        else:
+            print(f"NOT VERIFIED database evidence in the window: {why}", flush=True)
+
+    found = sorted(Path(r"C:\Program Files\MySQL").glob("*/bin/mysqld.exe")) + sorted(Path("C:\\").glob("mysql*/bin/mysqld.exe"))
+    mysqld = shutil.which("mysqld") or (str(found[-1]) if found else None)
+    if mysqld is None:
+        return not_verified("no mysqld on this computer")
+    if port_open(3306):
+        return not_verified("port 3306 is already in use")
+    datadir, log = work / "mysql data", work / "mysqld.log"
+    subprocess.run([mysqld, "--no-defaults", "--initialize-insecure", f"--datadir={datadir}"],
+                   check=True, capture_output=True, timeout=600)
+    with open(log, "w", encoding="utf-8") as out:
+        server = subprocess.Popen([mysqld, "--no-defaults", "--console", f"--datadir={datadir}", "--port=3306",
+                                   "--bind-address=127.0.0.1", "--mysqlx=OFF"], stdout=out, stderr=out)
+    window = None
+    try:
+        if not wait_until(lambda: server.poll() is None and port_open(3306), 180):
+            return not_verified("the disposable MySQL did not start: " + log.read_text("utf-8", "replace")[-400:])
+        password = "Smoke-Evidence-7301"
+        admin = pymysql.connect(host="127.0.0.1", port=3306, user="root", password="", autocommit=True)
+        with admin.cursor() as cursor:
+            for statement in (
+                    "CREATE DATABASE mdv_smoke",
+                    "CREATE TABLE mdv_smoke.orders (id INT PRIMARY KEY, status VARCHAR(20))",
+                    "CREATE TABLE mdv_smoke.order_items (id INT PRIMARY KEY, order_id INT, "
+                    "CONSTRAINT fk_item_order FOREIGN KEY (order_id) REFERENCES mdv_smoke.orders (id))",
+                    "CREATE VIEW mdv_smoke.open_orders AS SELECT id, status FROM mdv_smoke.orders",
+                    "INSERT INTO mdv_smoke.orders VALUES (1, 'open')",
+                    f"CREATE USER 'smoke_ro'@'%' IDENTIFIED BY '{password}'",
+                    "GRANT SELECT, SHOW VIEW, TRIGGER ON mdv_smoke.* TO 'smoke_ro'@'%'"):
+                cursor.execute(statement)
+        login = {"host": "127.0.0.1", "port": 3306, "username": "smoke_ro", "password": password,
+                 "database": "mdv_smoke"}
+        window = desktop_probe.Window(exe, env, cwd)
+        check("desktop window starts for the database checks", window.wait_ready(), window.proc.poll())
+        status, answer = window.fetch("POST", "/api/consequence-map",
+                                      {"sql": "ALTER TABLE orders DROP COLUMN status", **login}, timeout=60)
+        text = json.dumps(answer)
+        check("desktop window: the consequence map reads the database",
+              status == 200 and answer.get("connection") == "connected", (status, text[:400]))
+        check("desktop window: the map shows the dependent table and view from the database",
+              "order_items" in text and "open_orders" in text, text[:600])
+        status, answer = window.fetch("POST", "/api/validate",
+                                      {"sql": "SELECT * FROM orders WHERE id = 1", **login}, timeout=60)
+        evidence = ((answer.get("statements") or [{}])[0]).get("evidence") or {}
+        check("desktop window: read-only evidence is collected from the database",
+              status == 200 and evidence.get("connection", {}).get("state") == "connected"
+              and evidence.get("metadata", {}).get("state") == "collected"
+              and evidence.get("overall") not in {"unavailable", "static_only"},
+              (status, json.dumps(evidence)[:400]))
+        print("evidence: " + json.dumps(evidence)[:300], flush=True)
+        window.fetch("POST", "/api/validate", {"sql": "DROP TABLE orders", **login}, timeout=60)
+        with admin.cursor() as cursor:
+            cursor.execute("SELECT COUNT(*) FROM mdv_smoke.orders")
+            check("the submitted SQL was not executed: the table and its row are still there",
+                  cursor.fetchone()[0] == 1)
+        admin.close()
+        log_text = (Path(env["LOCALAPPDATA"]) / "MySQLDBAValidator" / "logs" / "desktop.log").read_text("utf-8", "replace")
+        check("neither the database password nor the SQL is in the window's engine log",
+              password not in log_text and "DROP" not in log_text, log_text[-400:])
+    finally:
+        if window is not None:
+            window.close()
+            window.kill()
+        server.kill()
+        server.wait(timeout=60)
+
+
+def desktop_outside_world(app_dir: Path, exe: Path, env: dict, cwd: Path) -> None:
+    """The window with the connector, with links to other sites, and with no network."""
+    console = (app_dir / "MySQL-DBA-Validator Console.exe").resolve()  # long form: the firewall needs it
+    connector = App(console, env, cwd)
+    window = None
+    try:
+        check("Console edition starts beside the desktop window's data", connector.wait_ready(), connector.output()[-800:])
+        window = desktop_probe.Window(exe, env, cwd)
+        check("desktop window starts while the Console edition runs", window.wait_ready(), window.proc.poll())
+        # The page's own cross-origin requests: CORS, the CSP and Chromium's rules for
+        # requests to this computer all apply, as when a user presses Pair.
+        try:
+            paired = window.evaluate(
+                f"fetch('{CONNECTOR}/pair', {{method: 'POST', headers: {{'Content-Type': 'application/json'}}, "
+                f"body: JSON.stringify({{pairing_token: {json.dumps(connector.pairing_code())}}})}})"
+                ".then(async r => { const answer = await r.json(); return fetch("
+                f"'{CONNECTOR}/company/targets', {{headers: {{Authorization: 'Bearer ' + answer.session_token}}}})"
+                ".then(async t => [r.status, t.status, await t.text()]) }).catch(e => ['blocked', String(e)])", 30)
+        except OSError as error:
+            paired = ["no answer", str(error)]
+        check("desktop window: pairs with the connector and lists the approved target",
+              paired[:2] == [200, 200] and "t-dns" in paired[2], str(paired)[:300])
+
+        before = desktop_probe.browser_process_ids()
+        window.evaluate("window.open('https://example.com/'), 1")
+        check("an external https link opens in the default browser",
+              wait_until(lambda: desktop_probe.browser_process_ids() - before, 45))
+        window.evaluate("setTimeout(() => { location.href = 'https://example.org/' }, 0), 1")
+        time.sleep(5)
+        check("the window itself stays on the application's page",
+              window.evaluate("location.origin") == "http://mdv.localhost")
+    finally:
+        if window is not None:
+            window.close()
+            window.kill()
+        connector.stop_graceful()
+
+    # No network for the program: outbound connections of the engine are blocked by the
+    # Windows firewall (loopback is not filtered). Needs administrator rights, as on a runner.
+    def firewall(script: str) -> subprocess.CompletedProcess:
+        return subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], capture_output=True,
+                              text=True, env={**os.environ, "MDV_PROGRAM": str(console)}, timeout=120)
+
+    added = firewall("$ErrorActionPreference = 'Stop'; New-NetFirewallRule -DisplayName mdv-smoke-offline "
+                     "-Direction Outbound -Action Block -Program $env:MDV_PROGRAM | Out-Null")
+    if added.returncode:
+        why = added.stderr.strip()[:300]
+        if os.environ.get("GITHUB_ACTIONS") == "true":  # a runner can add the rule: not doing so is a failure
+            check("offline: outbound traffic can be blocked for the test", False, why)
+        else:
+            print(f"NOT VERIFIED offline behaviour: no firewall rule: {why}", flush=True)
+        return
+    window = desktop_probe.Window(exe, env, cwd)
+    try:
+        check("offline: the desktop window starts", window.wait_ready(), window.proc.poll())
+        status, answer = window.fetch("POST", "/api/validate", {"sql": "DELETE FROM users"})
+        check("offline: local SQL analysis works",
+              status == 200 and answer.get("overall_risk_level") in {"HIGH", "CRITICAL"}, (status, answer))
+        status, answer = window.fetch("POST", "/api/update-check", timeout=60)
+        check("offline: the update check says it is unavailable",
+              status == 200 and answer.get("state") == "unavailable", (status, answer))
+    finally:
+        window.close()
+        window.kill()
+        firewall("Remove-NetFirewallRule -DisplayName mdv-smoke-offline")
 
 
 def main() -> int:
@@ -378,72 +712,21 @@ def main() -> int:
         app2.kill()
     check("hard kill of the launcher also stops the backend child (Job Object)", wait_ports_closed())
 
-    # ------------------------------------------------------------------ windowed app
-    idle_seconds = 20
-    windowed_env = dict(env, MDV_IDLE_SHUTDOWN_SECONDS=str(idle_seconds))
-    win = start_windowed(windowed_exe, windowed_env, cwd)
-    try:
-        check("windowed app starts the web app", wait_until(lambda: port_open(8420), 90))
-        status, _, body = request("GET", PAGE + "/api/health")
-        check("windowed app: API health ok and reports the release version",
-              status == 200 and (as_json(body) or {}).get("version") == version, body[:200])
-        status, _, body = request("POST", PAGE + "/api/validate", {"sql": "DELETE FROM users"})
-        check("windowed app: static validation works",
-              status == 200 and (as_json(body) or {}).get("overall_risk_level") in {"HIGH", "CRITICAL"}, body[:300])
-        check("windowed app does not start the connector", not port_open(8765))
-        own = request("POST", PAGE + "/api/heartbeat", headers={"Origin": PAGE})[0]
-        own_localhost = request("POST", PAGE + "/api/heartbeat", headers={
-            "Origin": "http://localhost:8420", "Host": "localhost:8420"})[0]
-        foreign = request("POST", PAGE + "/api/heartbeat", headers={"Origin": "http://evil.example"})[0]
-        rebound = request("POST", PAGE + "/api/heartbeat", headers={
-            "Origin": "http://evil.example:8420", "Host": "evil.example:8420"})[0]
-        no_origin = request("POST", PAGE + "/api/heartbeat")[0]
-        # A rebound Host is refused (400) by the web app's Host check before the endpoint.
-        check("heartbeat accepted only from this machine's page",
-              (own, own_localhost, foreign, rebound, no_origin) == (204, 204, 403, 400, 403),
-              (own, own_localhost, foreign, rebound, no_origin))
-        # Heartbeats keep it alive well past the idle timeout...
-        end = time.time() + idle_seconds * 1.5
-        while time.time() < end:
-            request("POST", PAGE + "/api/heartbeat", headers={"Origin": PAGE})
-            time.sleep(4)
-        check("heartbeats keep the windowed app running past the idle timeout",
-              win.poll() is None and port_open(8420))
-        second = start_windowed(windowed_exe, windowed_env, cwd)
-        try:
-            second.wait(timeout=30)
-        except subprocess.TimeoutExpired:
-            second.kill()
-        check("a second start reuses the running app and exits", second.returncode == 0 and win.poll() is None,
-              second.returncode)
-        # ...and without them it stops on its own.
-        try:
-            win.wait(timeout=idle_seconds + 30)
-        except subprocess.TimeoutExpired:
-            pass
-        check("without heartbeats the windowed app stops on its own (idle shutdown, exit code 0)",
-              win.returncode == 0, win.returncode)
-        check("web app port released after idle shutdown", wait_ports_closed())
-        check("the windowed app wrote nothing to standard output", not win.stdout.read())
-    finally:
-        if win.poll() is None:
-            win.kill()
-    win2 = start_windowed(windowed_exe, windowed_env, cwd)
-    try:
-        started = wait_until(lambda: port_open(8420), 90)
-    finally:
-        win2.kill()
-        win2.wait(timeout=10)
-    check("hard kill of the windowed app also stops the backend child (Job Object)",
-          started and wait_ports_closed())
+    # ------------------------------------------------------------------ desktop window
+    desktop_checks(app_dir, windowed_exe, env, cwd, data, version)
+    desktop_startup_checks(app_dir, windowed_exe, env, cwd, data)
+    database_evidence_checks(windowed_exe, env, cwd, work)
+    desktop_outside_world(app_dir, windowed_exe, env, cwd)
 
     # ------------------------------------------------------------------ persistent state + leaks
     after = tree(app_dir)
     check("program folder unchanged (nothing written next to the exe)", before == after,
           sorted(set(after) ^ set(before)) or "sizes changed")
     files = sorted(tree(data))
-    check("app data contains only the registry and the backend log",
-          set(files) <= {"connector-targets.json", "logs/backend.log"} and "logs/backend.log" in files, files)
+    desktop_files = {"desktop-version.txt", "logs/desktop.log", "logs/window.log"}
+    others = {f for f in files if f not in desktop_files and not f.startswith("webview/")}
+    check("app data contains only the registry, the logs and the window's own files",
+          others <= {"connector-targets.json", "logs/backend.log"} and "logs/backend.log" in others, sorted(others))
     reg_text = registry.read_text(encoding="utf-8")
     check("registry is valid JSON with the target intact after kill",
           json.loads(reg_text)["kind"] and "t-dns" in reg_text and registry.read_bytes() == registry_before)
@@ -453,8 +736,18 @@ def main() -> int:
     check("test password never in console output, log, registry or program folder",
           not any(SECRET in t for t in everything))
     check("decoy .env password never appears anywhere", not any(DECOY in t for t in everything))
-    check("no credential store created (no new files beyond registry/log)",
-          not any(p.suffix in {".db", ".sqlite", ".key", ".pem"} for p in appdata.rglob("*")))
+    # The window's WebView2 profile holds the browser engine's own databases; instead of
+    # names, its contents are searched for the passwords used above.
+    webview = data / "webview"
+    # "Microsoft" holds what the default browser wrote when the link test opened it.
+    stores = [p.relative_to(appdata).as_posix() for p in appdata.rglob("*")
+              if p.suffix in {".db", ".sqlite", ".key", ".pem"} and webview not in p.parents
+              and p.relative_to(appdata).parts[0] != "Microsoft"]
+    check("no credential store created (no new files beyond registry/log)", not stores, stores[:10])
+    needles = [text.encode(encoding) for text in (SECRET, DECOY) for encoding in ("utf-8", "utf-16-le")]
+    holding = [p.relative_to(data).as_posix() for p in webview.rglob("*")
+               if p.is_file() and any(n in p.read_bytes() for n in needles)]
+    check("no password is stored in the window's profile", webview.is_dir() and not holding, holding)
 
     passed = sum(ok for _, ok in results)
     print(f"\n{passed}/{len(results)} artifact checks passed")

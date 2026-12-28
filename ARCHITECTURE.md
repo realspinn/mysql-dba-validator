@@ -40,6 +40,7 @@ flowchart LR
 | Result construction | `backend/validation_results.py` | Builds each statement's result and the batch result from the static report and collected evidence; shared by the web app and the connector. No FastAPI, settings or database access. |
 | Historical schema workload | `backend/observed_performance.py` | Optional diagnostic (the page's Observed performance view): fixed reads of `performance_schema.events_statements_summary_by_digest` for one schema, on the same read-only connection rules as evidence. Separate from validation; never feeds a score. See [docs/historical-schema-workload.md](docs/historical-schema-workload.md). |
 | InnoDB lock waits | `backend/lock_diagnostics.py` | Optional diagnostic (the page's Lock diagnostics view): a snapshot of `performance_schema.data_lock_waits` and `data_locks` for one schema (who waits, who blocks, which table), on the same read-only connection rules as evidence. Never reads key values or SQL text, never acts on a session. See [docs/innodb-lock-waits.md](docs/innodb-lock-waits.md). |
+| Change Consequence Map | `backend/change_operations.py`, `ddl_rules.py`, `dependencies.py`, `consequences.py` | Optional, from a reviewed statement: what the change could affect, the evidence for each point and the gaps. Separate from validation; never feeds a score. See [docs/change-consequence-map.md](docs/change-consequence-map.md). |
 | Local connector | `connector/` (`launcher.py`, `server.py`, `policy.py`, `registry_store.py`) | Separate service on `127.0.0.1:8765` for operator-approved company targets. See [connector/README.md](connector/README.md). |
 | Windows launcher | `release/launcher.py`, `release/mysql-dba-validator.spec` | Starts the packaged web app (and, in the Console executable, the connector). |
 
@@ -130,6 +131,7 @@ and has no endpoint that runs user-supplied SQL (`/api/evidence` returns
 | Other | `SELECT DATABASE()` after a plan | `SELECT DATABASE()` after a plan; fixed, capped `SHOW DATABASES` for discovery |
 | Historical schema workload (only when its route is called) | Four fixed Performance Schema reads for the selected database, after the read-only state is read back again; no SQL in the request ([details](docs/historical-schema-workload.md)) | The same, only for an approved target and a discovered database |
 | InnoDB lock waits (only when its route is called) | Three fixed Performance Schema reads for the selected database, after the read-only state is read back again; no SQL or session ID in the request ([details](docs/innodb-lock-waits.md)) | The same, only for an approved target and a discovered database |
+| Change Consequence Map (only when its route is called) | Fixed, bound `information_schema` reads and `SHOW GRANTS` after the read-only state is confirmed, on MySQL 8.0 or 8.4 only. Reaches other schemas for referencing foreign keys and views. Performance Schema reads only when asked. No submitted SQL is sent ([details](docs/change-consequence-map.md)) | The same, only for an approved target and a discovered database |
 
 MySQL error 1792 (read-only transaction) on the local connection is reported,
 never retried. The web app's separate connection-test and database-discovery
@@ -335,12 +337,15 @@ download. Details: [SECURITY.md](SECURITY.md).
 
 ## Packaged application
 
-The Windows release contains two executables built from the same code:
+The Windows release is a setup file that installs two executables:
 
-- `MySQL-DBA-Validator.exe` runs the web app only, with no console window. It
-  opens the page in the default browser and stops on its own about 15 minutes
-  after the last page closed (the page sends a heartbeat while open). The
-  backend runs in a Windows Job Object, so it stops if the launcher is killed.
+- `MySQL-DBA-Validator.exe` is the desktop application (`desktop/`, Rust, Tauri
+  2 and WebView2). It starts the Console executable with `--desktop-backend` as
+  its engine: the same FastAPI app on a port Windows picks on 127.0.0.1, which
+  answers only requests carrying this run's random token. The window shows
+  `http://mdv.localhost/` and forwards each request to the engine with the token
+  added, so the page never sees it. The page has no Tauri command or capability.
+  A Job Object ends the engine with the window, however the window ends.
 - `MySQL-DBA-Validator Console.exe` runs the same web app plus the local
   connector. Its console window is the connector's operator console.
 

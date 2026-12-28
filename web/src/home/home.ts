@@ -1,7 +1,7 @@
 // The public homepage: theme choice, the two menus, the screenshot fade-in, the fish and
 // the seasonal snow.
-// Static content needs no framework: it shares the workspace's tokens, controls and
-// ambient light (home.css). It stores the theme word and the two seasonal choices
+// Static content needs no framework: it shares the workspace's design tokens
+// (home.css). It stores the theme word and the two seasonal choices
 // (shared/season.ts) and makes no requests.
 import './home.css';
 import { createSeason, snowHint } from '../shared/season';
@@ -72,6 +72,18 @@ document.querySelectorAll<HTMLImageElement>('.frame img').forEach(shot => {
 	shot.addEventListener('error', shown);
 });
 
+// On a narrow screen the screenshots scroll sideways: make them reachable by keyboard.
+const narrow = window.matchMedia('(max-width: 700px)');
+const reachable = () => document.querySelectorAll('.frame, .map-scroll').forEach(box => {
+	if (narrow.matches) {
+		box.setAttribute('tabindex', '0');
+		box.setAttribute('role', 'region');
+		box.setAttribute('aria-label', 'Screenshot, scrolls sideways');
+	} else ['tabindex', 'role', 'aria-label'].forEach(name => box.removeAttribute(name));
+});
+narrow.addEventListener('change', reachable);
+reachable();
+
 // The fish swims down the right margin as the page scrolls down, and back up as it
 // scrolls up: one passive listener, at most one update per frame, transform and class
 // changes only. Purely decorative, and still under reduced motion.
@@ -86,7 +98,7 @@ if (fish) {
 		const room = document.documentElement.scrollHeight - window.innerHeight;
 		const still = reduce.matches;
 		const p = still || room <= 0 ? 0 : Math.min(1, Math.max(0, y / room));
-		const top = 96;
+		const top = 128;  // clear of the announcement bar and the header
 		const bottom = Math.max(top, window.innerHeight - 136);
 		const drift = still ? 0 : Math.sin(p * Math.PI * 3) * 6;
 		fish.style.transform = `translate3d(${drift.toFixed(1)}px,${Math.round(top + p * (bottom - top))}px,0)`;
@@ -106,12 +118,30 @@ if (fish) {
 	window.addEventListener('load', () => window.setTimeout(() => fish.classList.add('in'), 300));
 }
 
-// Snow from 20 December to 1 January, and the New Year greeting on 1 January.
-const snowButton = document.querySelector<HTMLButtonElement>('#snowToggle');
+// Snow from 20 December to 1 January, and the New Year greeting on 1 January. The
+// snowfall button is in the page only during the season.
 const greeting = document.querySelector<HTMLElement>('#greeting');
-if (snowButton && greeting) {
+const themeMenu = document.querySelector('.theme-menu');
+if (greeting && themeMenu) {
+	const snowButton = document.createElement('button');
+	snowButton.type = 'button';
+	snowButton.className = 'season-toggle';
+	snowButton.id = 'snowToggle';
+	snowButton.setAttribute('aria-label', 'Snowfall');
+	snowButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.5 4.5 12 6.5l2.5-2M9.5 19.5l2.5-2 2.5 2" /></svg>';
+	// The header has no spare room on a phone: there the button sits in the bar above it.
+	const bar = document.querySelector('.announce .wrap');
+	const phone = window.matchMedia('(max-width: 700px)');
+	const place = () => {
+		// Moving an element drops its focus: give it back.
+		const focused = document.activeElement === snowButton;
+		if (phone.matches) bar?.append(snowButton);
+		else themeMenu.before(snowButton);
+		if (focused) snowButton.focus({ preventScroll: true });
+	};
 	const season = createSeason(state => {
-		snowButton.hidden = !state.control;
+		if (!state.control) snowButton.remove();
+		else if (!snowButton.isConnected) place();
 		snowButton.title = snowHint(state);
 		snowButton.setAttribute('aria-pressed', String(state.on));
 		if (state.reduced) snowButton.setAttribute('aria-disabled', 'true');
@@ -119,18 +149,6 @@ if (snowButton && greeting) {
 		greeting.hidden = !state.greeting;
 	});
 	snowButton.addEventListener('click', season.toggle);
-	// The header has no spare room on a phone: there the button sits in the bar above it.
-	const bar = document.querySelector('.announce .wrap');
-	const themeMenu = document.querySelector('.theme-menu');
-	const phone = window.matchMedia('(max-width: 640px)');
-	const place = () => {
-		// Moving an element drops its focus: give it back.
-		const focused = document.activeElement === snowButton;
-		if (phone.matches) bar?.append(snowButton);
-		else themeMenu?.before(snowButton);
-		if (focused) snowButton.focus({ preventScroll: true });
-	};
-	phone.addEventListener('change', place);
-	place();
+	phone.addEventListener('change', () => { if (snowButton.isConnected) place(); });
 	greeting.querySelector('button')?.addEventListener('click', () => { season.dismissGreeting(); snowButton.focus(); });
 }

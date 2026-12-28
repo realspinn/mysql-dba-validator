@@ -1,5 +1,5 @@
 # PyInstaller spec for the Windows portable ("onedir") build.
-# Run through release/build_windows.py, which sets MDV_VERSION_FILE.
+# Run through release/build_windows.py, which sets MDV_CONSOLE_VERSION_FILE.
 import os
 import sys
 from pathlib import Path
@@ -15,7 +15,7 @@ from release.frontend_files import packaged_frontend_files  # noqa: E402
 hiddenimports = (
     collect_submodules("uvicorn")
     + collect_submodules("sqlglot")
-    + ["backend.main", "connector.launcher"]
+    + ["backend.main", "connector.launcher", "release.desktop_backend"]
 )
 
 a = Analysis(
@@ -38,21 +38,9 @@ pyz = PYZ(a.pure)
 # used as-is, so the build needs no image-conversion dependency.
 ICON = str(ROOT / "release" / "mysql-dba-validator.ico")
 
-# The app users double-click: no console window; web app only (see release/launcher.py).
-app_exe = EXE(
-    pyz,
-    a.scripts,
-    [("X mdv_windowed", None, "OPTION")],
-    exclude_binaries=True,
-    name="MySQL-DBA-Validator",
-    debug=False,
-    bootloader_ignore_signals=False,
-    strip=False,
-    upx=False,
-    console=False,
-    version=os.environ.get("MDV_VERSION_FILE") or None,
-    icon=ICON,
-)
+# The app users double-click, MySQL-DBA-Validator.exe, is the desktop window (desktop/),
+# which release/build_windows.py builds with Cargo and puts beside this one. This
+# executable is the engine it runs, and the Console edition with the connector.
 console_exe = EXE(
     pyz,
     a.scripts,
@@ -68,7 +56,6 @@ console_exe = EXE(
     icon=ICON,
 )
 coll = COLLECT(
-    app_exe,
     console_exe,
     a.binaries,
     a.datas,

@@ -76,7 +76,7 @@ Name: "desktopicon"; Description: "Create a &desktop shortcut"; Flags: unchecked
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{%USERPROFILE}"
-Name: "{group}\{#AppName} Console (company connector)"; Filename: "{app}\{#ConsoleExe}"; WorkingDir: "{%USERPROFILE}"
+Name: "{group}\{#AppName} Console (company connector)"; Filename: "{app}\{#ConsoleExe}"; Parameters: "--no-browser"; WorkingDir: "{%USERPROFILE}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{%USERPROFILE}"; Tasks: desktopicon
 
 [Run]
@@ -152,7 +152,7 @@ end;
 
 function RunningHelp(): String;
 begin
-  Result := 'Close it first: close the Console window, or close the validator page in the browser and wait up to 15 minutes for the app to stop on its own (or end it in Task Manager). ' +
+  Result := 'Close it first: close the application window and the Console window. ' +
     'Setup does not close it for you, because it may hold a company connector session.';
 end;
 

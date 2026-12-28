@@ -42,6 +42,12 @@ How the components and request flows fit together is described in
   not serve them. Their privileges show lock waits for every schema, so granting
   them is the DBA's decision; see [docs/innodb-lock-waits.md](docs/innodb-lock-waits.md).
   *(Unreleased.)*
+- The optional consequence map routes (web app and connector) take the SQL only
+  to read it; it is never sent to MySQL. They send fixed, bound metadata queries
+  on a session confirmed read only, and can list names of foreign keys and views
+  in other schemas that the login can see. Stored definitions and grant text are
+  not returned. The public demo does not serve them. See
+  [docs/change-consequence-map.md](docs/change-consequence-map.md). *(Unreleased.)*
 - The browser can use only connector targets approved at the connector
   console. The page may request a target, but the request is approved only
   with a one-time code that the console prints next to the exact host, port,
@@ -136,7 +142,8 @@ How the components and request flows fit together is described in
   nothing is sent, and no update is offered.
 
   Only when the user chooses **Update**, the packaged Windows app downloads the
-  release ZIP for Windows x64 (`backend/update_download.py`). It fetches only
+  setup file for Windows x64 (`backend/update_download.py`; a portable copy of an
+  older release downloads the ZIP, when a release has one). It fetches only
   the file the check found: exact name, uploaded state, plausible size, a
   SHA-256 digest from GitHub's API and the official download address, over
   verified HTTPS, following redirects only to GitHub's download hosts. It

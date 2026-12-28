@@ -577,7 +577,13 @@ def _physical_tables(expr: exp.Expression) -> list[exp.Table]:
     `DUAL` or a qualified app.DUAL is an ordinary identifier and stays a table.
     """
     cte_names = {cte.alias_or_name.lower() for cte in expr.find_all(exp.CTE) if cte.alias_or_name}
-    tables = [table for table in expr.find_all(exp.Table) if table.name]
+    object_names = _non_table_drop_names(expr)
+    tables = [table for table in expr.find_all(exp.Table) if table.name and id(table) not in object_names]
+    if isinstance(expr, exp.Drop) and str(expr.args.get("kind")).upper() == "INDEX":
+        # DROP INDEX i ON t: sqlglot keeps the table in the "cluster" (ON ...) field.
+        target = expr.args.get("cluster")
+        if isinstance(target, exp.OnProperty) and isinstance(target.this, exp.Identifier):
+            return [exp.Table(this=target.this.copy())]
     aliases = {table.alias.lower() for table in tables if table.alias}
     physical = []
     for table in tables:
@@ -591,6 +597,17 @@ def _physical_tables(expr: exp.Expression) -> list[exp.Table]:
             continue
         physical.append(table)
     return physical
+
+
+# sqlglot reads the name after these DROP keywords as a table.
+_NAMED_NON_TABLES = frozenset({"INDEX", "FOREIGN KEY", "CONSTRAINT"})
+
+
+def _non_table_drop_names(expr: exp.Expression) -> set[int]:
+    """The Table nodes that are really the name of a dropped index or constraint."""
+    return {id(table)
+            for drop in expr.find_all(exp.Drop) if str(drop.args.get("kind")).upper() in _NAMED_NON_TABLES
+            for table in drop.find_all(exp.Table)}
 
 
 def _extract_tables(expr: exp.Expression) -> list[str]:

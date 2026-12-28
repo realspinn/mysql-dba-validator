@@ -5,13 +5,13 @@ committed to the repository.
 
 ## What a release contains
 
-`MySQL-DBA-Validator-v<version>-windows-x64.zip` is a portable build: extract
-it and run it, with no installer. Its matching `.zip.sha256` file holds the
-checksum. The zip has one top-level folder:
+`MySQL-DBA-Validator-v<version>-windows-x64.zip` is built as a test input and is
+not published; only the setup file made from the same folder is. Its matching
+`.zip.sha256` file holds the checksum. The zip has one top-level folder:
 
 ```text
 MySQL-DBA-Validator-v<version>-windows-x64/
-  MySQL-DBA-Validator.exe           windowed launcher: web app only, idle shutdown
+  MySQL-DBA-Validator.exe           desktop window (desktop/, Rust and Tauri), runs the engine below
   MySQL-DBA-Validator Console.exe   console launcher: web app + local connector
   README.txt                user instructions (from release/README-WINDOWS.txt)
   LICENSE.txt               if the repository has a LICENSE
@@ -25,8 +25,13 @@ MySQL-DBA-Validator-v<version>-windows-x64/
 The executable's Windows icon comes from `release/mysql-dba-validator.ico` and is
 embedded in the `.exe`; it is not a separate file in the zip.
 
-The build is a PyInstaller "onedir" build of `release/launcher.py`, using the
-spec `release/mysql-dba-validator.spec`. The launcher starts the FastAPI app
+The engine and Console edition are a PyInstaller "onedir" build of
+`release/launcher.py`, using the spec `release/mysql-dba-validator.spec`. The
+application window (`MySQL-DBA-Validator.exe`) is a small Rust program in `desktop/`
+(Tauri 2, WebView2), built by Cargo with its committed lock file into the same folder.
+It runs the Console executable with `--desktop-backend`: a port Windows picks on
+127.0.0.1, a random token for that run, and a Job Object so it cannot outlive the
+window. The launcher starts the FastAPI app
 as a window-less child process. That child is tied to the launcher through a
 Windows Job Object, so it stops when the launcher does. The launcher then runs
 the existing connector launcher in the foreground of the console.
@@ -53,8 +58,8 @@ same, already audited folder as the zip. It is built by Inno Setup from
   refuses a portable folder that holds the file.
 - **Running copies.** Setup does not close or restart the application (it may hold a
   connector session). If the validator runs from the install folder, Setup, and the
-  uninstaller, stop with a message and change nothing. The windowed app has no window and
-  stops 15 minutes after its page closes, so say that in the message and release notes.
+  uninstaller, stop with a message and change nothing. The message asks to close the
+  application window and the Console window.
   If Setup cannot find out whether the validator is running (the Windows process query
   fails), it stops too, with exit code 7 and nothing changed; the same applies to the
   uninstaller. The installer test makes that query fail for real and checks the refusal.
@@ -108,7 +113,8 @@ change.
 
 ## Build locally
 
-Requirements: Windows x64, 64-bit Python 3.14, and network access to PyPI. For the
+Requirements: Windows x64, 64-bit Python 3.14, a Rust toolchain with the MSVC build
+tools, and network access to PyPI and crates.io. For the
 installer also Inno Setup 6.7.x (`MDV_ISCC` names `ISCC.exe` if it is not in the default
 folder).
 
@@ -129,7 +135,7 @@ CI runner, where it runs without `--allow-local`.
 1. Deletes `build\release\` and `dist\`.
 2. Creates an isolated venv and installs the exact pins in
    `release/requirements-build.txt`, which contain no test packages.
-3. Runs PyInstaller.
+3. Runs PyInstaller, then tests and builds the window with Cargo (`--locked`).
 4. Adds the user README.
 5. Runs `release/audit_artifact.py` on the folder.
 6. Zips the folder, writes the SHA256 file and audits the zip.
@@ -204,37 +210,37 @@ MySQL server. Releases are still built only by the tag workflows below.
    `git push origin v0.2.0`.
 3. The **Windows portable release** workflow
    (`.github/workflows/release-windows.yml`) checks that the tag matches
-   `APP_VERSION`, runs the tests, builds and audits the zip, smoke-tests it,
-   and attaches the zip and checksum to a **draft** release. After the smoke test
-   it builds the installer from the same folder and installs, upgrades and uninstalls
-   it on the runner (`release/smoke_test_installer.py`); the draft then also holds the setup
-   file and its checksum. All of that runs
-   with a read-only token; only a separate `draft-release` job can write
-   releases. It checks out nothing and runs no repository code: it checks that
-   the build's artifact holds exactly this tag's zip, setup file and their two
-   `.sha256` files (one LF line each, matching), tests the zip's integrity,
-   checks the setup file starts with `MZ`, and only then creates the draft. The audit and smoke test are release gates: if either fails, no
-   draft is created, and the run
-   uploads only a diagnostic manifest (file names, sizes, SHA256 hashes and the
-   audit output), never the failed binaries. The same tag also starts the
-   macOS workflow, which builds and tests the macOS app and adds it to that
-   draft: the unsigned zip while signing is off, or, once signing is enabled,
-   only the signed disk image (see [macOS](#macos-apple-silicon)). It never
-   creates a release of its own.
-4. Download the draft's zip and verify it before publishing: check the
-   checksum, run the audit against it with your local `.env`, and run the
-   smoke test. Check the setup file's checksum too. A SHA-256 shows the file is the one
-   the workflow built, not who built it. Installing it by hand on a real Windows machine
-   (and looking at what SmartScreen says) is a manual check the workflow does not do.
-5. Add release notes that include the verification status, then publish the
-   draft.
-   Publish it as a normal release (not a prerelease) marked **Latest**: copies
-   find new versions through GitHub's `releases/latest`, which skips drafts and
-   prereleases. Keep the tag `vX.Y.Z` and the asset names unchanged; v0.7.0 and
-   v0.8.0 recognise only that tag form, and the in-app download only those
-   names. In the first release with the in-app download, tell v0.7.0 and v0.8.0
-   users that they install it by hand once (their notice only links to the
-   release page; see the README files' updating sections). From then on the
+   `APP_VERSION`, runs the tests, builds and audits the application, smoke-tests
+   it from the built zip (a test input, never published), builds the installer
+   from the same folder, installs, upgrades and uninstalls it, and tests the
+   in-app update. All of that runs with a read-only token; only a separate
+   `draft-release` job can write releases. It checks out nothing and runs no
+   repository code: it checks that the artifact holds exactly this tag's setup
+   file and its `.sha256` file (one LF line, matching), checks that the setup
+   file starts with `MZ`, and only then creates a **draft** release with the
+   setup file as its only download and the SHA-256 in its notes. If a gate fails,
+   no draft is created, and the run uploads only a diagnostic manifest, never the
+   failed binaries.
+
+   Releases carry the Windows setup file only. The macOS workflow still builds
+   and tests on a tag but uploads nothing to the release unless the repository
+   variable `MACOS_PUBLISH_ENABLED` is `true`.
+4. Download the draft's setup file and check its SHA-256 against the build log. A
+   SHA-256 shows the file is the one the workflow built, not who built it (the
+   file is not code signed).
+5. Write release notes with the verification status. The application shows the
+   first five bullet lines of the notes, so make those the changes a user sees.
+6. Publish as a prerelease first, check the public download, then mark it as a
+   normal release and **Latest**: copies find new versions through GitHub's
+   `releases/latest`, which skips drafts and prereleases. Keep the tag `vX.Y.Z`
+   and the setup file name unchanged; the in-app update recognises only those.
+7. Run the **Published update check** workflow
+   (`.github/workflows/update-check-published.yml`). It installs the previous
+   published setup on a runner and updates it to the new release. If it fails,
+   mark the release as a prerelease again and fix forward with a new version;
+   never move the tag or replace the file. A run that ends INCONCLUSIVE (exit code
+   2: GitHub could not be asked) verified nothing: run it again.
+   From then on the
    Windows app's **Update** downloads and verifies new versions, and on macOS
    the notice's **Download** link gets the release file through the browser.
 

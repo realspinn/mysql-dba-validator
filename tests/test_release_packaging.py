@@ -34,7 +34,8 @@ def _args(*argv: str):
 
 def test_connector_argv_defaults_allow_only_this_machines_page():
     assert launcher.connector_argv(_args()) == [
-        "--allow-origin", "http://127.0.0.1:8420", "--allow-origin", "http://localhost:8420"]
+        "--allow-origin", "http://127.0.0.1:8420", "--allow-origin", "http://localhost:8420",
+        "--allow-origin", "http://mdv.localhost"]
 
 
 def test_connector_argv_forwards_connector_options_without_duplicates():
@@ -43,14 +44,14 @@ def test_connector_argv_forwards_connector_options_without_duplicates():
         "--allow-origin", "https://validator.example", "--allow-origin", "http://127.0.0.1:8420"))
     assert argv == [
         "--allow-origin", "http://127.0.0.1:8420", "--allow-origin", "http://localhost:8420",
-        "--allow-origin", "https://validator.example",
+        "--allow-origin", "http://mdv.localhost", "--allow-origin", "https://validator.example",
         "--tls-ca", r"C:\ca.pem", "--registry", r"D:\reg.json", "--session-ttl", "600"]
 
 
 def test_connector_accepts_launcher_arguments_and_keeps_its_validation(tmp_path):
     argv = launcher.connector_argv(_args("--registry", str(tmp_path / "targets.json")))
     config = connector_launcher.build_config(argv, environ={})
-    assert config.allowed_origins == ("http://127.0.0.1:8420", "http://localhost:8420")
+    assert config.allowed_origins == ("http://127.0.0.1:8420", "http://localhost:8420", "http://mdv.localhost")
     assert config.registry_path == (tmp_path / "targets.json").absolute()
     assert config.tls_ca_path is None
     # The connector's own checks still apply to forwarded values.
@@ -507,11 +508,12 @@ def test_each_executable_gets_its_own_version_resource(tmp_path):
     assert "StringStruct('OriginalFilename', 'MySQL-DBA-Validator.exe')" in path.read_text(encoding="utf-8")
 
 
-def test_spec_builds_a_windowed_app_and_a_console_app():
+def test_the_spec_builds_the_engine_and_cargo_builds_the_window():
     spec = (Path(launcher.PROJECT_ROOT) / "release" / "mysql-dba-validator.spec").read_text(encoding="utf-8")
-    assert f'("X {launcher.WINDOWED_XOPTION}", None, "OPTION")' in spec
-    assert 'name="MySQL-DBA-Validator",' in spec and 'name="MySQL-DBA-Validator Console",' in spec
-    assert spec.count("console=False") == 1 and spec.count("console=True") == 1
+    assert 'name="MySQL-DBA-Validator Console",' in spec and "release.desktop_backend" in spec
+    assert spec.count("console=True") == 1 and "console=False" not in spec
+    build = (Path(launcher.PROJECT_ROOT) / "release" / "build_windows.py").read_text(encoding="utf-8")
+    assert 'app_dir / "MySQL-DBA-Validator.exe"' in build and "target-feature=+crt-static" in build
     assert launcher.CONSOLE_EXE_NAME == audit_artifact.CONSOLE_EXE_NAME == "MySQL-DBA-Validator Console.exe"
 
 
@@ -723,7 +725,7 @@ def test_windows_build_job_runs_tests_and_build_with_a_read_only_token():
         if "uses" in step:
             assert re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", step["uses"]), step["uses"]
     upload = build["steps"][names.index(upload_name)]
-    assert upload["with"] == {"name": "windows-x64-release", "path": "dist/*.zip\ndist/*.exe\ndist/*.sha256\n",
+    assert upload["with"] == {"name": "windows-x64-release", "path": "dist/*.exe\ndist/*.sha256\n",
                               "if-no-files-found": "error"}
     runs = {s["name"]: s["run"] for s in build["steps"] if "run" in s}
     assert runs["Build the installer"] == "python release/build_installer.py"
@@ -744,7 +746,7 @@ def test_windows_draft_release_job_only_checks_the_tested_artifact_and_creates_t
         assert forbidden not in commands, forbidden
     assert commands.count("gh release create") == 1 and "--draft" in commands
     created = commands.index("gh release create")
-    assert all(commands.index(item) < created for item in ("ls -A", "cmp -s", "shasum -a 256 -c", "unzip -tqq", 'head -c 2'))
+    assert all(commands.index(item) < created for item in ("ls -A", "cmp -s", "shasum -a 256 -c", 'head -c 2'))
 
 
 WINDOWS_ZIP = "MySQL-DBA-Validator-v9.9.9-windows-x64.zip"
@@ -791,20 +793,17 @@ SETUP_BYTES = b"MZ" + bytes(range(256)) * 8
 
 
 def _good() -> dict[str, bytes]:
-    data = _zip_bytes()
-    return {WINDOWS_ZIP: data, WINDOWS_ZIP + ".sha256": _windows_checksum(data),
-            WINDOWS_SETUP: SETUP_BYTES, WINDOWS_SETUP + ".sha256": _windows_checksum(SETUP_BYTES, WINDOWS_SETUP)}
+    return {WINDOWS_SETUP: SETUP_BYTES, WINDOWS_SETUP + ".sha256": _windows_checksum(SETUP_BYTES, WINDOWS_SETUP)}
 
 
 @pytest.mark.skipif(_bash() is None, reason="needs bash to run the workflow script")
-def test_windows_draft_release_is_created_from_the_matching_files(tmp_path):
+def test_windows_draft_release_publishes_the_setup_file_only(tmp_path):
     code, calls = _run_draft_release(tmp_path, _good())
     assert code == 0
-    assert calls == [f"release create v9.9.9 {WINDOWS_ZIP} {WINDOWS_ZIP}.sha256 {WINDOWS_SETUP} {WINDOWS_SETUP}.sha256 "
-                     "--draft --title MySQL DBA Validator v9.9.9 --notes Windows x64: the setup file (installer, "
-                     "current user, no administrator rights) and the portable ZIP. Both are unsigned: Windows "
-                     "SmartScreen may warn. Verify each with its .sha256 file. See README for scope and "
-                     "verification status."]
+    digest = hashlib.sha256(SETUP_BYTES).hexdigest()
+    assert calls == [f"release create v9.9.9 {WINDOWS_SETUP} --draft --title MySQL DBA Validator v9.9.9 --notes "
+                     "Windows x64 desktop application (setup file, current user, no administrator rights). "
+                     f"Unsigned: Windows SmartScreen may warn. SHA-256: {digest}"]
 
 
 def _without(name: str) -> dict[str, bytes]:
@@ -816,34 +815,24 @@ def _without(name: str) -> dict[str, bytes]:
 def _changed(**changes: bytes) -> dict[str, bytes]:
     files = _good()
     for name, data in changes.items():
-        files[{"zip_sum": WINDOWS_ZIP + ".sha256", "setup_sum": WINDOWS_SETUP + ".sha256", "zip": WINDOWS_ZIP,
-               "setup": WINDOWS_SETUP}[name]] = data
+        files[{"setup_sum": WINDOWS_SETUP + ".sha256", "setup": WINDOWS_SETUP}[name]] = data
     return files
 
 
-_DATA = _zip_bytes()
-_OLD_ZIP = WINDOWS_ZIP.replace("9.9.9", "9.9.8")
 _OLD_SETUP = WINDOWS_SETUP.replace("9.9.9", "9.9.8")
 _BAD = {
-    "no-zip-checksum": _without(WINDOWS_ZIP + ".sha256"),
-    "no-zip": _without(WINDOWS_ZIP),
     "no-setup": _without(WINDOWS_SETUP),
     "no-setup-checksum": _without(WINDOWS_SETUP + ".sha256"),
-    "extra-file": {**_good(), "other.zip": b"x"},
-    "zip-of-another-version": {**{k: v for k, v in _good().items() if k not in (WINDOWS_ZIP, WINDOWS_ZIP + ".sha256")},
-                               _OLD_ZIP: _DATA, _OLD_ZIP + ".sha256": _windows_checksum(_DATA, _OLD_ZIP)},
-    "setup-of-another-version": {**{k: v for k, v in _good().items() if k not in (WINDOWS_SETUP, WINDOWS_SETUP + ".sha256")},
-                                 _OLD_SETUP: SETUP_BYTES, _OLD_SETUP + ".sha256": _windows_checksum(SETUP_BYTES, _OLD_SETUP)},
-    "crlf-checksum": _changed(zip_sum=_windows_checksum(_DATA, newline="\r\n")),
-    "no-newline": _changed(zip_sum=_windows_checksum(_DATA, newline="")),
-    "uppercase-checksum": _changed(zip_sum=_windows_checksum(_DATA).upper()),
-    "two-lines": _changed(zip_sum=_windows_checksum(_DATA) + _windows_checksum(b"x", "x.zip")),
-    "checksum-of-another-file": _changed(zip_sum=_windows_checksum(_DATA, "other.zip")),
-    "checksum-mismatch": _changed(zip=_DATA + b"x"),
-    "invalid-zip": _changed(zip=b"not a zip", zip_sum=_windows_checksum(b"not a zip")),
-    "setup-checksum-mismatch": _changed(setup=SETUP_BYTES + b"x"),
-    "setup-crlf-checksum": _changed(setup_sum=_windows_checksum(SETUP_BYTES, WINDOWS_SETUP, "\r\n")),
-    "setup-checksum-of-the-zip": _changed(setup_sum=_windows_checksum(SETUP_BYTES, WINDOWS_ZIP)),
+    "extra-file": {**_good(), "other.txt": b"x"},
+    "stray-zip": {**_good(), WINDOWS_ZIP: _zip_bytes(), WINDOWS_ZIP + ".sha256": _windows_checksum(_zip_bytes())},
+    "setup-of-another-version": {_OLD_SETUP: SETUP_BYTES,
+                                 _OLD_SETUP + ".sha256": _windows_checksum(SETUP_BYTES, _OLD_SETUP)},
+    "no-newline": _changed(setup_sum=_windows_checksum(SETUP_BYTES, WINDOWS_SETUP, "")),
+    "crlf-checksum": _changed(setup_sum=_windows_checksum(SETUP_BYTES, WINDOWS_SETUP, "\r\n")),
+    "uppercase-checksum": _changed(setup_sum=_windows_checksum(SETUP_BYTES, WINDOWS_SETUP).upper()),
+    "two-lines": _changed(setup_sum=_windows_checksum(SETUP_BYTES, WINDOWS_SETUP) + _windows_checksum(b"x", "x.zip")),
+    "checksum-of-another-file": _changed(setup_sum=_windows_checksum(SETUP_BYTES, WINDOWS_ZIP)),
+    "checksum-mismatch": _changed(setup=SETUP_BYTES + b"x"),
     "setup-is-not-a-program": _changed(setup=b"#!/bin/sh\n", setup_sum=_windows_checksum(b"#!/bin/sh\n", WINDOWS_SETUP)),
 }
 

@@ -99,6 +99,12 @@ export async function validateRemote(token: string, targetId: string, sql: strin
 	return connectorRequest(targetPath(targetId, 'validate'), 'POST', token, body);
 }
 
+export async function remoteConsequenceMap(token: string, targetId: string, login: RemoteLogin, database: string,
+	sql: string, statement: number, includeWorkload: boolean): Promise<Json> {
+	return connectorRequest(targetPath(targetId, 'consequence-map'), 'POST', token,
+		{ username: login.username.trim(), password: login.password, database, sql, statement, include_workload: includeWorkload });
+}
+
 export async function remoteSnapshot(token: string, targetId: string, route: string, login: RemoteLogin,
 	database: string): Promise<Json> {
 	return connectorRequest(targetPath(targetId, route), 'POST', token,

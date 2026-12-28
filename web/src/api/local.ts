@@ -57,6 +57,17 @@ export async function localSnapshot(route: string, login: LocalLogin, database: 
 	return data;
 }
 
+// The Change Consequence Map of one statement. A login and database are optional.
+export async function localConsequenceMap(sql: string, statement: number, login: LocalLogin | null,
+	database: string | null, includeWorkload: boolean): Promise<Json> {
+	const body: Json = { sql, statement };
+	if (login && database) Object.assign(body, server(login), { database, include_workload: includeWorkload });
+	const data = await post('/api/consequence-map', body, 'The request did not complete.');
+	if (!Array.isArray(data.consequences))
+		throw new RequestError(responseMessage(data, RESPONSE_ERROR_MESSAGES, 'The map could not be built for this statement.'));
+	return data;
+}
+
 // The page is still open: keeps the windowed desktop app from idling out. No data.
 export function sendHeartbeat(): void {
 	fetch('/api/heartbeat', { method: 'POST', cache: 'no-store' }).catch(() => { /* app not running */ });

@@ -1,33 +1,14 @@
 /* ------------------------------------------------------------------ seasonal
    Snow from 20 December to 1 January (shared/season.ts). It sits below the content
    (z-index 0, under the sidebar and main at 1), so it passes behind panels, tables and
-   dialogs and never over them. Transform only: no layout or paint per frame. */
-.snow { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
-.snow i {
-	position: absolute;
-	top: -8px;
-	left: var(--x);
-	width: var(--size);
-	height: var(--size);
-	border-radius: 50%;
-	background: #fff;
-	opacity: var(--alpha);
-	animation: snow-fall var(--time) linear var(--delay) infinite;
-}
-/* White would vanish on the light theme's warm white. */
-:root[data-theme="light"] .snow i { background: #8a9db8; }
-.snow-paused i { animation-play-state: paused; }
+   dialogs and never over them. Drawn on one canvas, so no layout or style work per frame. */
+.snow { position: fixed; inset: 0; z-index: 0; width: 100%; height: 100%; pointer-events: none; }
 /* Panels are slightly see-through (tokens.css), so flakes behind them would show over
    results. While snow falls they take their solid colour. */
 :root:has(> body > .snow) { --panel: var(--panel-solid); }
 /* The dashboard's highest-risk line is the one piece of result text that sits on the page
    itself, not on a panel: give it the page's own colour so no flake shows through it. */
 .headline { background: var(--bg); }
-@keyframes snow-fall {
-	0% { transform: translate3d(0, 0, 0); }
-	50% { transform: translate3d(var(--drift), 52vh, 0); }
-	100% { transform: translate3d(0, calc(100vh + 16px), 0); }
-}
 @media (prefers-reduced-motion: reduce) { .snow { display: none; } }
 @media print { .snow { display: none; } }
 

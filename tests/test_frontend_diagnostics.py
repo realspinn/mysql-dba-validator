@@ -89,7 +89,7 @@ def test_lock_view_never_offers_an_action_on_a_session():
 
 def test_public_demo_has_no_diagnostics_view_or_control():
     app = source("app/App.tsx")
-    assert "const VIEWS: View[] = PUBLIC_DEMO ? ['dashboard', 'review'] : ['dashboard', 'review', 'performance', 'locks'];" in app
+    assert "const VIEWS: View[] = PUBLIC_DEMO ? ['dashboard', 'review'] : ['dashboard', 'review', 'map', 'performance', 'locks'];" in app
     assert "NAV.filter(item => views.includes(item.id))" in source("app/Sidebar.tsx")
     # The demo server refuses the routes whatever the page does (test_public_demo).
 

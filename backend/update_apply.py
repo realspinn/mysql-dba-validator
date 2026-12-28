@@ -30,7 +30,7 @@ from .update_download import APP_EXE, FREE_SPACE_MARGIN_BYTES, UpdateFailure
 
 MARKED_SUFFIXES = (".exe", ".dll", ".pyd")
 # The launcher's own settings for this run, which the new process must not inherit.
-OWN_ENVIRONMENT = ("MDV_IDLE_SHUTDOWN_SECONDS", "MDV_PARENT_PIPE")
+OWN_ENVIRONMENT = ("MDV_IDLE_SHUTDOWN_SECONDS", "MDV_PARENT_PIPE", "MDV_DESKTOP_TOKEN")
 
 MESSAGES = {
     "not_ready": "There is no verified download to install. Download the update again.",

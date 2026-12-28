@@ -2,11 +2,12 @@ import { BrandMark, Icon, type ICONS } from '../shared/Icon';
 import { snowHint, type SeasonState } from '../shared/season';
 import { prefersDark, THEME_CHOICES, type ThemeChoice } from '../shared/theme';
 
-export type View = 'dashboard' | 'review' | 'performance' | 'locks';
+export type View = 'dashboard' | 'review' | 'map' | 'performance' | 'locks';
 
 export const NAV: { id: View; label: string; icon: keyof typeof ICONS }[] = [
 	{ id: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
 	{ id: 'review', label: 'SQL review', icon: 'review' },
+	{ id: 'map', label: 'Consequence map', icon: 'map' },
 	{ id: 'performance', label: 'Observed performance', icon: 'performance' },
 	{ id: 'locks', label: 'Lock diagnostics', icon: 'locks' },
 ];

@@ -6,7 +6,11 @@ MySQL DBA Validator helps DBAs review MySQL SQL from tickets before it is run. P
 
 It supports DBA judgement; it does **not** guarantee that SQL is safe.
 
-**Current release: [v0.12.4](https://github.com/realspinn/mysql-dba-validator/releases/tag/v0.12.4)** · Pre-1.0 · Windows x64 installer and portable ZIP, and unsigned macOS Apple Silicon builds.
+**Current release: [v0.13.0](https://github.com/realspinn/mysql-dba-validator/releases/tag/v0.13.0)** · Pre-1.0 · A desktop application for Windows x64.
+
+![The consequence map for an ALTER TABLE on a made-up shop database: counts of what can stop or break the change, a diagram of the tables, views, trigger, index and procedure connected to the changed table, and a list of what to check first](docs/images/validator-consequence-map.png)
+
+*Consequence map: what a change can reach, the evidence for it and what is still unknown. Made-up data on a local test server. See [the map's documentation](docs/change-consequence-map.md).*
 
 ![The SQL review screen: four made-up statements in the editor and the result beside them, with overall risk CRITICAL 100/100 from statement 2 (a DELETE with no WHERE clause), confidence LIMITED, static analysis, and the execution plan, filter, limitation and unknown rows](docs/images/validator-sql-review.png)
 
@@ -27,6 +31,7 @@ Both screenshots show made-up SQL reviewed with static analysis only, without a 
 - **Optimization advice:** flags selected SQL patterns using fixed advisory rules. It does not rewrite SQL, change risk scores or measure performance.
 - **Observed performance (optional):** on request, reads the statement families MySQL has already recorded for one schema in Performance Schema. It does not measure the SQL in your review and never changes a result. See [docs/historical-schema-workload.md](docs/historical-schema-workload.md).
 - **Lock diagnostics (optional):** on request, shows current InnoDB row lock waits in one schema: the waiting and blocking sessions, table, index and lock modes. Nothing is killed, committed or rolled back. See [docs/innodb-lock-waits.md](docs/innodb-lock-waits.md).
+- **Consequence map (optional):** from a reviewed statement, shows what the change could affect (foreign keys, views, triggers, documented DDL behaviour), the evidence for each point and what stays unknown. See [docs/change-consequence-map.md](docs/change-consequence-map.md).
 - **No submitted SQL execution:** the validator never executes the SQL being reviewed. Risk decisions are deterministic; no AI or LLM makes them.
 
 ## Important limitations
@@ -36,38 +41,51 @@ Both screenshots show made-up SQL reviewed with static analysis only, without a 
 - A `SELECT` can still have effects, for example through locking clauses or functions. The validator applies restrictions, but cannot establish what an arbitrary stored function does.
 - Optimization advice identifies patterns in SQL text. It cannot see the data, indexes or column types, and does not prove that a suggested change is equivalent or faster.
 - **Live validation is limited.** The v0.8.0 adviser rules and `FROM DUAL` handling have not been checked against a real MySQL server. The Host check is covered by automated tests. Observed performance and lock diagnostics were checked against a disposable MySQL 8.4 server in CI only. Company infrastructure, VPN and company TLS are not verified. See [VERIFICATION.md](VERIFICATION.md).
-- The Windows build is not code-signed. The macOS build is ad hoc signed, not notarized, and has not been tested on a real Mac.
+- The Windows installer is not code-signed, so SmartScreen may warn. New releases have no macOS build.
 - The in-app update (Windows) is covered by automated tests and by a packaged end-to-end run on a GitHub-hosted runner against a stand-in release. Clicking through the setup wizard and the Windows security prompts has not been tested by hand.
 - The app is designed for one user on one machine; it has no user authentication.
 
-## Download and run
+## Download and run (Windows)
 
-Get the ZIP and its matching `.sha256` file from the [v0.12.4 release page](https://github.com/realspinn/mysql-dba-validator/releases/tag/v0.12.4). Verify the checksum before running the application.
+Download `MySQL-DBA-Validator-v0.13.0-windows-x64-setup.exe` from the [latest release](https://github.com/realspinn/mysql-dba-validator/releases/latest). It is the only download.
 
-**Windows x64** has two downloads. Both run the same application, locally in your browser. Python is not needed, and MySQL is optional (static analysis works without it).
+<img src="docs/images/validator-desktop-start.png" width="420" alt="The Windows application's start-up screen: the database mark, the name MySQL DBA Validator and the line Starting the analysis engine">
 
-- **Installer** (`MySQL-DBA-Validator-v<version>-windows-x64-setup.exe`) for a normal Windows installation. It installs for your user only, without administrator rights, into `%LOCALAPPDATA%\Programs\MySQL DBA Validator`, and adds Start menu shortcuts (the application, and the Console edition for company targets) and an optional desktop shortcut. It does not start with Windows or add a service. The installer is not in v0.11.0; it comes with the first release that lists a `-setup.exe` file.
-- **Portable ZIP** (`MySQL-DBA-Validator-v<version>-windows-x64.zip`) if you prefer to extract and run it, or cannot install software.
+**Requirements**
 
-Verify either file before running it (PowerShell), and compare with the `.sha256` file or the value on the release page:
+- Windows 10 or Windows 11, 64-bit. It has been tested on Windows 10 22H2 and on GitHub's Windows Server runners; Windows 11 has not been tested.
+- The Microsoft Edge WebView2 Runtime, which is part of Windows 11 and of up to date Windows 10. If it is missing, the application says so and gives Microsoft's download address. The installer does not include it.
+- No Python, no browser and no database. MySQL is optional: static analysis works without it, offline.
 
-```powershell
-Get-FileHash .\<file name> -Algorithm SHA256
-```
+**Install**
 
-*Installer:* run the setup file, choose a folder if you want a different one, and finish. Start **MySQL DBA Validator** from the Start menu; your browser opens `http://127.0.0.1:8420`. The app keeps running after you close the page and stops about 15 minutes later (the Console edition stops when you close its window). To upgrade, download the newer setup file, close the app, and run it: it upgrades the same installation. Setup will not close a running copy for you and will not replace a newer version with an older one. To uninstall, use Windows **Settings > Apps > Installed apps**. Uninstalling keeps your data in `%LOCALAPPDATA%\MySQLDBAValidator` (approved targets, your `.env`, trust files, logs); delete that folder yourself if you want it gone.
+1. Check the file (PowerShell) and compare with the SHA-256 in the release notes:
 
-*Portable ZIP:* extract it and run `MySQL-DBA-Validator.exe`. Your browser opens `http://127.0.0.1:8420`.
+   ```powershell
+   Get-FileHash .\MySQL-DBA-Validator-v0.13.0-windows-x64-setup.exe -Algorithm SHA256
+   ```
 
-For approved company targets, run the Console edition (`MySQL-DBA-Validator Console.exe`, or the **Console (company connector)** Start menu shortcut) instead; it provides the local connector's operator console. Company access still needs the connector's pairing and target approval, unchanged. See [connector/README.md](connector/README.md).
+2. Run it. The installer is not code-signed, so SmartScreen may warn; do not turn off Windows security features to get past it. It installs for your user only, without administrator rights, into `%LOCALAPPDATA%\Programs\MySQL DBA Validator`, and adds Start menu shortcuts and an optional desktop shortcut. It does not start with Windows or add a service.
+3. Open **MySQL DBA Validator** from the Start menu. A start-up screen appears, then the application in its own window. Closing the window stops everything.
 
-Neither Windows download is code-signed, so Windows SmartScreen may warn about them. That is a limit of these releases, not a sign the file is safe or unsafe: check the checksum, and do not turn off Windows security features to get past it.
+For approved company targets, also open **MySQL DBA Validator Console (company connector)** from the Start menu. It is a console window that runs the local connector; pair the application with it as described in [connector/README.md](connector/README.md).
 
-**macOS (Apple Silicon only)**
+**Updating**
 
-Download `MySQL-DBA-Validator-v0.12.4-macos-arm64-unsigned.zip`, verify it with its checksum file, then follow the opening instructions in the [release notes](https://github.com/realspinn/mysql-dba-validator/releases/tag/v0.12.4). The app is not notarized.
+The application checks GitHub for a newer release at startup, and **Check for updates** in the sidebar checks again. **Update** downloads the new setup file and verifies its size and the SHA-256 digest from GitHub; **Install** asks you to confirm, closes the application and opens the setup window. Nothing runs without that confirmation. GitHub receives your IP address and the installed version; no SQL, login or connection details are sent. Set `MDV_UPDATE_CHECK=off` to disable the check. Details: [SECURITY.md](SECURITY.md#security-model-in-brief).
 
-**Updates:** the app checks GitHub for a newer release at startup, and **Check for updates** in the sidebar checks again. On Windows, **Update** downloads the new release (the setup file for an installed copy, the ZIP for a portable one) and verifies its size and the SHA-256 digest from GitHub. **Install** then asks you to confirm, closes the app and either opens the setup window or unpacks the new version beside the old folder and starts it. Nothing runs without that confirmation. The Console edition only downloads. On macOS the notice links to the release file for your browser to download. **Upgrading from v0.12.2 or earlier:** those versions cannot install an update themselves. An installed copy links to the release page, where you download and run the setup file; a portable copy downloads the ZIP, which you extract yourself. v0.7.0 and v0.8.0 only link to the release page. GitHub receives your IP address and the installed version; no SQL, login or connection details are sent. Set `MDV_UPDATE_CHECK=off` to disable the check. Details: [SECURITY.md](SECURITY.md#security-model-in-brief).
+**Coming from 0.12.4 or earlier**
+
+- Installed with Setup (0.12.3 or 0.12.4): choose **Update**, then **Install**. Older installed versions: download the setup file, close the app and run it.
+- Portable ZIP copy: close it, then run the setup file once. There is no new ZIP. Saved company targets and your `.env` file are kept.
+- Theme and layout choices were stored by your browser; choose them once again in the application.
+- macOS: no new builds are published. The [v0.12.4](https://github.com/realspinn/mysql-dba-validator/releases/tag/v0.12.4) build remains available.
+
+To uninstall, use Windows **Settings > Apps > Installed apps**. Your data in `%LOCALAPPDATA%\MySQLDBAValidator` is kept; delete that folder yourself if you want it gone.
+
+## Online demo
+
+The [online demo](https://mysql-dba-validator-demo.onrender.com/) runs static analysis in your browser. It accepts no database login and offers no download of its own. It is deployed by hand, so it can be older than the latest release.
 
 ## Quick start
 
@@ -83,6 +101,7 @@ Without a database login, analysis is based on SQL text only. Optional database 
 | Document | What it covers |
 | --- | --- |
 | [Architecture](ARCHITECTURE.md) | Components, request flows, scoring and evidence model |
+| [Change Consequence Map](docs/change-consequence-map.md) | What the map reads, what its labels mean and its limits |
 | [Evidence contract](docs/v2-database-evidence-contract.md) | Result fields, evidence rules and known analysis limitations |
 | [Security policy](SECURITY.md) | Security boundaries and private vulnerability reporting |
 | [Verification](VERIFICATION.md) | What has and has not been tested |

@@ -98,7 +98,8 @@ jobs:
     # Signing is off: upload the zip build-test built, audited and smoke-tested to
     # the draft release for this tag. Write access to releases, no secrets.
     needs: build-test
-    if: startsWith(github.ref, 'refs/tags/v') && vars.MACOS_SIGNING_ENABLED != 'true'
+    # Off since 0.13.0: releases carry the Windows setup file only. See RELEASING.md.
+    if: startsWith(github.ref, 'refs/tags/v') && vars.MACOS_SIGNING_ENABLED != 'true' && vars.MACOS_PUBLISH_ENABLED == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -295,7 +296,7 @@ jobs:
     # Upload to the draft release the Windows workflow creates for this tag. This job
     # has write access to releases but none of the signing secrets.
     needs: verify-signed
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') && vars.MACOS_PUBLISH_ENABLED == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write

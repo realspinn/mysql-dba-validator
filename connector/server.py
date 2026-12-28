@@ -117,6 +117,7 @@ BROWSER_SESSION_ALLOWED_ROUTES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("POST", re.compile(r"^/company/targets/" + _TARGET_ID_SEGMENT + r"/validate$")),
     ("POST", re.compile(r"^/company/targets/" + _TARGET_ID_SEGMENT + r"/observed-performance$")),
     ("POST", re.compile(r"^/company/targets/" + _TARGET_ID_SEGMENT + r"/lock-waits$")),
+    ("POST", re.compile(r"^/company/targets/" + _TARGET_ID_SEGMENT + r"/consequence-map$")),
     # A request only reaches the console; approval needs the code shown there.
     ("POST", re.compile(r"^/company/target-requests$")),
     ("POST", re.compile(r"^/company/target-requests/confirm$")),
@@ -133,6 +134,9 @@ class CompanyTargetOperationError(ValueError):
         self.status_code = status_code
 
 _LOOPBACK_ORIGIN_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+# The Windows desktop window's origin: that exact name on the default port, no other
+# "*.localhost". Pairing with the code from the operator console is still required.
+_DESKTOP_ORIGIN_HOST = "mdv.localhost"
 
 logger = logging.getLogger("connector.server")
 
@@ -172,7 +176,8 @@ def normalize_allowed_origin(value: str) -> str:
     if not hostname:
         raise ValueError("invalid_allowed_origin")
     # Plain http is only acceptable for a page served from this machine.
-    if scheme == "http" and hostname not in _LOOPBACK_ORIGIN_HOSTS:
+    if scheme == "http" and hostname not in _LOOPBACK_ORIGIN_HOSTS and not (
+            hostname == _DESKTOP_ORIGIN_HOST and port in (None, 80)):
         raise ValueError("insecure_allowed_origin")
     host_part = f"[{hostname}]" if ":" in hostname else hostname
     default_port = 80 if scheme == "http" else 443
@@ -285,6 +290,13 @@ class CompanyValidationRequest(CompanyLoginFields):
         if len(value.encode("utf-8")) > MAX_COMPANY_SQL_BYTES:
             raise ValueError("sql_too_large")
         return value
+
+
+class CompanyConsequenceRequest(CompanyValidationRequest):
+    """One statement of a script to map against a discovered database."""
+    database: str = Field(..., min_length=1, max_length=64)
+    statement: int = Field(default=1, ge=1, le=16)
+    include_workload: bool = False
 
 
 class TargetRequestBody(BaseModel):
@@ -1772,11 +1784,13 @@ def format_target_request_block(request: PendingTargetRequest, *, trust: str,
 
 
 _COMPANY_VALIDATE_PATH_RE = re.compile(r"^/company/targets/[^/]+/validate$")
+_COMPANY_MAP_PATH_RE = re.compile(r"^/company/targets/[^/]+/consequence-map$")
 
 
 def _payload_limit_for(runtime: "ConnectorRuntime", method: str, path: str) -> int:
     """Body-size limit per route: remote validation carries SQL, everything else is small."""
-    if method.upper() == "POST" and _COMPANY_VALIDATE_PATH_RE.fullmatch(path or ""):
+    if method.upper() == "POST" and (_COMPANY_VALIDATE_PATH_RE.fullmatch(path or "")
+                                     or _COMPANY_MAP_PATH_RE.fullmatch(path or "")):
         return max(runtime.max_payload_bytes, MAX_COMPANY_VALIDATE_PAYLOAD_BYTES)
     if method.upper() == "POST" and path == "/company/target-requests":
         # Room for an optional CA bundle (public certificates only).
@@ -2512,17 +2526,20 @@ def create_app(*, runtime: ConnectorRuntime | None = None) -> FastAPI:
                 except Exception:
                     pass
 
-    async def _company_diagnostic(request: Request, target_id: str, name: str, collect):
+    async def _company_diagnostic(request: Request, target_id: str, name: str, prepare,
+                                  model=CompanyDiagnosticRequest, limit: int | None = None):
         """Run one optional diagnostic collector for an approved company target.
 
         Same gates as /validate (origin, session, approved target, database scope,
-        DNS and IP identity, TLS, read-only session) and no SQL in the request. The
-        collector sends only its own fixed queries.
+        DNS and IP identity, TLS, read-only session). prepare(payload) makes any refusal
+        that needs no connection and returns the collector, which sends only its own
+        fixed queries. Only the consequence map carries SQL, and it is never sent on.
         """
         session_token = _request_session(request)
-        body = await _read_bounded_json(request, runtime.max_payload_bytes, f"invalid_{name}_request")
+        body = await _read_bounded_json(
+            request, limit or runtime.max_payload_bytes, f"invalid_{name}_request")
         try:
-            payload = CompanyDiagnosticRequest.model_validate(body)
+            payload = model.model_validate(body)
         except ValidationError:
             raise HTTPException(status_code=400, detail=_safe_json_error(
                 f"invalid_{name}_request", status_code=400, error_code=f"invalid_{name}_request"))
@@ -2545,6 +2562,7 @@ def create_app(*, runtime: ConnectorRuntime | None = None) -> FastAPI:
             raise HTTPException(status_code=409, detail=_safe_json_error(
                 str(exc), status_code=409, error_code=str(exc))) from exc
 
+        collect = prepare(payload)
         connection = None
         try:
             destination = runtime.resolve_and_validate_approved_company_target(target_id)
@@ -2559,7 +2577,7 @@ def create_app(*, runtime: ConnectorRuntime | None = None) -> FastAPI:
                 tls_ca_path=runtime.company_tls_ca_path,
             )
             connection = runtime.require_read_only_session(connection)
-            return collect(connection, payload.database)
+            return collect(connection)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=_safe_json_error(
                 str(exc), status_code=400, error_code=str(exc))) from exc
@@ -2577,15 +2595,53 @@ def create_app(*, runtime: ConnectorRuntime | None = None) -> FastAPI:
     async def company_observed_performance_endpoint(request: Request, target_id: str):
         """Historical schema workload for an approved company target (optional diagnostic)."""
         from backend import observed_performance
-        return await _company_diagnostic(request, target_id, "observed_performance",
-                                         lambda conn, db: observed_performance.collect_observed_performance(conn, db))
+        return await _company_diagnostic(
+            request, target_id, "observed_performance",
+            lambda payload: lambda conn: observed_performance.collect_observed_performance(conn, payload.database))
 
     @app.post("/company/targets/{target_id}/lock-waits")
     async def company_lock_waits_endpoint(request: Request, target_id: str):
         """A snapshot of InnoDB lock waits for an approved company target (optional diagnostic)."""
         from backend import lock_diagnostics
-        return await _company_diagnostic(request, target_id, "lock_waits",
-                                         lambda conn, db: lock_diagnostics.collect_lock_waits(conn, db))
+        return await _company_diagnostic(
+            request, target_id, "lock_waits",
+            lambda payload: lambda conn: lock_diagnostics.collect_lock_waits(conn, payload.database))
+
+    @app.post("/company/targets/{target_id}/consequence-map")
+    async def company_consequence_map_endpoint(request: Request, target_id: str):
+        """The Change Consequence Map for an approved company target."""
+        from backend.consequences import map_statement
+        from backend.validation_results import early_script_error, script_error
+
+        def refuse(code: str):
+            raise HTTPException(status_code=400, detail=_safe_json_error(code, status_code=400, error_code=code))
+
+        def prepare(payload):
+            sql_text = payload.sql.strip()
+            if not sql_text:
+                refuse("invalid_sql")
+            try:
+                error = early_script_error(sql_text)
+                if error is None:
+                    all_facts = parse_sql(sql_text)
+                    error = script_error(sql_text, all_facts)
+                    if error is None and payload.statement > len(all_facts):
+                        error = "statement_not_found"
+            except Exception:
+                refuse("consequence_map_failed")
+            if error is not None:
+                refuse(error)
+
+            def collect(conn):
+                result = map_statement(all_facts, payload.statement - 1, conn, payload.database,
+                                       workload=payload.include_workload)
+                result["connection"] = "connected"
+                return result
+            return collect
+
+        return await _company_diagnostic(
+            request, target_id, "consequence_map", prepare, model=CompanyConsequenceRequest,
+            limit=_payload_limit_for(runtime, "POST", request.url.path))
 
     @app.post("/company/targets/{target_id}/databases")
     async def discover_company_databases_endpoint(request: Request, target_id: str):
