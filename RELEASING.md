@@ -238,7 +238,8 @@ MySQL server. Releases are still built only by the tag workflows below.
    (`.github/workflows/update-check-published.yml`). It installs the previous
    published setup on a runner and updates it to the new release. If it fails,
    mark the release as a prerelease again and fix forward with a new version;
-   never move the tag or replace the file.
+   never move the tag or replace the file. A run that ends INCONCLUSIVE (exit code
+   2: GitHub could not be asked) verified nothing: run it again.
    From then on the
    Windows app's **Update** downloads and verifies new versions, and on macOS
    the notice's **Download** link gets the release file through the browser.

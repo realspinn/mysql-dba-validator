@@ -203,6 +203,35 @@ infrastructure, VPN and TLS.
 6. The zip and its `.sha256` are attached to a **draft** release, which a
    maintainer verifies and publishes by hand ([RELEASING.md](RELEASING.md)).
 
+## v0.13.0: Windows desktop application
+
+CI on GitHub's Windows Server runner
+([run 52398142591](https://github.com/realspinn/mysql-dba-validator/actions/runs/52398142591),
+commit `8e4f610`; the release tag run repeats every gate):
+
+| Check | Result |
+| --- | --- |
+| Test suite | 3085 passed, 3 skipped |
+| Desktop window unit tests (Cargo) | 3 passed |
+| Built application | 97 of 97 checks |
+| Installer: install, upgrade from the published 0.12.4 setup, uninstall | 46 of 46 checks |
+| In-app update against a stand-in release | passed |
+
+The built application checks cover: eight cold starts, closing during start-up,
+a missing engine, a missing WebView2 runtime, an engine that fails to start, the
+consequence map and validation evidence read from a disposable MySQL on the
+runner (the submitted `DROP TABLE` was not executed), work with outbound traffic
+blocked, connector pairing from the window, and loopback plus token checks.
+
+A maintainer run on Windows 10 (not as administrator) of the same window code
+started it, analysed a statement and closed it, leaving no process behind.
+
+One early build once never requested its application page. The cause was not
+found; the window now asks again and writes `logs\window.log` when it does.
+
+Not verified: zoom keys, company database queries through the connector from the
+window, Windows 11, and clicking through the setup wizard and SmartScreen.
+
 ## Unreleased: company connection errors and session expiry
 
 Working tree on top of `b44d364` (not committed, not released), 2026-10-23.
