@@ -134,6 +134,9 @@ class CompanyTargetOperationError(ValueError):
         self.status_code = status_code
 
 _LOOPBACK_ORIGIN_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+# The Windows desktop window's origin: that exact name on the default port, no other
+# "*.localhost". Pairing with the code from the operator console is still required.
+_DESKTOP_ORIGIN_HOST = "mdv.localhost"
 
 logger = logging.getLogger("connector.server")
 
@@ -173,7 +176,8 @@ def normalize_allowed_origin(value: str) -> str:
     if not hostname:
         raise ValueError("invalid_allowed_origin")
     # Plain http is only acceptable for a page served from this machine.
-    if scheme == "http" and hostname not in _LOOPBACK_ORIGIN_HOSTS:
+    if scheme == "http" and hostname not in _LOOPBACK_ORIGIN_HOSTS and not (
+            hostname == _DESKTOP_ORIGIN_HOST and port in (None, 80)):
         raise ValueError("insecure_allowed_origin")
     host_part = f"[{hostname}]" if ":" in hostname else hostname
     default_port = 80 if scheme == "http" else 443

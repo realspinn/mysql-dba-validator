@@ -54,13 +54,17 @@ import webbrowser
 from pathlib import Path
 from typing import Callable, Mapping, Sequence
 
+from release import desktop_backend
+
 APP_TITLE = "MySQL DBA Validator"
 BACKEND_HOST = "127.0.0.1"
 BACKEND_PORT = 8420
 CONNECTOR_PORT = 8765
 PAGE_URL = f"http://{BACKEND_HOST}:{BACKEND_PORT}"
 # Both spellings of this machine's page; nothing else is allowed by default.
-DEFAULT_PAGE_ORIGINS = (f"http://127.0.0.1:{BACKEND_PORT}", f"http://localhost:{BACKEND_PORT}")
+# The last is the Windows desktop window's own origin (desktop/), so it can pair too.
+DESKTOP_ORIGIN = "http://mdv.localhost"
+DEFAULT_PAGE_ORIGINS = (f"http://127.0.0.1:{BACKEND_PORT}", f"http://localhost:{BACKEND_PORT}", DESKTOP_ORIGIN)
 BACKEND_START_TIMEOUT_SECONDS = 60
 RUN_BACKEND_FLAG = "--run-backend"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -133,6 +137,7 @@ def _argument_parser() -> argparse.ArgumentParser:
                         help="additional page origin allowed to pair (connector option); "
                              "this machine's page is always allowed")
     parser.add_argument(RUN_BACKEND_FLAG, action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument(desktop_backend.FLAG, action="store_true", help=argparse.SUPPRESS)
     return parser
 
 
@@ -219,6 +224,7 @@ def backend_command(idle_shutdown_seconds: int | None = None) -> tuple[list[str]
     env = dict(os.environ)
     env.pop(IDLE_SHUTDOWN_ENV, None)
     env.pop(PARENT_PIPE_ENV, None)
+    env.pop(desktop_backend.TOKEN_ENV, None)
     if idle_shutdown_seconds:
         env[IDLE_SHUTDOWN_ENV] = str(idle_shutdown_seconds)
     if uses_parent_pipe():
@@ -622,8 +628,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         return main_windowed(argv)
     args = _argument_parser().parse_args(argv)
     app_data = data_dir()
+    # Taken out before anything else runs, so no child process ever inherits it.
+    token = os.environ.pop(desktop_backend.TOKEN_ENV, "")
     before = set(os.environ)
     env_loaded = isolate_dotenv(app_data / ".env")
+    if args.desktop_backend:
+        return desktop_backend.run(token, app_data, sorted(set(os.environ) - before))
     if getattr(args, "run_backend"):
         return run_backend(sorted(set(os.environ) - before))
     app_data.mkdir(parents=True, exist_ok=True)

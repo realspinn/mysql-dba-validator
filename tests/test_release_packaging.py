@@ -34,7 +34,8 @@ def _args(*argv: str):
 
 def test_connector_argv_defaults_allow_only_this_machines_page():
     assert launcher.connector_argv(_args()) == [
-        "--allow-origin", "http://127.0.0.1:8420", "--allow-origin", "http://localhost:8420"]
+        "--allow-origin", "http://127.0.0.1:8420", "--allow-origin", "http://localhost:8420",
+        "--allow-origin", "http://mdv.localhost"]
 
 
 def test_connector_argv_forwards_connector_options_without_duplicates():
@@ -43,14 +44,14 @@ def test_connector_argv_forwards_connector_options_without_duplicates():
         "--allow-origin", "https://validator.example", "--allow-origin", "http://127.0.0.1:8420"))
     assert argv == [
         "--allow-origin", "http://127.0.0.1:8420", "--allow-origin", "http://localhost:8420",
-        "--allow-origin", "https://validator.example",
+        "--allow-origin", "http://mdv.localhost", "--allow-origin", "https://validator.example",
         "--tls-ca", r"C:\ca.pem", "--registry", r"D:\reg.json", "--session-ttl", "600"]
 
 
 def test_connector_accepts_launcher_arguments_and_keeps_its_validation(tmp_path):
     argv = launcher.connector_argv(_args("--registry", str(tmp_path / "targets.json")))
     config = connector_launcher.build_config(argv, environ={})
-    assert config.allowed_origins == ("http://127.0.0.1:8420", "http://localhost:8420")
+    assert config.allowed_origins == ("http://127.0.0.1:8420", "http://localhost:8420", "http://mdv.localhost")
     assert config.registry_path == (tmp_path / "targets.json").absolute()
     assert config.tls_ca_path is None
     # The connector's own checks still apply to forwarded values.
@@ -507,11 +508,12 @@ def test_each_executable_gets_its_own_version_resource(tmp_path):
     assert "StringStruct('OriginalFilename', 'MySQL-DBA-Validator.exe')" in path.read_text(encoding="utf-8")
 
 
-def test_spec_builds_a_windowed_app_and_a_console_app():
+def test_the_spec_builds_the_engine_and_cargo_builds_the_window():
     spec = (Path(launcher.PROJECT_ROOT) / "release" / "mysql-dba-validator.spec").read_text(encoding="utf-8")
-    assert f'("X {launcher.WINDOWED_XOPTION}", None, "OPTION")' in spec
-    assert 'name="MySQL-DBA-Validator",' in spec and 'name="MySQL-DBA-Validator Console",' in spec
-    assert spec.count("console=False") == 1 and spec.count("console=True") == 1
+    assert 'name="MySQL-DBA-Validator Console",' in spec and "release.desktop_backend" in spec
+    assert spec.count("console=True") == 1 and "console=False" not in spec
+    build = (Path(launcher.PROJECT_ROOT) / "release" / "build_windows.py").read_text(encoding="utf-8")
+    assert 'app_dir / "MySQL-DBA-Validator.exe"' in build and "target-feature=+crt-static" in build
     assert launcher.CONSOLE_EXE_NAME == audit_artifact.CONSOLE_EXE_NAME == "MySQL-DBA-Validator Console.exe"
 
 
