@@ -196,6 +196,55 @@ class Window:
             self.proc.wait(timeout=10)
 
 
+def message_box_text(pid: int) -> str:
+    """The text of a process's message box(es): the title and every label."""
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.windll.user32
+    callback_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    found: list[str] = []
+
+    def text(window) -> str:
+        buffer = ctypes.create_unicode_buffer(2048)
+        user32.GetWindowTextW(window, buffer, len(buffer))
+        return buffer.value
+
+    def child(window, _):
+        found.append(text(window))
+        return True
+
+    def top(window, _):
+        owner = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(window, ctypes.byref(owner))
+        name = ctypes.create_unicode_buffer(64)
+        user32.GetClassNameW(window, name, len(name))
+        if owner.value == pid and name.value == "#32770":  # a dialog: what MessageBoxW opens
+            found.append(text(window))
+            user32.EnumChildWindows(window, callback_type(child), 0)
+        return True
+
+    user32.EnumWindows(callback_type(top), 0)
+    return "\n".join(found)
+
+
+def webview_runtime_override(exe_name: str, folder: str | None) -> bool:
+    """Point WebView2 at another runtime folder for one program (None removes it). An empty
+    folder stands in for a computer without the runtime. Needs administrator rights."""
+    import winreg
+
+    key_path = r"SOFTWARE\Policies\Microsoft\Edge\WebView2\BrowserExecutableFolder"
+    try:
+        with winreg.CreateKeyEx(winreg.HKEY_LOCAL_MACHINE, key_path, 0, winreg.KEY_SET_VALUE) as key:
+            if folder is None:
+                winreg.DeleteValue(key, exe_name)
+            else:
+                winreg.SetValueEx(key, exe_name, 0, winreg.REG_SZ, folder)
+        return True
+    except OSError:
+        return False
+
+
 def process_ids(folder: Path, name: str) -> list[int]:
     """Running processes of `name` started from `folder`."""
     script = ("Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -eq $env:MDV_PROBE_EXE } "

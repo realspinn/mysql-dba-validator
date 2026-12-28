@@ -9,7 +9,7 @@
 //! The page is given no Tauri capability and there are no commands.
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -30,6 +30,10 @@ const START_TIMEOUT: Duration = Duration::from_secs(60);
 const AFTER_UPDATE_WAIT: Duration = Duration::from_secs(30);
 /// The start-up screen stays at least this long, so it never only flashes by.
 const SPLASH_AT_LEAST: Duration = Duration::from_millis(1800);
+const PAGE: &str = "http://mdv.localhost/";
+/// How long the window has to ask for its page before it is sent there again, and how often.
+const PAGE_WAIT: Duration = Duration::from_secs(5);
+const PAGE_ATTEMPTS: u32 = 4;
 const SPLASH: &str = include_str!("splash.html");
 
 #[derive(Clone)]
@@ -107,13 +111,14 @@ fn main() {
     let engine = match std::env::current_exe().map(|exe| exe.with_file_name(ENGINE)) {
         Ok(path) if path.is_file() => path,
         _ => return win::error(TITLE, &format!(
-            "{TITLE} {version} cannot start: {ENGINE} is missing from the program folder. Install it again, or extract the whole release zip again."
+            "{TITLE} {version} cannot start: {ENGINE} is missing from the program folder. Run the setup file again to repair it."
         )),
     };
     if let Err(error) = std::fs::create_dir_all(data.join("logs")) {
         return win::error(TITLE, &format!("Cannot write to {}: {error}", data.display()));
     }
     let _ = std::fs::write(&running_file, version);
+    let _ = std::fs::remove_file(data.join("logs").join("window.log")); // this run's only
 
     let backend = Arc::new(Backend {
         state: Mutex::new(State::Starting),
@@ -220,37 +225,53 @@ fn reveal(app: &AppHandle) {
     let _ = splash.destroy(); // destroy: not a close request, which would quit
 }
 
-/// Load the window's page again, now that there is something new to show. The second
-/// part is a fallback: the main window never stays hidden behind the start-up screen.
-fn show_state(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.eval("location.reload()");
-    }
-    let app = app.clone();
+/// Make `state` current and send the window to its page. A window that does not ask for
+/// the page is sent again, and each time that happens is written to window.log: in one
+/// early build the page was once never requested, and the cause is not known. In the end
+/// the main window is shown whatever happened, never left behind the start-up screen.
+fn show_state(app: &AppHandle, backend: &Arc<Backend>, state: State) {
+    backend.served.store(false, Ordering::SeqCst);
+    backend.set(state);
+    let (app, backend) = (app.clone(), backend.clone());
     std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_secs(15));
+        for attempt in 1..=PAGE_ATTEMPTS {
+            if attempt > 1 {
+                if backend.served.load(Ordering::SeqCst) {
+                    break;
+                }
+                note(&backend, &format!("page not requested, loading it again (attempt {attempt})"));
+            }
+            if let (Some(window), Ok(url)) = (app.get_webview_window("main"), PAGE.parse()) {
+                let _ = window.navigate(url);
+            }
+            std::thread::sleep(PAGE_WAIT);
+        }
         reveal(&app);
     });
 }
 
+/// A line in logs\window.log, the window's own log (the engine writes desktop.log).
+fn note(backend: &Backend, line: &str) {
+    let path = backend.log.with_file_name("window.log");
+    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(file, "{line}");
+    }
+}
+
 /// Start the backend, wait until it answers, then watch it until it exits.
-fn run_engine(engine: &Path, data: &Path, backend: &Backend, app: &AppHandle) {
+fn run_engine(engine: &Path, data: &Path, backend: &Arc<Backend>, app: &AppHandle) {
     let mut child = match start(engine, data, &backend.token) {
         Ok(child) => child,
         Err(error) => {
-            backend.set(State::Failed(format!("The analysis engine could not be started: {error}")));
-            return show_state(app);
+            let why = format!("The analysis engine could not be started: {error}");
+            return show_state(app, backend, State::Failed(why));
         }
     };
     match ready(&mut child, backend) {
-        Ok(port) => {
-            backend.set(State::Ready(port));
-            show_state(app);
-        }
+        Ok(port) => show_state(app, backend, State::Ready(port)),
         Err(error) => {
             let _ = child.kill();
-            backend.set(State::Failed(error));
-            return show_state(app);
+            return show_state(app, backend, State::Failed(error));
         }
     }
     match child.wait() {
@@ -258,8 +279,8 @@ fn run_engine(engine: &Path, data: &Path, backend: &Backend, app: &AppHandle) {
         Ok(status) if status.success() => app.exit(0),
         result => {
             let code = result.ok().and_then(|s| s.code()).unwrap_or(-1);
-            backend.set(State::Failed(format!("The analysis engine stopped unexpectedly (exit code {code}).")));
-            show_state(app);
+            let why = format!("The analysis engine stopped unexpectedly (exit code {code}).");
+            show_state(app, backend, State::Failed(why));
         }
     }
 }

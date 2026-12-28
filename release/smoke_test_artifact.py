@@ -293,6 +293,166 @@ def desktop_checks(app_dir: Path, exe: Path, env: dict, cwd: Path, data: Path, v
         window.kill()
 
 
+COLD_STARTS = 8
+
+
+def desktop_startup_checks(app_dir: Path, exe: Path, env: dict, cwd: Path, data: Path) -> None:
+    """Starting, stopping while starting, and failing to start."""
+    engine = app_dir / "MySQL-DBA-Validator Console.exe"
+    desktop_log, window_log = data / "logs" / "desktop.log", data / "logs" / "window.log"
+
+    def engines() -> list[int]:
+        return desktop_probe.process_ids(app_dir, engine.name)
+
+    def page_requested() -> bool:
+        return desktop_log.is_file() and '"GET / HTTP/1.1" 200' in desktop_log.read_text("utf-8", "replace")
+
+    loaded, retried = 0, 0
+    for _ in range(COLD_STARTS):
+        desktop_log.unlink(missing_ok=True)
+        window = desktop_probe.Window(exe, env, cwd, debug=False)
+        try:
+            loaded += wait_until(page_requested, 90)
+            retried += window_log.is_file()
+        finally:
+            window.kill()
+        wait_until(lambda: not engines() and not desktop_probe.webview_processes(data), 30)
+    print(f"cold starts: {loaded}/{COLD_STARTS} loaded the page; {retried} needed the page sent again", flush=True)
+    check(f"all {COLD_STARTS} cold starts load the application page", loaded == COLD_STARTS, loaded)
+
+    window = desktop_probe.Window(exe, env, cwd)
+    try:
+        shown = wait_until(lambda: desktop_probe.PAGE + "splash" in window.pages(), 45)
+        check("closing during start-up (as Alt+F4) ends the program", shown and window.close(), window.proc.poll())
+        check("closing during start-up leaves no backend and no WebView2 process",
+              wait_until(lambda: not engines() and not desktop_probe.webview_processes(data), 30), engines())
+    finally:
+        window.kill()
+
+    def message_for(label: str, expected: str) -> None:
+        window = desktop_probe.Window(exe, env, cwd, debug=False)
+        try:
+            wait_until(lambda: expected in desktop_probe.message_box_text(window.proc.pid), 60)
+            text = desktop_probe.message_box_text(window.proc.pid)
+            check(label, expected in text and not engines(), (window.proc.poll(), text))
+        finally:
+            window.kill()
+
+    hidden = engine.with_name("engine.hidden")
+    engine.rename(hidden)
+    try:
+        message_for("a missing engine is explained in a message", "is missing from the program folder")
+    finally:
+        hidden.rename(engine)
+
+    empty = data.parent / "no webview runtime"
+    empty.mkdir(exist_ok=True)
+    if desktop_probe.webview_runtime_override(exe.name, str(empty)):
+        try:
+            message_for("a missing WebView2 runtime is explained in a message", "WebView2 Runtime")
+        finally:
+            desktop_probe.webview_runtime_override(exe.name, None)
+    elif os.environ.get("GITHUB_ACTIONS") == "true":
+        check("a missing WebView2 runtime can be simulated", False)
+    else:
+        print("NOT VERIFIED missing WebView2 message: no right to set the policy", flush=True)
+
+    # The engine cannot open its log, so it ends while starting: the window says so.
+    desktop_log.unlink(missing_ok=True)
+    desktop_log.mkdir()
+    window = desktop_probe.Window(exe, env, cwd)
+    try:
+        def error_page() -> bool:
+            try:
+                return "did not start" in str(window.evaluate("document.body.innerText", 10)) \
+                    and window.evaluate("document.visibilityState", 10) == "visible"
+            except OSError:
+                return False
+
+        check("an engine that fails to start is reported in the window", wait_until(error_page, 90))
+    finally:
+        window.close()
+        window.kill()
+        desktop_log.rmdir()
+
+
+def database_evidence_checks(exe: Path, env: dict, cwd: Path, work: Path) -> None:
+    """The consequence map and evidence from a real database, asked for by the window's page.
+    A disposable MySQL on 127.0.0.1:3306 (the only local port the app allows)."""
+    import pymysql
+
+    def not_verified(why: str) -> None:
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            check("a disposable MySQL is available for the evidence checks", False, why)
+        else:
+            print(f"NOT VERIFIED database evidence in the window: {why}", flush=True)
+
+    found = sorted(Path(r"C:\Program Files\MySQL").glob("*/bin/mysqld.exe")) + sorted(Path("C:\\").glob("mysql*/bin/mysqld.exe"))
+    mysqld = shutil.which("mysqld") or (str(found[-1]) if found else None)
+    if mysqld is None:
+        return not_verified("no mysqld on this computer")
+    if port_open(3306):
+        return not_verified("port 3306 is already in use")
+    datadir, log = work / "mysql data", work / "mysqld.log"
+    subprocess.run([mysqld, "--no-defaults", "--initialize-insecure", f"--datadir={datadir}"],
+                   check=True, capture_output=True, timeout=600)
+    with open(log, "w", encoding="utf-8") as out:
+        server = subprocess.Popen([mysqld, "--no-defaults", "--console", f"--datadir={datadir}", "--port=3306",
+                                   "--bind-address=127.0.0.1", "--mysqlx=OFF"], stdout=out, stderr=out)
+    window = None
+    try:
+        if not wait_until(lambda: server.poll() is None and port_open(3306), 180):
+            return not_verified("the disposable MySQL did not start: " + log.read_text("utf-8", "replace")[-400:])
+        password = "Smoke-Evidence-7301"
+        admin = pymysql.connect(host="127.0.0.1", port=3306, user="root", password="", autocommit=True)
+        with admin.cursor() as cursor:
+            for statement in (
+                    "CREATE DATABASE mdv_smoke",
+                    "CREATE TABLE mdv_smoke.orders (id INT PRIMARY KEY, status VARCHAR(20))",
+                    "CREATE TABLE mdv_smoke.order_items (id INT PRIMARY KEY, order_id INT, "
+                    "CONSTRAINT fk_item_order FOREIGN KEY (order_id) REFERENCES mdv_smoke.orders (id))",
+                    "CREATE VIEW mdv_smoke.open_orders AS SELECT id, status FROM mdv_smoke.orders",
+                    "INSERT INTO mdv_smoke.orders VALUES (1, 'open')",
+                    f"CREATE USER 'smoke_ro'@'%' IDENTIFIED BY '{password}'",
+                    "GRANT SELECT, SHOW VIEW, TRIGGER ON mdv_smoke.* TO 'smoke_ro'@'%'"):
+                cursor.execute(statement)
+        login = {"host": "127.0.0.1", "port": 3306, "username": "smoke_ro", "password": password,
+                 "database": "mdv_smoke"}
+        window = desktop_probe.Window(exe, env, cwd)
+        check("desktop window starts for the database checks", window.wait_ready(), window.proc.poll())
+        status, answer = window.fetch("POST", "/api/consequence-map",
+                                      {"sql": "ALTER TABLE orders DROP COLUMN status", **login}, timeout=60)
+        text = json.dumps(answer)
+        check("desktop window: the consequence map reads the database",
+              status == 200 and answer.get("connection") == "connected", (status, text[:400]))
+        check("desktop window: the map shows the dependent table and view from the database",
+              "order_items" in text and "open_orders" in text, text[:600])
+        status, answer = window.fetch("POST", "/api/validate",
+                                      {"sql": "SELECT * FROM orders WHERE id = 1", **login}, timeout=60)
+        evidence = ((answer.get("statements") or [{}])[0]).get("evidence") or {}
+        check("desktop window: read-only evidence is collected from the database",
+              status == 200 and evidence.get("connection", {}).get("state") == "connected"
+              and evidence.get("metadata", {}).get("state") == "collected"
+              and evidence.get("overall") not in {"unavailable", "static_only"},
+              (status, json.dumps(evidence)[:400]))
+        print("evidence: " + json.dumps(evidence)[:300], flush=True)
+        window.fetch("POST", "/api/validate", {"sql": "DROP TABLE orders", **login}, timeout=60)
+        with admin.cursor() as cursor:
+            cursor.execute("SELECT COUNT(*) FROM mdv_smoke.orders")
+            check("the submitted SQL was not executed: the table and its row are still there",
+                  cursor.fetchone()[0] == 1)
+        admin.close()
+        log_text = (Path(env["LOCALAPPDATA"]) / "MySQLDBAValidator" / "logs" / "desktop.log").read_text("utf-8", "replace")
+        check("neither the database password nor the SQL is in the window's engine log",
+              password not in log_text and "DROP" not in log_text, log_text[-400:])
+    finally:
+        if window is not None:
+            window.close()
+            window.kill()
+        server.kill()
+        server.wait(timeout=60)
+
+
 def desktop_outside_world(app_dir: Path, exe: Path, env: dict, cwd: Path) -> None:
     """The window with the connector, with links to other sites, and with no network."""
     console = (app_dir / "MySQL-DBA-Validator Console.exe").resolve()  # long form: the firewall needs it
@@ -554,6 +714,8 @@ def main() -> int:
 
     # ------------------------------------------------------------------ desktop window
     desktop_checks(app_dir, windowed_exe, env, cwd, data, version)
+    desktop_startup_checks(app_dir, windowed_exe, env, cwd, data)
+    database_evidence_checks(windowed_exe, env, cwd, work)
     desktop_outside_world(app_dir, windowed_exe, env, cwd)
 
     # ------------------------------------------------------------------ persistent state + leaks
@@ -561,7 +723,7 @@ def main() -> int:
     check("program folder unchanged (nothing written next to the exe)", before == after,
           sorted(set(after) ^ set(before)) or "sizes changed")
     files = sorted(tree(data))
-    desktop_files = {"desktop-version.txt", "logs/desktop.log"}
+    desktop_files = {"desktop-version.txt", "logs/desktop.log", "logs/window.log"}
     others = {f for f in files if f not in desktop_files and not f.startswith("webview/")}
     check("app data contains only the registry, the logs and the window's own files",
           others <= {"connector-targets.json", "logs/backend.log"} and "logs/backend.log" in others, sorted(others))
