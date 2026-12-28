@@ -51,6 +51,8 @@ Get the ZIP and its matching `.sha256` file from the [v0.12.4 release page](http
 
 **Windows x64** has two downloads. Both run the same application, in its own window on your computer (it needs the Microsoft Edge WebView2 Runtime, part of Windows 11 and of up to date Windows 10). Python is not needed, and MySQL is optional (static analysis works without it).
 
+<img src="docs/images/validator-desktop-start.png" width="420" alt="The Windows application's start-up screen: the database mark, the name MySQL DBA Validator and the line Starting the analysis engine">
+
 - **Installer** (`MySQL-DBA-Validator-v<version>-windows-x64-setup.exe`) for a normal Windows installation. It installs for your user only, without administrator rights, into `%LOCALAPPDATA%\Programs\MySQL DBA Validator`, and adds Start menu shortcuts (the application, and the Console edition for company targets) and an optional desktop shortcut. It does not start with Windows or add a service. The installer is not in v0.11.0; it comes with the first release that lists a `-setup.exe` file.
 - **Portable ZIP** (`MySQL-DBA-Validator-v<version>-windows-x64.zip`) if you prefer to extract and run it, or cannot install software.
 
