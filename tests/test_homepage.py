@@ -172,10 +172,9 @@ def test_scripts_store_only_the_theme_and_make_no_requests():
     assert re.search(r'value="system" checked', markup)
 
 
-def test_the_homepage_shares_the_workspace_design_tokens_and_light():
-    for shared in ('@import "../styles/tokens.css";', '@import "../styles/base.css";', '@import "../styles/ambient.css";'):
+def test_the_homepage_shares_the_workspace_design_tokens():
+    for shared in ('@import "../styles/tokens.css";', '@import "../styles/base.css";'):
         assert shared in HOME_CSS, shared
-    assert '<div class="ambient ambient-home" aria-hidden="true">' in HOME_SOURCE
     # No framework on the homepage: static content, one small module.
     assert "react" not in HOME_TS.lower()
     assert len(page_bundle("home.html")) < 60_000
@@ -246,7 +245,7 @@ def test_download_menu_follows_the_latest_release():
     links = re.findall(r'<a class="(menu-item|menu-foot)" href="([^"]+)"', menu)
     assert links == [("menu-item", LATEST), ("menu-item", LATEST), ("menu-foot", LATEST)], links
     windows, macos = menu.split('<a class="menu-item"')[1:3]
-    assert "<strong>Windows</strong><small>x64 · portable ZIP, no installer</small>" in windows
+    assert "<strong>Windows</strong><small>x64 · installer or portable ZIP</small>" in windows
     assert "<strong>macOS</strong><small>Apple Silicon (M1 or later) only · signing status in the release notes</small>" in macos
     assert "ZIP" not in macos and "unsigned" not in macos
     assert "choose the file for your computer" in menu
@@ -289,13 +288,19 @@ def test_screenshots_are_lossless_and_twice_their_display_size(preview):
 
 def test_screenshot_motion_is_optional():
     css = " ".join(HOME_CSS.split())
-    frame = css[css.index(".frame { position: relative;"):]
-    frame = frame[:frame.index("}")]
-    assert "animation" not in frame  # still unless scroll-driven animation is supported
-    motion = css[css.index("@supports (animation-timeline: scroll())"):]
-    assert motion.startswith("@supports (animation-timeline: scroll()) { @media (prefers-reduced-motion: no-preference) { .frame {")
+    assert "animation-timeline" not in css  # the screenshots stay still
     reduced = css[css.index("@media (prefers-reduced-motion: reduce) {", css.index(".fish")):]
-    assert ".frame img, .fish, .fish i, .points li { transition: none; }" in reduced
+    assert ".frame img, .fish, .fish i { transition: none; }" in reduced
+
+
+def test_the_consequence_map_is_not_offered_as_available(preview):
+    text = " ".join(HOME_SOURCE.split())
+    start = text.index('id="consequence-map"')
+    section = text[start:text.index("</section>", start)]
+    assert "Not yet in a published release, and not in the online demo." in section
+    assert 'href="/demo"' not in section and "releases" not in section
+    response = client.get("/static/assets/consequence-map.webp")
+    assert response.status_code == 200 and len(response.content) < 150_000
 
 
 def test_the_built_homepage_is_the_source_entry():
@@ -304,16 +309,14 @@ def test_the_built_homepage_is_the_source_entry():
         assert marker in built, marker
 
 
-# Real Chrome: the open Download menu paints above the product screenshot. The hero's
-# entrance animation keeps its columns as stacking contexts, which once confined the
-# menu's z-index to its column and let the screenshot, later in the page, paint over it.
+# Real Chrome: the open Download menu paints above everything it covers. A menu's z-index
+# was once confined to its column, and content later in the page painted over it.
 MENU_PROBE = """<script>
 window.addEventListener('load', () => setTimeout(() => {
   const menu = document.querySelector('details.download');
   menu.querySelector('summary').click();
   setTimeout(() => {
     const panel = menu.querySelector('.menu-panel'), box = panel.getBoundingClientRect();
-    const shot = document.querySelector('.frame').getBoundingClientRect();
     const covered = [];
     for (let i = 1; i < 10; i++) for (let j = 1; j < 10; j++) {
       const x = box.left + box.width * i / 10, y = box.top + box.height * j / 10;
@@ -324,7 +327,7 @@ window.addEventListener('load', () => setTimeout(() => {
     const out = document.createElement('pre');
     out.id = 'menu-out';
     out.textContent = JSON.stringify({open: menu.open, covered, width: innerWidth,
-      box: [box.left, box.top, box.right, box.bottom], overShot: box.bottom > shot.top && box.top < shot.bottom});
+      box: [box.left, box.top, box.right, box.bottom]});
     document.body.append(out);
   }, 1000);
 }, 2000));
@@ -332,7 +335,7 @@ window.addEventListener('load', () => setTimeout(() => {
 
 
 @pytest.mark.parametrize("size", ["1440,900", "1024,768", "390,844"])
-def test_the_open_download_menu_paints_above_the_screenshot(tmp_path, size):
+def test_the_open_download_menu_paints_above_the_page(tmp_path, size):
     import html
     import json
 
@@ -352,7 +355,7 @@ def test_the_open_download_menu_paints_above_the_screenshot(tmp_path, size):
     match = re.search(r'<pre id="menu-out">(.*?)</pre>', document, re.S)
     assert match, f"page did not render (exit {code}): {stderr[-500:]}"
     result = json.loads(html.unescape(match.group(1)))
-    assert result["open"] and result["overShot"], result  # the reported situation
+    assert result["open"], result
     assert result["covered"] == [], result
     left, _, right, _ = result["box"]
     assert 0 <= left and right <= result["width"], result  # on screen, not past its edge
