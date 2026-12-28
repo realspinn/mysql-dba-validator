@@ -53,14 +53,17 @@ def _debug_policy(exe_name: str, argument: str | None) -> None:
 
 
 class Window:
-    def __init__(self, exe: Path, env: dict, cwd: Path, arguments: tuple[str, ...] = ()):
+    def __init__(self, exe: Path, env: dict, cwd: Path, arguments: tuple[str, ...] = (), debug: bool = True):
         self.debug_port = _free_port()
         env = dict(env)
         env.update({k: v for k, v in os.environ.items() if k.upper() in _NEEDED})
         argument = f"--remote-debugging-port={self.debug_port}"
-        env["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = argument
         self.exe_name = exe.name
-        _debug_policy(exe.name, argument)
+        if debug:
+            env["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = argument
+            _debug_policy(exe.name, argument)
+        else:
+            _debug_policy(exe.name, None)
         self.proc = subprocess.Popen([str(exe), *arguments], cwd=str(cwd), env=env, stdin=subprocess.DEVNULL,
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self._socket = None

@@ -129,6 +129,8 @@ fn main() {
                 .inner_size(1280.0, 860.0)
                 .min_inner_size(900.0, 600.0)
                 .data_directory(webview_data)
+                // Keep nothing typed into the form (WebView2 does not save passwords by default).
+                .general_autofill_enabled(false)
                 // The app stays on its own page; https links go to the default browser.
                 .on_navigation(|url| {
                     let own = url.scheme() == "mdv" || (url.scheme() == "http" && url.host_str() == Some("mdv.localhost"));

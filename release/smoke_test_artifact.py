@@ -194,6 +194,19 @@ def desktop_checks(app_dir: Path, exe: Path, env: dict, cwd: Path, data: Path, v
     imports = exe.read_bytes().lower()
     check("the window needs no Visual C++ runtime DLL beside it", b"vcruntime140.dll" not in imports)
     browsers = desktop_probe.browser_process_ids()
+    # First exactly as a user starts it, with no test debugger: the backend's own log shows
+    # whether the window went on from its starting page to the application's page.
+    window = desktop_probe.Window(exe, env, cwd, debug=False)
+    desktop_log = data / "logs" / "desktop.log"
+    try:
+        def page_requested() -> bool:
+            return desktop_log.is_file() and '"GET / HTTP/1.1" 200' in desktop_log.read_text("utf-8", "replace")
+
+        check("without a test debugger the window loads the application page", wait_until(page_requested, 90),
+              desktop_log.read_text("utf-8", "replace")[-800:] if desktop_log.is_file() else "no log")
+    finally:
+        window.kill()
+    wait_until(lambda: not engines(), 20)
     window = desktop_probe.Window(exe, env, cwd)
     try:
         if not check("desktop window starts and its backend answers", window.wait_ready(), window.proc.poll()):
@@ -206,6 +219,10 @@ def desktop_checks(app_dir: Path, exe: Path, env: dict, cwd: Path, data: Path, v
         status, answer = window.fetch("POST", "/api/consequence-map", {"sql": "ALTER TABLE orders DROP COLUMN status"})
         check("desktop window: the consequence map answers from the SQL alone",
               status == 200 and "error" not in answer and answer.get("connection") == "not_attempted", (status, answer))
+        status, _ = window.fetch("POST", "/api/validate", {
+            "sql": "SELECT 1", "host": "127.0.0.1", "port": 3306, "username": "smoke_fake_user",
+            "password": SECRET, "database": "smoke_fake_db"})
+        check("desktop window: a request carrying a login is answered", status == 200, status)
         check("desktop window: the page's own requests are accepted (Origin reaches the backend)",
               window.fetch("POST", "/api/heartbeat")[0] == 204)
         pids = engines()
@@ -481,8 +498,16 @@ def main() -> int:
     check("test password never in console output, log, registry or program folder",
           not any(SECRET in t for t in everything))
     check("decoy .env password never appears anywhere", not any(DECOY in t for t in everything))
+    # The window's WebView2 profile holds the browser engine's own databases; instead of
+    # names, its contents are searched for the passwords used above.
+    webview = data / "webview"
     check("no credential store created (no new files beyond registry/log)",
-          not any(p.suffix in {".db", ".sqlite", ".key", ".pem"} for p in appdata.rglob("*")))
+          not any(p.suffix in {".db", ".sqlite", ".key", ".pem"} and webview not in p.parents
+                  for p in appdata.rglob("*")))
+    needles = [text.encode(encoding) for text in (SECRET, DECOY) for encoding in ("utf-8", "utf-16-le")]
+    holding = [p.relative_to(data).as_posix() for p in webview.rglob("*")
+               if p.is_file() and any(n in p.read_bytes() for n in needles)]
+    check("no password is stored in the window's profile", webview.is_dir() and not holding, holding)
 
     passed = sum(ok for _, ok in results)
     print(f"\n{passed}/{len(results)} artifact checks passed")
