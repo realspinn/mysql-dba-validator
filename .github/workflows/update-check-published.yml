@@ -1,0 +1,40 @@
+name: Published update check
+
+# Run by hand after a release is marked Latest: the previous published Windows release
+# updates itself to it from GitHub. Read-only; publishes nothing. See RELEASING.md.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  update-check:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Install dependencies
+        run: python -m pip install --disable-pip-version-check -r requirements.txt
+      # The previous published files, pinned by SHA-256. Public downloads: no token.
+      - name: Download the previous release
+        run: |
+          New-Item -ItemType Directory previous | Out-Null
+          $base = "https://github.com/realspinn/mysql-dba-validator/releases/download/v0.12.4/MySQL-DBA-Validator-v0.12.4-windows-x64"
+          $files = @{ "previous/setup.exe" = @("$base-setup.exe", "c28aa93dab0a4df13410b4d20d43803cff536f80e930d23126c34d1ae05f6493")
+                      "previous/portable.zip" = @("$base.zip", "f80052df4d455ada0d0e538f6482c6a5472b96015d109681865a973a2d84f36b") }
+          foreach ($file in $files.Keys) {
+            Invoke-WebRequest $files[$file][0] -OutFile $file
+            if ((Get-FileHash $file -Algorithm SHA256).Hash.ToLower() -ne $files[$file][1]) { throw "checksum mismatch: $file" }
+          }
+      - name: Update it to the published release
+        run: python release/published_update_check.py previous/setup.exe previous/portable.zip

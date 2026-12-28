@@ -872,7 +872,7 @@ def test_signed_path_runs_only_for_a_tag_with_explicit_opt_in():
     assert sign["if"] == "startsWith(github.ref, 'refs/tags/v') && vars.MACOS_SIGNING_ENABLED == 'true'"
     assert jobs["verify-signed"]["needs"] == "sign-notarize"  # skipped whenever signing is skipped
     assert jobs["publish"]["needs"] == "verify-signed"
-    assert jobs["publish"]["if"] == "startsWith(github.ref, 'refs/tags/v')"
+    assert jobs["publish"]["if"] == "startsWith(github.ref, 'refs/tags/v') && vars.MACOS_PUBLISH_ENABLED == 'true'"
 
 
 def test_only_the_signing_job_sees_secrets_and_it_runs_no_third_party_code():
@@ -944,7 +944,9 @@ def test_unsigned_release_runs_only_for_a_tag_while_signing_is_off():
     tag = "startsWith(github.ref, 'refs/tags/v')"
     unsigned = jobs["publish-unsigned"]
     # Exactly one of the two paths runs for a tag: unsigned zip or signed disk image.
-    assert unsigned["if"] == f"{tag} && vars.MACOS_SIGNING_ENABLED != 'true'"
+    # Releases carry the Windows setup file only: nothing is uploaded unless a maintainer opts in.
+    opted_in = "vars.MACOS_PUBLISH_ENABLED == 'true'"
+    assert unsigned["if"] == f"{tag} && vars.MACOS_SIGNING_ENABLED != 'true' && {opted_in}"
     assert jobs["sign-notarize"]["if"] == f"{tag} && vars.MACOS_SIGNING_ENABLED == 'true'"
     assert jobs["publish"]["needs"] == "verify-signed"
     # Only after build-test passed (tests, audits, smoke test), and only its artifact.
