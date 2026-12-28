@@ -22,7 +22,6 @@ mod win;
 
 const TITLE: &str = "MySQL DBA Validator";
 const ENGINE: &str = "MySQL-DBA-Validator Console.exe";
-const PAGE: &str = "http://mdv.localhost/";
 const PAGE_ORIGIN: &str = "http://mdv.localhost";
 const TOKEN_HEADER: &str = "x-mdv-token";
 const START_TIMEOUT: Duration = Duration::from_secs(60);

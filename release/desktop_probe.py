@@ -108,6 +108,26 @@ class Window:
             return None
         return answer.get("version") if status == 200 else None
 
+    def describe(self, data: Path) -> str:
+        """Why the page could not be reached, for the test log."""
+        lines = [f"window process exit code: {self.proc.poll()}"]
+        try:
+            with _opener.open(f"http://127.0.0.1:{self.debug_port}/json/list", timeout=2) as response:
+                lines.append("debug targets: " + str([(t.get("type"), t.get("url")) for t in json.load(response)]))
+        except (OSError, ValueError) as error:
+            lines.append(f"debug port {self.debug_port}: {error!r}")
+        script = (f"Get-Process -Id {self.proc.pid} -ErrorAction SilentlyContinue | ForEach-Object "
+                  "{ 'main window title: ' + $_.MainWindowTitle }; Get-CimInstance Win32_Process | Where-Object "
+                  "{ $_.Name -eq 'msedgewebview2.exe' -or $_.Name -like 'MySQL-DBA-Validator*' } | ForEach-Object "
+                  "{ '{0} {1} parent={2} {3}' -f $_.Name, $_.ProcessId, $_.ParentProcessId, $_.CommandLine }")
+        out = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+                             capture_output=True, text=True, timeout=60)
+        lines += [line[:600] for line in out.stdout.splitlines() if "--type=" not in line]
+        log = data / "logs" / "desktop.log"
+        lines.append("desktop.log: " + (log.read_text(encoding="utf-8", errors="replace")[-2000:]
+                                        if log.is_file() else "not created"))
+        return "\n".join(lines)
+
     def disconnect(self) -> None:
         if self._socket is not None:
             try:

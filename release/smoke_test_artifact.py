@@ -196,7 +196,9 @@ def desktop_checks(app_dir: Path, exe: Path, env: dict, cwd: Path, data: Path, v
     browsers = desktop_probe.browser_process_ids()
     window = desktop_probe.Window(exe, env, cwd)
     try:
-        check("desktop window starts and its backend answers", window.wait_ready(), window.proc.poll())
+        if not check("desktop window starts and its backend answers", window.wait_ready(), window.proc.poll()):
+            print(window.describe(data))
+            return
         check("desktop window: reports the release version", window.version() == version, window.version())
         status, answer = window.fetch("POST", "/api/validate", {"sql": "DELETE FROM users"})
         check("desktop window: static validation works",
