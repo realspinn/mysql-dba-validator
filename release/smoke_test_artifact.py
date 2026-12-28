@@ -326,11 +326,14 @@ def desktop_outside_world(app_dir: Path, exe: Path, env: dict, cwd: Path) -> Non
 
     # No network for the program: outbound connections of the engine are blocked by the
     # Windows firewall (loopback is not filtered). Needs administrator rights, as on a runner.
-    rule = "mdv-smoke-offline"
-    added = subprocess.run(["netsh", "advfirewall", "firewall", "add", "rule", f"name={rule}", "dir=out",
-                            "action=block", f"program={console}"], capture_output=True).returncode == 0
-    if not added:
-        print("NOT VERIFIED offline behaviour: no right to add a firewall rule", flush=True)
+    def firewall(script: str) -> subprocess.CompletedProcess:
+        return subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], capture_output=True,
+                              text=True, env={**os.environ, "MDV_PROGRAM": str(console)}, timeout=120)
+
+    added = firewall("$ErrorActionPreference = 'Stop'; New-NetFirewallRule -DisplayName mdv-smoke-offline "
+                     "-Direction Outbound -Action Block -Program $env:MDV_PROGRAM | Out-Null")
+    if added.returncode:
+        print(f"NOT VERIFIED offline behaviour: no firewall rule: {added.stderr.strip()[:300]}", flush=True)
         return
     window = desktop_probe.Window(exe, env, cwd)
     try:
@@ -344,7 +347,7 @@ def desktop_outside_world(app_dir: Path, exe: Path, env: dict, cwd: Path) -> Non
     finally:
         window.close()
         window.kill()
-        subprocess.run(["netsh", "advfirewall", "firewall", "delete", "rule", f"name={rule}"], capture_output=True)
+        firewall("Remove-NetFirewallRule -DisplayName mdv-smoke-offline")
 
 
 def main() -> int:
@@ -564,9 +567,11 @@ def main() -> int:
     # The window's WebView2 profile holds the browser engine's own databases; instead of
     # names, its contents are searched for the passwords used above.
     webview = data / "webview"
-    check("no credential store created (no new files beyond registry/log)",
-          not any(p.suffix in {".db", ".sqlite", ".key", ".pem"} and webview not in p.parents
-                  for p in appdata.rglob("*")))
+    # "Microsoft" holds what the default browser wrote when the link test opened it.
+    stores = [p.relative_to(appdata).as_posix() for p in appdata.rglob("*")
+              if p.suffix in {".db", ".sqlite", ".key", ".pem"} and webview not in p.parents
+              and p.relative_to(appdata).parts[0] != "Microsoft"]
+    check("no credential store created (no new files beyond registry/log)", not stores, stores[:10])
     needles = [text.encode(encoding) for text in (SECRET, DECOY) for encoding in ("utf-8", "utf-16-le")]
     holding = [p.relative_to(data).as_posix() for p in webview.rglob("*")
                if p.is_file() and any(n in p.read_bytes() for n in needles)]
