@@ -13,6 +13,18 @@ submitted SQL is never sent to MySQL.
 
 Lock and workload observations are read only when you tick the box.
 
+## The page
+
+The statement and four counts come first: consequences that can stop the statement, can
+break something, change data, and points not established. Three views follow.
+
+- **Map**: the objects, read left to right from what the named objects rely on to what
+  depends on them. Solid lines are confirmed links, dashed lines possible ones. Choosing
+  an object or a link shows its evidence beside the drawing. With nothing chosen, that
+  panel lists what to check first.
+- **List**: the same objects, links and consequences as text.
+- **Not established**: every gap, why it matters and how to close it.
+
 ## Reading the labels
 
 Each consequence carries two separate labels.
@@ -81,8 +93,10 @@ company target. MariaDB is not supported.
 - Not mapped: `RENAME TABLE`, `REPLACE`, `DROP PARTITION`, `DROP DATABASE`,
   `DROP TRIGGER`, table names that are not plain identifiers, and anything the parser
   cannot read. These say "not mapped" or list a gap.
-- The validator does not analyse some `ALTER TABLE` statements with several changes
-  (for example `DROP COLUMN` with `ADD INDEX`). The map reports them as not mapped.
+- The review cannot read some statements, for example `DROP COLUMN` with `ADD INDEX`, or
+  `DROP INDEX i ON db.t`. For a single `ALTER TABLE` or `DROP INDEX` without executable
+  comments, the map reads the clauses itself, marks the result partial and says that
+  whether MySQL accepts the statement was not checked. The review's result is unchanged.
 - A statement that names a view is not followed to the base tables; the map says so.
 - A column name that is not a plain identifier is not searched for in stored code, views
   or check constraints; the map says so.
@@ -90,6 +104,10 @@ company target. MariaDB is not supported.
   statement unless one part needs a table copy.
 - Application code, ORM mappings, jobs, replication consumers and row data are not
   inspected. Replication lag is not predicted.
+- The manual describes in-place length changes for `VARCHAR` only. For `VARBINARY` the map
+  says "depends" and reports what was measured on the test servers: growth that keeps the
+  same number of length bytes ran in place, other changes needed a table copy.
+- `REAL` and other type synonyms that depend on `sql_mode` are not compared.
 - Algorithm statements are "eligible for", not a promise. Table layout, row versions and
   server settings can change what MySQL does.
 - Table row counts and sizes from `information_schema` can be cached.
@@ -97,9 +115,10 @@ company target. MariaDB is not supported.
   what will block later.
 - Comparing two alternative statements side by side is not implemented.
 
-## Parser behaviour found while building this
+## Parser behaviour
 
-The map reads `ALTER TABLE` clauses itself because the review parser misreads some of
-them: `DROP INDEX i ON t` lists `i` as a table, `DROP FOREIGN KEY fk` lists `fk` as a
-table, and `ADD FULLTEXT INDEX` is read as `ADD COLUMN`. These affect the existing review
-and are not changed here.
+The review parser used to list the names in `DROP INDEX`, `DROP FOREIGN KEY` and
+`DROP CONSTRAINT` as tables. This is fixed. For those statements the review's table list is
+now correct and its "Scope" dimension can drop from medium to low. Risk scores and risk
+levels did not change in the compared statements. `ADD FULLTEXT INDEX` is still read as
+`ADD COLUMN` by the review parser; the map reads it correctly.

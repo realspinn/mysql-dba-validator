@@ -325,3 +325,90 @@ def test_tables_dropped_together_do_not_block_each_other():
         run("DROP TABLE par, kid")
     finally:
         run("DROP TABLE IF EXISTS kid, par")
+
+
+# -- the map never contradicts the server about a type change -------------------
+
+TYPE_CHANGES = [
+    ("VARBINARY(10)", "VARBINARY(20)"), ("VARBINARY(200)", "VARBINARY(255)"), ("VARBINARY(255)", "VARBINARY(256)"),
+    ("VARBINARY(20)", "VARBINARY(10)"), ("VARCHAR(10)", "VARCHAR(20)"), ("VARCHAR(63)", "VARCHAR(64)"),
+    ("VARCHAR(64)", "VARCHAR(100)"), ("VARCHAR(20)", "VARCHAR(10)"),
+    ("VARCHAR(255) CHARACTER SET latin1", "VARCHAR(256)"), ("BINARY(10)", "BINARY(20)"), ("CHAR(10)", "CHAR(20)"),
+    ("DECIMAL(10,0)", "DECIMAL(10)"), ("DOUBLE", "DOUBLE PRECISION"), ("DOUBLE", "REAL"),
+    ("DECIMAL(10,2)", "DECIMAL(12,2)"), ("DATETIME", "DATETIME(6)"), ("DATETIME", "DATETIME(0)"),
+    ("INT", "INT(11)"), ("INT", "BIGINT"), ("INT", "INT UNSIGNED"), ("TINYINT(1)", "BOOLEAN"), ("FLOAT", "FLOAT(24)"),
+    ("TEXT", "LONGTEXT"), ("VARCHAR(10)", "VARCHAR(20) NOT NULL"), ("VARCHAR(10)", "VARCHAR(20) FIRST"),
+    ("INT", "INT SIGNED"), ("INT UNSIGNED", "INT UNSIGNED COLUMN_FORMAT DYNAMIC"), ("INT", "INT STORAGE DISK"),
+    ("INT(10) UNSIGNED ZEROFILL", "INT ZEROFILL"), ("MEDIUMTEXT", "TEXT(70000)"), ("MEDIUMBLOB", "BLOB(70000)"),
+    ("VARCHAR(10)", "VARCHAR(20) CHARACTER SET latin1 FIRST"), ("VARBINARY(255)", "VARBINARY(256) FIRST"),
+    ("ENUM('a','b')", "ENUM('b') FIRST"), ("VARCHAR(10) COLLATE utf8mb4_bin", "VARCHAR(20) FIRST"),
+    ("INT", "BIGINT FIRST"), ("INT", "INT FIRST"),
+]
+
+
+@pytest.mark.parametrize("old, new", TYPE_CHANGES)
+def test_type_change_verdict_matches_the_server(old, new):
+    run("CREATE TABLE typed (id INT PRIMARY KEY, c " + old + ")")
+    try:
+        accepted = {}
+        for algorithm_name in ("INSTANT", "INPLACE"):
+            run("CREATE TABLE typed_copy LIKE typed")
+            try:
+                run(f"ALTER TABLE typed_copy MODIFY c {new}, ALGORITHM={algorithm_name}")
+                accepted[algorithm_name] = True
+            except pymysql.err.MySQLError:
+                accepted[algorithm_name] = False
+            run("DROP TABLE typed_copy")
+        verdict = next(t for t in titles(mapped(f"ALTER TABLE typed MODIFY c {new}")) if t.startswith("Modify column c"))
+        if verdict.endswith(": COPY"):
+            assert not accepted["INPLACE"] and not accepted["INSTANT"], (verdict, accepted)
+        elif "INPLACE" in verdict:
+            assert accepted["INPLACE"], (verdict, accepted)
+        elif verdict.endswith(": INSTANT"):
+            assert accepted["INSTANT"], (verdict, accepted)
+    finally:
+        run("DROP TABLE IF EXISTS typed_copy, typed")
+
+
+# -- statements the review cannot read, and names that are not tables -----------
+
+UNREAD = [
+    ("ALTER TABLE mo DROP COLUMN b, ADD INDEX ix_a (a)", ["drop_column", "add_index"]),
+    ("ALTER TABLE mo ADD INDEX ix_a (a), ADD INDEX ix_b (b)", ["add_index", "add_index"]),
+    ("ALTER TABLE mo DROP INDEX ix_old, ADD COLUMN c INT", ["drop_index", "add_column"]),
+    ("ALTER TABLE mo DROP FOREIGN KEY fk_mo, DROP COLUMN p", ["drop_foreign_key", "drop_column"]),
+    ("ALTER TABLE mo DROP INDEX ix_old", ["drop_index"]),
+    ("DROP INDEX ix_old ON mo", ["drop_index"]),
+    ("ALTER TABLE mo DROP FOREIGN KEY fk_mo", ["drop_foreign_key"]),
+]
+
+
+@pytest.mark.parametrize("sql, kinds", UNREAD)
+def test_dropped_names_and_multiple_changes_on_a_real_server(sql, kinds):
+    run("CREATE TABLE mo_parent (id INT PRIMARY KEY)")
+    run("CREATE TABLE mo (id INT PRIMARY KEY, a INT, b INT, p INT, KEY ix_old (a), "
+        "CONSTRAINT fk_mo FOREIGN KEY (p) REFERENCES mo_parent (id))")
+    try:
+        facts = parse_sql(sql)[0]
+        assert facts.tables == ([] if facts.analysis_status == "unreadable" else ["mo"])
+        result = mapped(sql)
+        assert [change["kind"] for change in result["changes"]] == kinds
+        tables = {node["label"].split(".")[-1] for node in result["nodes"] if node["kind"] == "table"}
+        assert tables <= {"mo", "mo_parent"}, tables
+        run(sql)  # the server accepts what the map read
+    finally:
+        run("DROP TABLE IF EXISTS mo, mo_parent")
+
+
+def test_the_foreign_key_named_like_its_index_still_blocks_dropping_it():
+    run("CREATE TABLE same_parent (id INT PRIMARY KEY)")
+    run("CREATE TABLE same_child (id INT PRIMARY KEY, p INT, CONSTRAINT fk_same FOREIGN KEY (p) "
+        "REFERENCES same_parent (id))")
+    try:
+        result = mapped("ALTER TABLE same_child DROP INDEX fk_same")
+        assert "Foreign key fk_same may rely on index fk_same" in titles(result), titles(result)
+        with pytest.raises(pymysql.err.MySQLError) as refused:
+            run("ALTER TABLE same_child DROP INDEX fk_same")
+        assert refused.value.args[0] == 1553
+    finally:
+        run("DROP TABLE IF EXISTS same_child, same_parent")

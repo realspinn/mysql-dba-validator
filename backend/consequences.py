@@ -15,9 +15,12 @@ Two things are kept apart on every consequence:
 
 from __future__ import annotations
 
-from .change_operations import Change, Operation, describe_change
+from dataclasses import replace
+
+from .change_operations import Change, Operation, describe_change, read_unreadable
 from .dependencies import (
     CONFIRMED,
+    INCOMPLETE,
     NOT_FOUND,
     NOT_INSPECTED,
     Inspection,
@@ -26,7 +29,7 @@ from .dependencies import (
     now,
 )
 from . import ddl_rules
-from .parser import ANALYSED, StatementFacts
+from .parser import ANALYSED, UNREADABLE, StatementFacts
 
 MAP_VERSION = 1
 
@@ -89,13 +92,20 @@ class _Map:
         self.gaps: list[dict] = []
         # Foreign keys (by position) that the statement itself removes.
         self.gone_fks: set[int] = set()
+        # (table, name) of what the statement drops. Indexes and constraints are separate
+        # namespaces: InnoDB often gives a foreign key and its index the same name.
+        self.dropped_indexes: set[tuple[str, str]] = set()
+        self.dropped_foreign_keys: set[tuple[str, str]] = set()
+        self.dropped_constraints: set[tuple[str, str]] = set()
 
     def node(self, node_id: str, kind: str, label: str, **extra) -> str:
         self.nodes.setdefault(node_id, {"id": node_id, "kind": kind, "label": label, **extra})
         return node_id
 
-    def edge(self, source: str, target: str, relation: str, certainty: str, evidence: list[str]) -> None:
-        edge = {"from": source, "to": target, "relation": relation, "certainty": certainty, "evidence": evidence}
+    def edge(self, source: str, target: str, relation: str, certainty: str, evidence: list[str],
+             kind: str) -> None:
+        edge = {"from": source, "to": target, "relation": relation, "certainty": certainty, "evidence": evidence,
+                "type": kind}
         if edge not in self.edges:
             self.edges.append(edge)
 
@@ -132,13 +142,13 @@ class _Map:
 
     def add(self, title: str, detail: str, *, relationship: str, effect: str, objects: list[str],
             evidence: list[str], conditions: list[str] | None = None, verify: str | None = None,
-            category: str = "dependency") -> None:
+            category: str = "dependency", impact: str | None = None) -> None:
         if any(item["title"] == title and item["objects"] == objects for item in self.consequences):
             return
         self.consequences.append({
             "id": f"C{len(self.consequences) + 1}", "category": category, "title": title, "detail": detail,
             "relationship": relationship, "effect": effect, "objects": objects, "evidence": evidence,
-            "conditions": conditions or [], "verify": verify,
+            "conditions": conditions or [], "verify": verify, "impact": impact,
         })
 
     def gap(self, area: str, status: str, reason: str, table: str | None = None, why: str | None = None,
@@ -181,7 +191,7 @@ def _column(table: Table | None, name: str) -> dict | None:
 # -- schema changes ------------------------------------------------------------
 
 def _algorithm(m: _Map, operation: Operation, node: str, table: Table | None, *, combined: bool = False,
-               alter: bool = False) -> None:
+               alter: bool = False, replaces_key: bool = False) -> None:
     info = table.info if table else {}
     engine = str(info.get("ENGINE") or "")
     if engine and engine.upper() != "INNODB":
@@ -200,6 +210,8 @@ def _algorithm(m: _Map, operation: Operation, node: str, table: Table | None, *,
         return
     kind, conditions = result
     conditions = list(conditions)
+    if operation.kind == "drop_primary_key" and replaces_key:
+        kind, conditions = ddl_rules.INPLACE_REBUILD, ["The same statement adds a primary key in its place."]
     # MySQL runs one ALTER with one algorithm, so a clause's own entry can understate it.
     if combined and kind not in (ddl_rules.COPY, ddl_rules.DEPENDS):
         alone = "INPLACE with a table rebuild" if kind == ddl_rules.INPLACE_REBUILD else kind.upper()
@@ -245,10 +257,10 @@ def _text_matches(m: _Map, inspection: Inspection, key: str, node: str, effect_t
         evidence = m.metadata(f"information_schema ({match['kind']} definitions)", key,
                               f"{match['name']} names {key.split('.')[-1]} in its definition.",
                               "A text match only: the name may be a comment, a string or another object.")
-        m.edge(node, other, "is named in", "possible", [evidence])
+        m.edge(node, other, "is named in", "possible", [evidence], "name_match")
         m.add(f"{match['kind'].capitalize()} {match['name']} names this table", effect_text,
               relationship="possible", effect="possible", objects=[node, other], evidence=[evidence],
-              verify=f"Read the definition of {match['name']}.")
+              verify=f"Read the definition of {match['name']}.", impact="breaks")
 
 
 def _views_of(m: _Map, inspection: Inspection, key: str, node: str) -> list[tuple[dict, str, str]]:
@@ -262,7 +274,7 @@ def _views_of(m: _Map, inspection: Inspection, key: str, node: str) -> list[tupl
         known[entry["view"]] = view
         evidence = m.metadata("information_schema.VIEW_TABLE_USAGE", entry["uses"],
                               f"View {entry['view']} uses {entry['uses']}.")
-        m.edge(parent, view, "is used by view", "confirmed", [evidence])
+        m.edge(parent, view, "is used by view", "confirmed", [evidence], "view")
         out.append((entry, view, evidence))
     return out
 
@@ -276,7 +288,7 @@ def _fk_edges(m: _Map, inspection: Inspection) -> dict[int, str]:
                               f"{fk['name']}: {fk['child']} ({_words(*fk['columns'])}) references {fk['parent']} "
                               f"({_words(*fk['parent_columns'])}), ON DELETE {fk['on_delete']}, ON UPDATE "
                               f"{fk['on_update']}.")
-        m.edge(child, parent, f"references (foreign key {fk['name']})", "confirmed", [evidence])
+        m.edge(child, parent, f"references (foreign key {fk['name']})", "confirmed", [evidence], "foreign_key")
         evidence_ids[index] = evidence
     return evidence_ids
 
@@ -312,16 +324,18 @@ def _column_consequences(m: _Map, inspection: Inspection, table: Table, node: st
             detail = "MySQL updates foreign key definitions when a column is renamed."
             effect = "documented"
         m.add(title, detail, relationship="confirmed", effect=effect, objects=objects,
-              evidence=[fk_evidence[index], m.manual(ddl_rules.ALTER_TABLE, "ALTER TABLE and foreign keys")])
+              evidence=[fk_evidence[index], m.manual(ddl_rules.ALTER_TABLE, "ALTER TABLE and foreign keys")], impact="blocks" if effect == "possible" else None)
 
     for name, index in table.indexes.items():
-        if not _using(index["columns"], column) or operation.kind != "drop_column":
+        if not _using(index["columns"], column) or operation.kind != "drop_column" \
+                or (table.key, name.lower()) in m.dropped_indexes \
+                or (index["unique"] and (table.key, name.lower()) in m.dropped_constraints):
             continue
         only = len(index["columns"]) == 1
         evidence = m.metadata("information_schema.STATISTICS", table.key,
                               f"Index {name} ({_words(*index['columns'])}).")
         other = m.node(f"index:{table.key}.{name}", "index", name)
-        m.edge(node, other, "has index", "confirmed", [evidence])
+        m.edge(node, other, "has index", "confirmed", [evidence], "index")
         detail = ("The index is dropped with its only column." if only else
                   "The column is removed from the index, which changes what the index can serve.")
         if index["unique"] and not only:
@@ -336,15 +350,15 @@ def _column_consequences(m: _Map, inspection: Inspection, table: Table, node: st
                                   f"Generated column {other_column['COLUMN_NAME']} uses {column}.")
             m.add(f"Generated column {other_column['COLUMN_NAME']} uses {column}",
                   "Generated column expressions are not rewritten; MySQL can reject the change.",
-                  relationship="confirmed", effect="possible", objects=[node], evidence=[evidence])
+                  relationship="confirmed", effect="possible", objects=[node], evidence=[evidence], impact="blocks")
 
     for constraint in inspection.check_constraints:
-        if constraint["table"] == table.key:
+        if constraint["table"] == table.key and (table.key, constraint["name"].lower()) not in m.dropped_constraints:
             evidence = m.metadata("information_schema.CHECK_CONSTRAINTS", table.key,
                                   f"Check constraint {constraint['name']} names an affected column.")
             m.add(f"Check constraint {constraint['name']} names an affected column",
                   "MySQL can reject a column change that a check constraint uses.", relationship="possible",
-                  effect="possible", objects=[node], evidence=[evidence])
+                  effect="possible", objects=[node], evidence=[evidence], impact="blocks")
 
     for entry, view, evidence in _views_of(m, inspection, table.key, node):
         mentions = entry["column_mentions"].get(column)
@@ -356,7 +370,7 @@ def _column_consequences(m: _Map, inspection: Inspection, table: Table, node: st
         m.add(f"{verb} {column} can break view {entry['view']}", detail, relationship="confirmed",
               effect="possible", objects=[node, view],
               evidence=[evidence, m.manual(ddl_rules.VIEWS, "Views and dropped or renamed columns")],
-              verify=f"SHOW CREATE VIEW {entry['view']}; CHECK TABLE {entry['view']} after the change.")
+              verify=f"SHOW CREATE VIEW {entry['view']}; CHECK TABLE {entry['view']} after the change.", impact="breaks")
 
     for trigger in inspection.triggers:
         if trigger["table"] == table.key and trigger["mentions_column"] and breaks:
@@ -368,22 +382,22 @@ def _column_consequences(m: _Map, inspection: Inspection, table: Table, node: st
                   evidence=[m.metadata("information_schema.TRIGGERS", table.key,
                                        f"Trigger {trigger['name']} names an affected column.",
                                        "A name match; with several columns it does not say which.")],
-                  verify=f"Read the body of trigger {trigger['name']}.")
+                  verify=f"Read the body of trigger {trigger['name']}.", impact="breaks")
 
 
 def _schema_operation(m: _Map, inspection: Inspection | None, table: Table | None, node: str,
                       operation: Operation, fk_evidence: dict[int, str], *, combined: bool = False,
-                      alter: bool = False) -> None:
+                      alter: bool = False, replaces_key: bool = False) -> None:
     kind = operation.kind
     details = operation.details
-    _algorithm(m, operation, node, table, combined=combined, alter=alter)
+    _algorithm(m, operation, node, table, combined=combined, alter=alter, replaces_key=replaces_key)
 
     if kind == "add_column":
         column = operation.columns[0]
         if _column(table, column) is not None:
             m.add(f"A column named {column} already exists", "The statement is expected to fail.",
                   relationship="confirmed", effect="documented", objects=[node],
-                  evidence=[m.metadata("information_schema.COLUMNS", table.key, f"{column} is a current column.")])
+                  evidence=[m.metadata("information_schema.COLUMNS", table.key, f"{column} is a current column.")], impact="blocks")
         if details.get("not_null") and not details.get("has_default") and not details.get("auto_increment") \
                 and not details.get("generated"):
             m.add(f"Existing rows get an implicit value for {column}",
@@ -395,7 +409,7 @@ def _schema_operation(m: _Map, inspection: Inspection | None, table: Table | Non
                               "on a table that has rows, depending on sql_mode.",
                               "sql_mode of the session that runs the statement is not known here."],
                   verify="Find INSERT statements in the application and in stored code that omit this column.",
-                  category="data")
+                  category="data", impact="data")
             if inspection is not None and table is not None:
                 _text_matches(m, inspection, table.key, node,
                               "If it inserts into this table without the new column, those inserts fail in "
@@ -405,13 +419,13 @@ def _schema_operation(m: _Map, inspection: Inspection | None, table: Table | Non
         if table is not None and table.columns and _column(table, column) is None:
             m.add(f"No column named {column} was found", "The statement is expected to fail, or the map is "
                   "reading a different schema.", relationship="confirmed", effect="possible", objects=[node],
-                  evidence=[m.metadata("information_schema.COLUMNS", table.key, f"{column} is not listed.")])
+                  evidence=[m.metadata("information_schema.COLUMNS", table.key, f"{column} is not listed.")], impact="blocks")
         if kind == "modify_column" and details.get("not_null"):
             m.add(f"{column} must not contain NULL",
                   "Making the column NOT NULL fails in strict mode if any row holds NULL.",
                   relationship="statement", effect="possible", objects=[node],
                   evidence=[m.sql_evidence(), m.manual(ddl_rules.ONLINE_DDL, "Making a column NOT NULL")],
-                  verify="Count NULL values in the column before the change.", category="data")
+                  verify="Count NULL values in the column before the change.", category="data", impact="blocks")
         if inspection is not None and table is not None:
             _column_consequences(m, inspection, table, node, operation, fk_evidence)
             if kind != "modify_column" or operation.name:
@@ -426,7 +440,7 @@ def _schema_operation(m: _Map, inspection: Inspection | None, table: Table | Non
                   f"View {entry['view']} depends on an affected view",
                   "MySQL gives no warning; the view returns an error when it is next used.",
                   relationship="confirmed", effect="documented", objects=[node, view],
-                  evidence=[evidence, m.manual(ddl_rules.VIEWS, "Views whose base table is gone")])
+                  evidence=[evidence, m.manual(ddl_rules.VIEWS, "Views whose base table is gone")], impact="breaks")
         _text_matches(m, inspection, table.key, node, "If it uses the table, it fails when it next runs.")
         if kind == "drop_table":
             for trigger in inspection.triggers:
@@ -448,7 +462,7 @@ def _schema_operation(m: _Map, inspection: Inspection | None, table: Table | Non
             else:
                 continue
             m.add(title, detail, relationship="confirmed", effect="documented",
-                  objects=[node, f"table:{fk['child']}"],
+                  impact="blocks" if kind == "drop_table" else None, objects=[node, f"table:{fk['child']}"],
                   evidence=[fk_evidence[index], m.manual(ddl_rules.FOREIGN_KEYS, "Referenced tables")],
                   conditions=["foreign_key_checks of the session that runs the statement is not known here."]
                   if kind == "drop_table" else None)
@@ -456,14 +470,14 @@ def _schema_operation(m: _Map, inspection: Inspection | None, table: Table | Non
         m.add("TRUNCATE removes every row without firing triggers",
               "DELETE triggers do not fire, and the AUTO_INCREMENT counter is reset.", relationship="statement",
               effect="documented", objects=[node],
-              evidence=[m.manual("truncate-table.html", "TRUNCATE TABLE")], category="data")
+              evidence=[m.manual("truncate-table.html", "TRUNCATE TABLE")], category="data", impact="data")
         for index, fk in enumerate(inspection.foreign_keys if inspection and table else []):
             if fk["parent"] == table.key and fk["child"] != table.key:
                 m.add(f"{fk['child']} references this table",
                       "MySQL rejects TRUNCATE on a table that another table's foreign key references.",
                       relationship="confirmed", effect="documented", objects=[node, f"table:{fk['child']}"],
                       evidence=[fk_evidence[index], m.manual("truncate-table.html", "TRUNCATE TABLE")],
-                      conditions=["Applies while foreign_key_checks is enabled."])
+                      conditions=["Applies while foreign_key_checks is enabled."], impact="blocks")
     elif kind in ("drop_index", "drop_primary_key") and table is not None and inspection is not None:
         name = "PRIMARY" if kind == "drop_primary_key" else operation.name
         index = next((value for key, value in table.indexes.items() if key.lower() == name.lower()), None)
@@ -471,12 +485,12 @@ def _schema_operation(m: _Map, inspection: Inspection | None, table: Table | Non
             if table.indexes:
                 m.add(f"No index named {name} was found", "The statement is expected to fail.",
                       relationship="confirmed", effect="possible", objects=[node],
-                      evidence=[m.metadata("information_schema.STATISTICS", table.key, f"{name} is not listed.")])
+                      evidence=[m.metadata("information_schema.STATISTICS", table.key, f"{name} is not listed.")], impact="blocks")
             return
         other = m.node(f"index:{table.key}.{name}", "index", name)
         evidence = m.metadata("information_schema.STATISTICS", table.key,
                               f"Index {name} ({_words(*index['columns'])}).")
-        m.edge(node, other, "has index", "confirmed", [evidence])
+        m.edge(node, other, "has index", "confirmed", [evidence], "index")
         first = [column.lower() for column in index["columns"]]
         for position, fk in enumerate(inspection.foreign_keys):
             columns = fk["columns"] if fk["child"] == table.key else \
@@ -486,12 +500,12 @@ def _schema_operation(m: _Map, inspection: Inspection | None, table: Table | Non
                 m.add(f"Foreign key {fk['name']} may rely on index {name}",
                       "MySQL rejects dropping the index if no other index can support the foreign key.",
                       relationship="confirmed", effect="possible", objects=[other, node],
-                      evidence=[evidence, fk_evidence[position]])
+                      evidence=[evidence, fk_evidence[position]], impact="blocks")
         m.add(f"Queries that use {name} lose it",
               "Statements that used this index need another index or scan more rows. Which statements use it "
               "was not established.", relationship="confirmed", effect="possible", objects=[node, other],
               evidence=[evidence], verify="Check index usage in monitoring over a full business cycle.",
-              category="performance")
+              category="performance", impact="breaks")
     elif kind == "drop_constraint":
         name = (operation.name or "").lower()
         if any(fk["child"] == (table.key if table else None) and fk["name"].lower() == name
@@ -505,7 +519,7 @@ def _schema_operation(m: _Map, inspection: Inspection | None, table: Table | Non
         m.add(f"Constraint {operation.name} is removed", f"Its rule is no longer enforced. {what}",
               relationship="statement", effect="documented", objects=[node],
               evidence=[m.sql_evidence(), m.manual(ddl_rules.ALTER_TABLE, "Dropping constraints")],
-              category="data")
+              category="data", impact="breaks")
     elif kind == "add_foreign_key":
         parent = details["parent"]
         m.add(f"Existing rows are checked against {parent.name}",
@@ -513,7 +527,7 @@ def _schema_operation(m: _Map, inspection: Inspection | None, table: Table | Non
               "Rows were not read.", relationship="statement", effect="possible",
               objects=[node] + [n for n in m.nodes if n.startswith("table:") and n.endswith("." + parent.name)],
               evidence=[m.sql_evidence(), m.manual(ddl_rules.FOREIGN_KEYS, "Foreign key checks")],
-              category="data")
+              category="data", impact="blocks")
 
 
 # -- row changes ---------------------------------------------------------------
@@ -536,13 +550,13 @@ def _row_operation(m: _Map, inspection: Inspection, table: Table, node: str, ope
                 other = m.node(f"trigger:{trigger['name']}", "trigger", trigger["name"])
                 evidence = m.metadata("information_schema.TRIGGERS", key,
                                       f"{trigger['timing']} {trigger['event']} trigger {trigger['name']}.")
-                m.edge(here, other, f"fires {trigger['timing']} {trigger['event']}", "confirmed", [evidence])
+                m.edge(here, other, f"fires {trigger['timing']} {trigger['event']}", "confirmed", [evidence], "trigger")
                 m.add(f"Trigger {trigger['name']} fires",
                       f"A {trigger['timing']} {trigger['event']} trigger runs for each affected row. What its "
                       "body changes was not established.", relationship="confirmed", effect="documented",
                       objects=[here, other], evidence=[evidence],
                       conditions=["Only if the statement affects at least one row."],
-                      verify=f"Read the body of trigger {trigger['name']}.", category="data")
+                      verify=f"Read the body of trigger {trigger['name']}.", category="data", impact="data")
         if change == "INSERT":
             continue
         for index, fk in enumerate(inspection.foreign_keys):
@@ -564,14 +578,14 @@ def _row_operation(m: _Map, inspection: Inspection, table: Table, node: str, ope
                       relationship=relationship, effect="possible", objects=[here, child],
                       evidence=[fk_evidence[index], manual,
                                 m.manual(ddl_rules.TRIGGER_CASCADES, "Cascades do not activate triggers")],
-                      conditions=conditions, category="data")
+                      conditions=conditions, category="data", impact="data")
                 affected.append((fk["child"], "DELETE" if change == "DELETE" and action == "CASCADE" else "UPDATE",
                                  {c.lower() for c in fk["columns"]}))
             else:
                 m.add(f"{fk['child']} can block the {change}",
                       f"ON {change} {action} ({fk['name']}): MySQL rejects the change to a row that is still "
                       "referenced.", relationship=relationship, effect="possible", objects=[here, child],
-                      evidence=[fk_evidence[index], manual], conditions=conditions, category="data")
+                      evidence=[fk_evidence[index], manual], conditions=conditions, category="data", impact="blocks")
 
     for index, fk in enumerate(inspection.foreign_keys):
         if fk["child"] != table.key or event == "DELETE":
@@ -581,7 +595,7 @@ def _row_operation(m: _Map, inspection: Inspection, table: Table, node: str, ope
         m.add(f"New values must exist in {fk['parent']}",
               f"Foreign key {fk['name']} rejects a value with no matching parent row.",
               relationship="confirmed", effect="possible", objects=[node, f"table:{fk['parent']}"],
-              evidence=[fk_evidence[index]], category="data")
+              evidence=[fk_evidence[index]], category="data", impact="blocks")
 
 
 # -- observations --------------------------------------------------------------
@@ -649,6 +663,19 @@ def uses_another_database(all_facts: list[StatementFacts], index: int) -> bool:
     return any(first_word(facts) == "USE" for facts in all_facts[:index])
 
 
+def readable_facts(facts: StatementFacts) -> tuple[StatementFacts, Change | None, bool]:
+    """(facts, change, read_by_map) for the statement. A statement the validator could
+    not read can still be mapped when the map reads its clauses itself; validation
+    results are not affected."""
+    if facts.analysis_status == ANALYSED:
+        return facts, describe_change(facts), False
+    if facts.analysis_status == UNREADABLE:
+        read = read_unreadable(facts.submitted_sql or facts.raw_sql)
+        if read is not None:
+            return replace(facts, analysis_status=ANALYSED, statement_type=read[0]), read[1], True
+    return facts, None, False
+
+
 def not_mapped_reason(facts: StatementFacts) -> str | None:
     if facts.analysis_status != ANALYSED:
         return "The validator does not analyse this statement, so nothing about it was established."
@@ -660,25 +687,22 @@ def map_statement(all_facts: list[StatementFacts], index: int, connection=None, 
     """The map of one statement, shared by the local route and the connector. The
     database is read only when the statement is mapped, names something, and no earlier
     USE would make unqualified names mean another schema."""
-    change = None
-    if not_mapped_reason(all_facts[index]) is None:
-        change = describe_change(all_facts[index])
+    _, change, _ = readable_facts(all_facts[index])
     inspection = None
     if (connection is not None and database and change is not None and (change.operations or change.reads)
             and not uses_another_database(all_facts, index)):
         inspection = inspect(connection, database, change, workload=workload)
-    return build_map(all_facts, index, change, inspection)
+    return build_map(all_facts, index, inspection)
 
 
-def build_map(all_facts: list[StatementFacts], index: int, change: Change | None = None,
-              inspection: Inspection | None = None) -> dict:
+def build_map(all_facts: list[StatementFacts], index: int, inspection: Inspection | None = None) -> dict:
     """The map of statement all_facts[index]. inspection is None for a map from SQL only."""
-    facts = all_facts[index]
+    facts, change, read_by_map = readable_facts(all_facts[index])
     server = inspection.server if inspection else None
     m = _Map(server.series if server else None, server.patch if server else None,
              inspection.collected_at if inspection else None)
     reason = not_mapped_reason(facts)
-    change = Change() if reason else change if change is not None else describe_change(facts)
+    change = Change() if change is None else change
     statement = m.node("statement", "statement", f"{facts.statement_type} (statement {index + 1})")
 
     supported = server is None or server.flavor == "unknown" and server.version is None or server.series
@@ -694,12 +718,18 @@ def build_map(all_facts: list[StatementFacts], index: int, change: Change | None
     per_table = {}
     for operation in with_table:
         per_table[key_of(operation)] = per_table.get(key_of(operation), 0) + 1
+    def dropped_names(kind: str) -> set[tuple[str, str]]:
+        return {(key_of(operation), (operation.name or "").lower()) for operation in with_table
+                if operation.kind == kind}
+
+    m.dropped_indexes = dropped_names("drop_index")
+    m.dropped_foreign_keys = dropped_names("drop_foreign_key")
+    m.dropped_constraints = dropped_names("drop_constraint")
+    keys_replaced = {key_of(operation) for operation in with_table if operation.kind == "add_primary_key"}
     if inspection:
         dropped = {key_of(operation) for operation in with_table if operation.kind == "drop_table"}
-        removed = {(key_of(operation), (operation.name or "").lower()) for operation in with_table
-                   if operation.kind in ("drop_foreign_key", "drop_constraint")}
         m.gone_fks = {index for index, fk in enumerate(inspection.foreign_keys)
-                      if fk["child"] in dropped or (fk["child"], fk["name"].lower()) in removed}
+                      if fk["child"] in dropped or (fk["child"], fk["name"].lower()) in m.dropped_foreign_keys | m.dropped_constraints}
 
     for operation in change.operations:
         if operation.table is None:
@@ -712,7 +742,7 @@ def build_map(all_facts: list[StatementFacts], index: int, change: Change | None
         changes.append({"kind": operation.kind, "table": key, "label": _label(operation)})
         row_change = operation.kind in _ROW_KINDS
         m.edge(statement, node, _KIND_LABELS.get(operation.kind, operation.kind).lower(),
-               "confirmed" if operation.details.get("certain", True) else "possible", [m.sql_evidence()])
+               "confirmed" if operation.details.get("certain", True) else "possible", [m.sql_evidence()], "change")
         if inspection and table is not None and table.status != CONFIRMED:
             table = None
         if not supported or operation.kind == "unsupported_clause":
@@ -724,7 +754,8 @@ def build_map(all_facts: list[StatementFacts], index: int, change: Change | None
         if schema_change:
             alter = facts.statement_type == "ALTER"
             _schema_operation(m, inspection, table, node, operation, fk_evidence,
-                              combined=alter and per_table[key_of(operation)] > 1, alter=alter)
+                              combined=alter and per_table[key_of(operation)] > 1, alter=alter,
+                              replaces_key=key_of(operation) in keys_replaced)
             if key not in altered and operation.kind != "drop_view":
                 altered.add(key)
                 related = sorted({fk["parent"] if fk["child"] == key else fk["child"]
@@ -739,7 +770,8 @@ def build_map(all_facts: list[StatementFacts], index: int, change: Change | None
             if node in m.nodes and not any(edge["to"] == other for edge in m.edges):
                 m.edge(node, other, f"has a {trigger['timing']} {trigger['event']} trigger", "confirmed",
                        [m.metadata("information_schema.TRIGGERS", trigger["table"],
-                                   f"{trigger['timing']} {trigger['event']} trigger {trigger['name']}.")])
+                                   f"{trigger['timing']} {trigger['event']} trigger {trigger['name']}.")],
+                       "trigger")
         for table_key in {operation["table"] for operation in changes if operation["table"]}:
             if f"table:{table_key}" in m.nodes:
                 _views_of(m, inspection, table_key, f"table:{table_key}")
@@ -752,7 +784,7 @@ def build_map(all_facts: list[StatementFacts], index: int, change: Change | None
             key = f"{schema}.{name.name}"
         node = _table_node(m, key, inspection.tables.get(key) if inspection else None)
         if not any(edge["to"] == node and edge["from"] == statement for edge in m.edges):
-            m.edge(statement, node, "reads or refers to", "confirmed", [m.sql_evidence()])
+            m.edge(statement, node, "reads or refers to", "confirmed", [m.sql_evidence()], "read")
 
     if schema_change and altered and supported:
         m.add("The statement commits implicitly",
@@ -771,10 +803,19 @@ def build_map(all_facts: list[StatementFacts], index: int, change: Change | None
     if reason:
         m.gap("statement", "unsupported", reason, why="An empty map here says nothing about safety.",
               next_step="Review this statement by hand.")
+    if read_by_map:
+        m.gap("statement", INCOMPLETE, "The risk review could not read this statement, so the map read its "
+              "clauses on its own. Whether MySQL accepts the statement was not checked.",
+              why="The risk review's result for this statement does not describe what it changes.",
+              next_step="Confirm the statement on a test copy of the table.")
     for text in change.unsupported:
         m.gap("statement", "unsupported", text, why="What this part changes is not on the map.",
               next_step="Review this part by hand.")
-    if inspection is None:
+    if inspection is None and not (change.operations or change.reads):
+        m.gap("database", NOT_INSPECTED, "No database was read, because no object was identified in the statement.",
+              why="Nothing about the objects this statement touches is known.",
+              next_step="Review this statement by hand.")
+    elif inspection is None:
         m.gap("database", NOT_INSPECTED, "No database was inspected: the map comes from the SQL text only.",
               why="Dependencies, the server version and the storage engine are unknown.",
               next_step="Connect, choose a database and build the map again.")
@@ -811,7 +852,7 @@ def build_map(all_facts: list[StatementFacts], index: int, change: Change | None
         status = "not_mapped"
     else:
         unfollowed = any(gap["area"] in ("view_target", "column_name", "ddl_behaviour") for gap in m.gaps)
-        status = "partial" if change.unsupported or unfollowed else "mapped"
+        status = "partial" if change.unsupported or unfollowed or read_by_map else "mapped"
     return {
         "map_version": MAP_VERSION,
         "status": status,

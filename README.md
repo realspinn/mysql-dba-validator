@@ -8,6 +8,10 @@ It supports DBA judgement; it does **not** guarantee that SQL is safe.
 
 **Current release: [v0.12.4](https://github.com/realspinn/mysql-dba-validator/releases/tag/v0.12.4)** · Pre-1.0 · Windows x64 installer and portable ZIP, and unsigned macOS Apple Silicon builds.
 
+![The consequence map for an ALTER TABLE on a made-up shop database: counts of what can stop or break the change, a diagram of the tables, views, trigger, index and procedure connected to the changed table, and a list of what to check first](docs/images/validator-consequence-map.png)
+
+*Consequence map (in development, not part of the v0.12.4 release): what a change can reach, the evidence for it and what is still unknown. Made-up data on a local test server. See [the map's documentation](docs/change-consequence-map.md).*
+
 ![The SQL review screen: four made-up statements in the editor and the result beside them, with overall risk CRITICAL 100/100 from statement 2 (a DELETE with no WHERE clause), confidence LIMITED, static analysis, and the execution plan, filter, limitation and unknown rows](docs/images/validator-sql-review.png)
 
 *SQL review: paste the SQL, review it, and read the result next to it.*

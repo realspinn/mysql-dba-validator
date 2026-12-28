@@ -8,6 +8,8 @@ the risk score.
 
 from __future__ import annotations
 
+import re
+
 from .change_operations import Operation
 
 MANUAL = "https://dev.mysql.com/doc/refman/{series}/en/"
@@ -78,57 +80,111 @@ def _drop_column(operation: Operation, table_info: dict, patch: int | None, seri
 
 
 _INTEGERS = frozenset({"tinyint", "smallint", "mediumint", "int", "bigint"})
-# Type names information_schema reports as written, so a difference in them is a real one.
-_PLAIN_TYPES = _INTEGERS | frozenset({
-    "decimal", "float", "double", "char", "varchar", "binary", "varbinary", "tinytext", "text", "mediumtext",
-    "longtext", "tinyblob", "blob", "mediumblob", "longblob", "date", "datetime", "timestamp", "time", "json"})
-_TEXT_TYPES = frozenset({"char", "varchar", "tinytext", "text", "mediumtext", "longtext", "enum", "set"})
+# Most bytes one character can take, per character set.
+_CHARACTER_BYTES = {"utf8mb4": 4, "utf8mb3": 3, "utf8": 3, "latin1": 1, "ascii": 1, "cp1252": 1, "binary": 1,
+                    "ucs2": 2, "utf16": 4, "utf32": 4}
+# The only spellings whose difference is certainly a difference of type. A length on TEXT
+# or BLOB lets MySQL pick another of those types, and any other word is not understood here.
+_KNOWN_TYPE = re.compile(
+    r"(?:(?:tinyint|smallint|mediumint|int|bigint|float|double|decimal(?:\(\d+,\d+\))?)(?: unsigned)?(?: zerofill)?"
+    r"|(?:char|varchar|binary|varbinary|datetime|timestamp|time)(?:\(\d+\))?"
+    r"|tinytext|text|mediumtext|longtext|tinyblob|blob|mediumblob|longblob|date|json)")
+_SIZED = re.compile(r"^(varchar|varbinary)\((\d+)\)$")
+
+
+def _canonical_type(text: str) -> str:
+    """One spelling for spellings MySQL treats as the same column type. REAL is left
+    alone: it means FLOAT under the REAL_AS_FLOAT sql_mode."""
+    text = " ".join(text.lower().split()).replace(" (", "(")
+    text = re.sub(r" signed\b", "", text)
+    if text.endswith(" zerofill") and " unsigned" not in text:
+        text = text[:-len(" zerofill")] + " unsigned zerofill"
+    text = re.sub(r"^integer\b", "int", text)
+    text = re.sub(r"^(numeric|dec|fixed)\b", "decimal", text)
+    text = re.sub(r"^(bool|boolean)$", "tinyint(1)", text)
+    text = re.sub(r"^double precision\b", "double", text)
+    text = re.sub(r"^decimal(?!\()", "decimal(10,0)", text)
+    text = re.sub(r"^decimal\((\d+)\)", r"decimal(\1,0)", text)
+    text = re.sub(r"^(datetime|timestamp|time)\(0\)", r"\1", text)
+    text = re.sub(r"^float\((\d+)\)", lambda m: "float" if int(m[1]) <= 24 else "double", text)
+    if not text.startswith("tinyint(1)"):  # display width changes only the text
+        text = re.sub(r"^(tinyint|smallint|mediumint|int|bigint)\(\d+\)", r"\1", text)
+    return text.replace("tinyint(1)", "tinyint").replace(", ", ",")
 
 
 def _type_change_is_certain(old: str, new: str) -> bool:
-    """Whether two differing type spellings are certainly two different types."""
+    """Whether two differing canonical spellings are certainly two different types."""
+    if not (_KNOWN_TYPE.fullmatch(old) and _KNOWN_TYPE.fullmatch(new)):
+        return False  # ENUM, SET, REAL, TEXT(n) and words this does not understand
     old_base, new_base = (text.split("(")[0].split()[0] for text in (old, new))
-    if old_base not in _PLAIN_TYPES or new_base not in _PLAIN_TYPES:
-        return False  # ENUM, SET and synonyms such as INTEGER, BOOL or NUMERIC
-    if old_base != new_base:
-        return True
-    if old_base in _INTEGERS:  # display width only changes the text
-        return ("unsigned" in old) != ("unsigned" in new)
+    if old_base != new_base or old_base in _INTEGERS or old_base in ("datetime", "timestamp", "time"):
+        return True  # for temporal types an omitted precision is 0, and (0) is already removed
     return ("(" in old) == ("(" in new)  # an omitted length can be the current one
 
 
-def _modify_column(operation: Operation, column: dict | None):
+def _length_change(old: re.Match, new: re.Match, column: dict) -> tuple[str, list[str]]:
+    """VARCHAR or VARBINARY to another length of the same type."""
+    base, old_length, new_length = old[1], int(old[2]), int(new[2])
+    width = 1 if base == "varbinary" else _CHARACTER_BYTES.get(str(column.get("CHARACTER_SET_NAME")))
+    if width is None:
+        return DEPENDS, ["The most bytes a character takes in this column's character set is not known here."]
+    in_place = new_length > old_length and (old_length * width <= 255) == (new_length * width <= 255)
+    if base == "varbinary":
+        measured = ("ran INPLACE" if in_place else "needed a table copy")
+        return DEPENDS, ["The manual describes length changes for VARCHAR only, not VARBINARY. On MySQL 8.0.45 "
+                         f"and 8.4.13 test servers, a change of this shape {measured}."]
+    if new_length < old_length:
+        return COPY, ["Decreasing a VARCHAR length is documented as needing a table copy."]
+    size = f"{old_length * width} to {new_length * width} bytes"
+    if in_place:
+        return INPLACE, [f"The length stays in the same length-byte range ({size})."]
+    return COPY, [f"The length crosses 256 bytes ({size}), so the number of length bytes changes."]
+
+
+def _modify_column(operation: Operation, column: dict | None, table_info: dict, in_primary_key: bool):
     """Only the cases the column's current definition establishes."""
     if column is None:
         return DEPENDS, ["The current column definition was not read."]
     details = operation.details
-    old_type = " ".join(str(column.get("COLUMN_TYPE", "")).lower().split())
-    new_type = details.get("type", "")
+    old_text, new_text = str(column.get("COLUMN_TYPE", "")), details.get("type", "")
     nullable = str(column.get("IS_NULLABLE", "")).upper() == "YES"
-    new_nullable = not (details.get("not_null") or details.get("primary_key"))
-    if not old_type or not new_type:
+    # A primary key column stays NOT NULL whether or not the definition says so.
+    new_nullable = not (details.get("not_null") or details.get("primary_key") or in_primary_key)
+    if not old_text or not new_text:
         return DEPENDS, []
+    if details.get("other_clause") or column.get("GENERATION_EXPRESSION"):
+        return DEPENDS, ["The definition involves a generated expression, a check, a key or a storage option, "
+                         "which this does not assess."]
     if details.get("charset"):
         return DEPENDS, ["The definition names a character set or collation; changing either can need a "
                          "table copy."]
-    if new_type.replace(" ", "") != old_type.replace(" ", ""):
-        if old_type.startswith("varchar(") and new_type.startswith("varchar("):
-            return DEPENDS, ["VARCHAR extension is INPLACE only while the number of length bytes is unchanged "
-                             "(up to 255 bytes, or 256 bytes and more); shrinking or crossing that needs COPY."]
+    # Without CHARACTER SET or COLLATE, a modified text column takes the table's default.
+    collation = column.get("COLLATION_NAME")
+    if column.get("CHARACTER_SET_NAME") and (not collation or collation != table_info.get("TABLE_COLLATION")):
+        return DEPENDS, ["The column's collation differs from the table default, or was not read. The statement "
+                         "does not name one, so the column would take the table default."]
+    old_type, new_type = _canonical_type(old_text), _canonical_type(new_text)
+    strict = ([] if new_nullable or not nullable else
+              ["Making a column NOT NULL needs strict SQL mode and fails if the column holds NULL values. "
+               "Existing values were not read."])
+    if new_type != old_type:
+        old_sized, new_sized = _SIZED.match(old_type), _SIZED.match(new_type)
+        if old_sized and new_sized and old_sized[1] == new_sized[1]:
+            kind, conditions = _length_change(old_sized, new_sized, column)
+            if nullable != new_nullable and kind == INPLACE:
+                kind = INPLACE_REBUILD
+            return kind, conditions + strict
         if not _type_change_is_certain(old_type, new_type):
             return DEPENDS, ["The type is written differently from the current definition. Whether it is a "
                              "different type was not established."]
         return COPY, ["The column type differs from the current definition; a data type change is documented "
                       "as COPY only."]
     if nullable != new_nullable:
-        conditions = (["Making a column NOT NULL needs strict SQL mode and fails if the column holds NULL "
-                       "values. Existing values were not read."] if not new_nullable else [])
-        if old_type.split("(")[0] in _TEXT_TYPES:
-            conditions.append("Without CHARACTER SET, a modified text column takes the table default; if that "
-                              "differs from the column's, a table copy is needed. It was not compared.")
-        return INPLACE_REBUILD, conditions
-    return DEPENDS, ["The type text and nullability match the current column; other attributes (default, "
-                     "collation, order) were not compared."]
+        return INPLACE_REBUILD, strict
+    if details.get("position"):
+        return INPLACE_REBUILD, []  # same type and nullability: only the order changes
+    return DEPENDS, ["The type and nullability match the current column; other attributes (default, order) "
+                     "were not compared."]
 
 
 def algorithm(operation: Operation, *, series: str, patch: int | None, table_info: dict,
@@ -141,7 +197,15 @@ def algorithm(operation: Operation, *, series: str, patch: int | None, table_inf
     if kind == "drop_column":
         return _drop_column(operation, table_info, patch, series, indexes or {})
     if kind == "modify_column":
-        return _modify_column(operation, column)
+        primary = [name.lower() for name in (indexes or {}).get("PRIMARY", {}).get("columns", ()) if name]
+        kind, conditions = _modify_column(operation, column, table_info,
+                                          bool(operation.columns) and operation.columns[0].lower() in primary)
+        position = operation.details.get("position")
+        if position and kind != COPY:
+            # A position adds a rebuild. It never settles what was not established.
+            kind = INPLACE_REBUILD if kind == INPLACE else kind
+            conditions = conditions + ["Changing the column order rebuilds the table."]
+        return kind, conditions
     if kind == "rename_column":
         if series == "8.0" and patch is not None and patch < 28:
             return INPLACE, ["INSTANT RENAME COLUMN starts at MySQL 8.0.28."]

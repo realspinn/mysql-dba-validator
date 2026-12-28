@@ -1,26 +1,14 @@
-// The Change Consequence Map: pick an object, see what connects to it, what could follow
-// from the change, the evidence behind each line, and what was not established.
+// The Change Consequence Map: what a proposed change can reach, what to check first, the
+// evidence behind each line, and what was not established.
 import { useEffect, useState } from 'react';
 import { targetName } from '../../api/connector';
 import { PUBLIC_DEMO } from '../../shared/environment';
-import type { Consequence, ConsequenceMap, MapEdge, MapEvidence, MapNode } from '../../types/consequence';
+import type { ConsequenceMap } from '../../types/consequence';
 import { contextKey } from '../connection/connectionState';
 import { useConnectionContext } from '../connection/ConnectionContext';
+import { MapGraph } from './MapGraph';
+import { Consequences, Inspector, Links, Unknowns, time, words, type Selection } from './parts';
 import { mapDatabase, type ConsequenceMapStore } from './useConsequenceMap';
-
-const RELATIONSHIP = { confirmed: 'Link confirmed', possible: 'Link possible', statement: 'From the statement' };
-const EFFECT = { documented: 'Documented MySQL behaviour', possible: 'May happen', observed: 'Observed' };
-const STATUS: Record<string, string> = {
-	confirmed: 'Confirmed', possible: 'Possible', not_found: 'Not found', not_inspected: 'Not inspected',
-	incomplete: 'Incomplete', unsupported: 'Unsupported', permission_denied: 'No permission',
-};
-const CATEGORY: [string, string][] = [
-	['data', 'Data and rows'], ['dependency', 'Dependent objects'], ['execution', 'Running the change'],
-	['performance', 'Performance'], ['workload', 'Observed workload'],
-];
-
-const words = (value: string) => value.replace(/_/g, ' ');
-const time = (value: string | null) => value ? new Date(value).toLocaleString() : null;
 
 export function ConsequenceMapView({ store, onOpenSettings, onOpenReview }: {
 	store: ConsequenceMapStore;
@@ -38,7 +26,7 @@ export function ConsequenceMapView({ store, onOpenSettings, onOpenReview }: {
 			<header className="page-head">
 				<div>
 					<h1 id="cmapTitle">Consequence map</h1>
-					<p>What a proposed change could affect, the evidence for each point, and what is still unknown.</p>
+					<p>What this change can reach, the evidence for it, and what is still unknown.</p>
 				</div>
 			</header>
 
@@ -81,182 +69,106 @@ export function ConsequenceMapView({ store, onOpenSettings, onOpenReview }: {
 	);
 }
 
+const VIEWS = [['map', 'Map'], ['list', 'List'], ['unknown', 'Not established']] as const;
+type View = typeof VIEWS[number][0];
+
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
 function MapResult({ map }: { map: ConsequenceMap }) {
-	const [selected, setSelected] = useState('statement');
-	useEffect(() => setSelected('statement'), [map]);
+	const [view, setView] = useState<View>('map');
+	const [selection, setSelection] = useState<Selection>(null);
 	const byId = new Map(map.nodes.map(node => [node.id, node]));
-	const node = byId.get(selected) ?? map.nodes[0]!;
 	const evidence = new Map(map.evidence.map(item => [item.id, item]));
-	const shown = node.id === 'statement' ? map.consequences : map.consequences.filter(c => c.objects.includes(node.id));
-	const kinds = [...new Set(map.nodes.map(n => n.kind))];
+	const drawn = map.nodes.some(node => node.id !== 'statement');
+	const links = map.edges.map((edge, index) => ({ edge, index })).filter(item => item.edge.from !== 'statement');
+	const of = (impact: string) => map.consequences.filter(item => item.impact === impact).length;
+	const connectionFailed = map.connection && !['connected', 'not_attempted'].includes(map.connection);
+
+	useEffect(() => {
+		const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setSelection(null); };
+		window.addEventListener('keydown', escape);
+		return () => window.removeEventListener('keydown', escape);
+	}, []);
+
+	const select = (next: Selection) => {
+		setSelection(next);
+		if (next) setView('map');
+		// The pressed button is about to be replaced: keep the keyboard in the inspector.
+		if (document.activeElement?.closest('.cmap-inspector, .cmap-sheet'))
+			requestAnimationFrame(() => document.querySelector<HTMLElement>('.cmap-inspector')?.focus());
+	};
 
 	return (
 		<>
 			<div className="panel cmap-summary">
-				<pre className="sql-block mono">{map.statement.sql}</pre>
-				<p>
-					<b>{map.source === 'database' && map.server
-						? `Database evidence from MySQL ${map.server.version}, database ${map.database}, read ${time(map.collected_at)}`
-						: map.source === 'database' ? 'The database was not fully read' : 'SQL text only'}</b>
-					{' · '}{map.consequences.length} consequences · {map.gaps.length} evidence gaps
-				</p>
-				{map.connection === 'failed' || (map.connection && !['connected', 'not_attempted'].includes(map.connection))
-					? <p className="warning-line">The database connection failed ({words(map.connection)}). This map uses the SQL text only.</p> : null}
+				<pre className="mono" tabIndex={0} aria-label="The statement">{map.statement.sql}</pre>
+				{map.changes.length > 0 && <ul className="cmap-changes" aria-label="Changes">
+					{map.changes.map((c, i) => <li key={i}><span className="mono">{c.label}</span>{c.table ? <small> on {c.table}</small> : null}</li>)}
+				</ul>}
+				{map.status !== 'not_mapped' && <ul className="cmap-counts">
+					<li className={of('blocks') ? 'blocks' : undefined}><b>{of('blocks')}</b> can stop the statement</li>
+					<li className={of('breaks') ? 'breaks' : undefined}><b>{of('breaks')}</b> can break something</li>
+					<li><b>{of('data')}</b> {of('data') === 1 ? 'changes' : 'change'} data</li>
+					<li className={map.gaps.length ? 'unknown' : undefined}><b>{map.gaps.length}</b> not established</li>
+				</ul>}
+				{map.status !== 'not_mapped' && <p className="cmap-meta">
+					{map.source === 'database' && map.server
+						? `Read from MySQL ${map.server.version}, database ${map.database}, ${time(map.collected_at)}`
+						: map.source === 'database' ? 'The database was not fully read' : 'From the SQL text only. No database was read.'}
+				</p>}
+				{connectionFailed && <p className="warning-line">The database connection failed ({words(map.connection!)}). This map uses the SQL text only.</p>}
 				{map.status === 'not_mapped' && <p className="warning-line">This statement was not mapped. An empty map says nothing about safety.</p>}
-				{map.status === 'partial' && <p className="warning-line">Part of this statement was not mapped. See the evidence gaps.</p>}
-				{map.changes.length > 0 && <ul className="cmap-changes">{map.changes.map((c, i) => <li key={i} className="mono">{c.label}{c.table ? ' on ' + c.table : ''}</li>)}</ul>}
+				{map.status === 'partial' && <p className="warning-line">This map is partial. See what was not established.</p>}
 			</div>
 
-			<div className="cmap-grid">
-				<nav className="panel cmap-objects" aria-label="Objects on the map">
-					<h2>Objects</h2>
-					{kinds.map(kind => (
-						<div key={kind}>
-							<h3>{words(kind)}</h3>
-							<ul>
-								{map.nodes.filter(n => n.kind === kind).map(n => (
-									<li key={n.id}>
-										<button type="button" aria-pressed={n.id === node.id} onClick={() => setSelected(n.id)}>
-											<span className="mono">{n.label}</span>
-											{n.found === false && <small>not found</small>}
-										</button>
-									</li>
-								))}
-							</ul>
-						</div>
-					))}
-				</nav>
-
-				<div className="cmap-main">
-					<Neighbourhood node={node} edges={map.edges} byId={byId} evidence={evidence} onSelect={setSelected} />
-
-					<section className="panel cmap-consequences" aria-labelledby="cmapConsequences">
-						<h2 id="cmapConsequences">{node.id === 'statement' ? 'Possible consequences' : <>Consequences involving <span className="mono">{node.label}</span></>}</h2>
-						{shown.length === 0 && <p className="muted">None listed for this object. That is not the same as no effect: check the evidence gaps.</p>}
-						{CATEGORY.map(([category, title]) => {
-							const items = shown.filter(c => c.category === category);
-							return items.length > 0 && (
-								<div key={category}>
-									<h3>{title}</h3>
-									<ul>{items.map(item => <Item key={item.id} item={item} evidence={evidence} />)}</ul>
-								</div>
-							);
-						})}
-					</section>
-				</div>
-			</div>
-
-			<section className="panel cmap-gaps" aria-labelledby="cmapGaps">
-				<h2 id="cmapGaps">Evidence gap register</h2>
-				<p className="muted">What was not established, and why it matters.</p>
-				<ul>
-					{map.gaps.map((gap, i) => (
-						<li key={i}>
-							<span className={'cmap-tag status-' + gap.status}>{STATUS[gap.status] ?? words(gap.status)}</span>
-							<div>
-								<b>{words(gap.area)}{gap.table ? <> · <span className="mono">{gap.table}</span></> : null}</b>
-								<p>{gap.reason}</p>
-								<p className="muted">Why it matters: {gap.why}</p>
-								{gap.next && <p className="muted">To close it: {gap.next}</p>}
-							</div>
-						</li>
-					))}
-				</ul>
-				{map.checks.length > 0 && (
-					<details>
-						<summary>Everything that was checked ({map.checks.length})</summary>
-						<ul>
-							{map.checks.map((check, i) => (
-								<li key={i}>
-									<span className={'cmap-tag status-' + check.status}>{STATUS[check.status] ?? words(check.status)}</span>
-									<div><b>{words(check.area)}{check.table ? <> · <span className="mono">{check.table}</span></> : null}</b><p>{check.detail}</p></div>
-								</li>
-							))}
-						</ul>
-					</details>
-				)}
-			</section>
-		</>
-	);
-}
-
-// Only the selected object's own links are drawn, so the diagram stays readable.
-function Neighbourhood({ node, edges, byId, evidence, onSelect }: {
-	node: MapNode;
-	edges: MapEdge[];
-	byId: Map<string, MapNode>;
-	evidence: Map<string, MapEvidence>;
-	onSelect: (id: string) => void;
-}) {
-	const incoming = edges.filter(edge => edge.to === node.id);
-	const outgoing = edges.filter(edge => edge.from === node.id);
-	const link = (edge: MapEdge, other: string, direction: string, index: number) => {
-		const target = byId.get(other);
-		return (
-			<li key={direction + index} className={edge.certainty}>
-				<button type="button" onClick={() => onSelect(other)}>
-					<span className="cmap-relation">{edge.relation}{edge.certainty === 'possible' ? ' (possible)' : ''}</span>
-					<span className="mono">{target?.label ?? other}</span>
-					<small>{words(target?.kind ?? '')}</small>
-				</button>
-				<EvidenceList ids={edge.evidence} evidence={evidence} />
-			</li>
-		);
-	};
-	return (
-		<section className="panel cmap-graph" aria-label={'Relationships of ' + node.label}>
-			<div>
-				<h3>Points here</h3>
-				{incoming.length ? <ul>{incoming.map((edge, i) => link(edge, edge.from, 'in', i))}</ul> : <p className="muted">Nothing listed.</p>}
-			</div>
-			<div className="cmap-centre">
-				<small>{words(node.kind)}</small>
-				<strong className="mono">{node.label}</strong>
-			</div>
-			<div>
-				<h3>Leads to</h3>
-				{outgoing.length ? <ul>{outgoing.map((edge, i) => link(edge, edge.to, 'out', i))}</ul> : <p className="muted">Nothing listed.</p>}
-			</div>
-		</section>
-	);
-}
-
-function Item({ item, evidence }: { item: Consequence; evidence: Map<string, MapEvidence> }) {
-	return (
-		<li className="cmap-item">
-			<h4>{item.title}</h4>
-			<p className="cmap-tags">
-				<span className={'cmap-tag rel-' + item.relationship}>{RELATIONSHIP[item.relationship]}</span>
-				<span className={'cmap-tag effect-' + item.effect}>{EFFECT[item.effect]}</span>
-			</p>
-			<p>{item.detail}</p>
-			{item.conditions.length > 0 && <ul className="cmap-conditions">{item.conditions.map((c, i) => <li key={i}>{c}</li>)}</ul>}
-			{item.verify && <p className="muted">To verify: {item.verify}</p>}
-			<EvidenceList ids={item.evidence} evidence={evidence} />
-		</li>
-	);
-}
-
-function EvidenceList({ ids, evidence }: { ids: string[]; evidence: Map<string, MapEvidence> }) {
-	const items = ids.map(id => evidence.get(id)).filter((item): item is MapEvidence => item !== undefined);
-	if (!items.length) return null;
-	return (
-		<details className="cmap-evidence">
-			<summary>Evidence ({items.length})</summary>
-			<ul>
-				{items.map(item => (
-					<li key={item.id}>
-						<b>{item.id} · {item.source}</b>
-						<p>{item.detail}</p>
-						<p className="muted">
-							{[words(item.kind), item.object, item.currency,
-								item.collected_at && 'read ' + time(item.collected_at)].filter(Boolean).join(' · ')}
-						</p>
-						{item.limitations && <p className="muted">Limit: {item.limitations}</p>}
-						{item.url && <a className="docs-link" href={item.url} target="_blank" rel="noopener noreferrer">Manual page</a>}
-					</li>
+			<div className="cmap-views segmented" role="group" aria-label="View">
+				{VIEWS.map(([id, label]) => (
+					<button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)}>
+						{label}{id === 'unknown' ? ` (${map.gaps.length})` : ''}
+					</button>
 				))}
-			</ul>
-		</details>
+			</div>
+
+			{view === 'map' && (
+				<div className="cmap-workspace">
+					<div className="panel cmap-board">
+						{drawn
+							? <MapGraph map={map} selection={selection} onSelect={setSelection} />
+							: <div className="cmap-empty"><strong>Nothing to draw</strong><p>No object was identified in this statement.</p></div>}
+						{drawn && links.length === 0 && <p className="cmap-meta cmap-nolinks">
+							{map.source === 'database'
+								? 'No link between objects was found in what was read. That does not show there is none.'
+								: 'Links between objects need a database. Only the objects named in the SQL are shown.'}
+						</p>}
+					</div>
+					<aside className="panel cmap-inspector" aria-label="Details" aria-live="polite" tabIndex={-1}>
+						<Inspector map={map} selection={selection} evidence={evidence} byId={byId} onSelect={select} />
+					</aside>
+				</div>
+			)}
+
+			{view === 'list' && (
+				<div className="panel cmap-sheet">
+					<h2>Objects and links</h2>
+					<p className="cmap-meta">The same map as text. Choose an entry to open it on the map.</p>
+					<ul className="cmap-rows cmap-objects">
+						{map.nodes.filter(node => node.id !== 'statement').map(node => (
+							<li key={node.id}>
+								<button type="button" onClick={() => select({ type: 'node', id: node.id })}>
+									<span className="mono">{node.label}</span>
+									<small>{words(node.kind)}{node.found === false ? ' · not found' : ''} · {count(
+										links.filter(item => item.edge.from === node.id || item.edge.to === node.id).length, 'link', 'links')}</small>
+								</button>
+							</li>
+						))}
+					</ul>
+					{links.length > 0 && <><h3 className="cmap-group">Links</h3><Links edges={links} byId={byId} onSelect={select} /></>}
+					<h2>All consequences ({count(map.consequences.length, 'entry', 'entries')})</h2>
+					<Consequences items={map.consequences} evidence={evidence} />
+				</div>
+			)}
+
+			{view === 'unknown' && <Unknowns gaps={map.gaps} checks={map.checks} />}
+		</>
 	);
 }

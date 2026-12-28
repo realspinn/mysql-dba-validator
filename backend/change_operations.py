@@ -17,7 +17,7 @@ from sqlglot import exp
 from sqlglot.dialects.dialect import Dialect
 from sqlglot.tokens import Token, TokenType
 
-from .parser import StatementFacts
+from .parser import StatementFacts, has_executable_comment, statement_chunks
 
 
 @dataclass(frozen=True)
@@ -97,12 +97,14 @@ class _Reader:
         return self.words[self.at - 1].text
 
     def table(self) -> TableName | None:
+        if self.peek() == "IF":  # MySQL has no ALTER TABLE IF EXISTS
+            return None
         first = self.name()
         if first is None:
             return None
         if self.take("."):
             second = self.name()
-            return TableName(first, second) if second else None
+            return TableName(first, second) if second and self.peek() != "." else None
         return TableName(None, first)
 
     def group(self) -> list[list[_Word]] | None:
@@ -175,6 +177,9 @@ def _column_attributes(words: list[_Word]) -> dict:
         "generated": ("STORED" if "STORED" in keywords else "VIRTUAL") if "AS" in keywords else None,
         "position": "first" if "FIRST" in keywords else "after" if "AFTER" in keywords else None,
         "charset": bool({"CHARACTER", "CHARSET", "COLLATE"} & set(keywords)),
+        # Clauses that add something beyond the type, nullability and default.
+        "other_clause": bool({"AS", "CHECK", "KEY", "UNIQUE", "COLUMN_FORMAT", "STORAGE", "SRID",
+                              "ENGINE_ATTRIBUTE", "SECONDARY_ENGINE_ATTRIBUTE"} & set(keywords)),
     }
 
 
@@ -529,3 +534,35 @@ def describe_change(facts: StatementFacts) -> Change:
         # Nothing about the statement is logged.
         change = Change(unsupported=["The statement could not be read for the map."])
     return change
+
+
+def read_unreadable(sql: str) -> tuple[str, Change] | None:
+    """(statement type, change) for one ALTER TABLE or DROP INDEX that the validator's
+    parser could not read, or None when the map must not read it either.
+
+    The clause reader is strict about the clauses it knows but does not check that the
+    whole statement is valid MySQL, so the caller has to say so.
+    """
+    try:
+        if has_executable_comment(sql):
+            return None  # MySQL would run text the tokenizer drops
+        chunks = statement_chunks(sql)
+        if chunks is None or sum(any(t.token_type != TokenType.SEMICOLON for t in chunk) for chunk in chunks) != 1:
+            return None
+        words = _words(sql)
+        keywords = [word.upper for word in words]
+        if keywords.count("(") != keywords.count(")"):
+            return None
+        if keywords[:2] == ["ALTER", "TABLE"]:
+            statement_type = "ALTER"
+        elif keywords[:2] == ["DROP", "INDEX"]:
+            statement_type = "DROP"
+        else:
+            return None
+        change = Change()
+        _schema_change(words, change)
+    except Exception:
+        return None
+    if all(operation.kind == "unsupported_clause" for operation in change.operations):
+        return None
+    return statement_type, change

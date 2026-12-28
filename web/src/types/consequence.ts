@@ -1,7 +1,7 @@
 // The /api/consequence-map (and connector consequence-map) response.
 
 export interface MapNode { id: string; kind: string; label: string; found?: boolean | null }
-export interface MapEdge { from: string; to: string; relation: string; certainty: 'confirmed' | 'possible'; evidence: string[] }
+export interface MapEdge { from: string; to: string; relation: string; certainty: 'confirmed' | 'possible'; evidence: string[]; type: string }
 
 export interface Consequence {
 	id: string;
@@ -14,6 +14,7 @@ export interface Consequence {
 	evidence: string[];
 	conditions: string[];
 	verify: string | null;
+	impact: 'blocks' | 'breaks' | 'data' | null;
 }
 
 export interface MapEvidence {

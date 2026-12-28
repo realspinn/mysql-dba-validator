@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 
 import backend.main as backend_main
 from backend import dependencies as dep
-from backend.change_operations import TableName, describe_change
+from backend.change_operations import TableName, describe_change, read_unreadable
 from backend.consequences import map_statement
 from backend.db import READ_ONLY_CHECK_SQL, READ_ONLY_SESSION_SQL
 from backend.ddl_rules import algorithm
@@ -115,7 +115,7 @@ PRIVILEGED = ["GRANT SELECT, SHOW VIEW, TRIGGER, EVENT ON *.* TO `u`@`%`"]
 
 def table_row(name="orders", engine="InnoDB"):
     return {"TABLE_SCHEMA": DB, "TABLE_NAME": name, "TABLE_TYPE": "BASE TABLE", "ENGINE": engine,
-            "ROW_FORMAT": "Dynamic", "CREATE_OPTIONS": "", "TABLE_ROWS": 10, "DATA_LENGTH": 16384, "INDEX_LENGTH": 0}
+            "ROW_FORMAT": "Dynamic", "CREATE_OPTIONS": "", "TABLE_COLLATION": "utf8mb4_0900_ai_ci", "TABLE_ROWS": 10, "DATA_LENGTH": 16384, "INDEX_LENGTH": 0}
 
 
 class MapServer:
@@ -506,10 +506,11 @@ def test_no_single_clause_algorithm_is_claimed_for_a_combined_alter(sql):
     assert execution and all(title.endswith("DEPENDS") for title in execution), execution
 
 
-def column_server(column_type, column="c", indexes=()):
+def column_server(column_type, column="c", indexes=(), charset=None, collation=None):
     return MapServer(answers={
         dep.COLUMNS_SQL: [{"COLUMN_NAME": column, "COLUMN_TYPE": column_type, "IS_NULLABLE": "YES", "EXTRA": "",
-                           "CHARACTER_SET_NAME": None, "GENERATION_EXPRESSION": ""}],
+                           "CHARACTER_SET_NAME": charset, "COLLATION_NAME": collation,
+                           "GENERATION_EXPRESSION": ""}],
         dep.INDEXES_SQL: [{"INDEX_NAME": name, "COLUMN_NAME": column, "SEQ_IN_INDEX": 1, "NON_UNIQUE": 1,
                            "INDEX_TYPE": "BTREE"} for name in indexes]})
 
@@ -521,6 +522,10 @@ def test_dropping_an_indexed_column_is_not_reported_instant():
 
 @pytest.mark.parametrize("old, definition, expected", [
     ("int", "INT(11)", "DEPENDS"), ("int", "INTEGER", "DEPENDS"), ("enum('a')", "ENUM('a','b')", "DEPENDS"),
+    ("decimal(10,0)", "DECIMAL(10)", "DEPENDS"), ("double", "DOUBLE PRECISION", "DEPENDS"),
+    ("double", "REAL", "DEPENDS"), ("datetime", "DATETIME(0)", "DEPENDS"), ("datetime", "DATETIME(6)", "COPY"),
+    ("binary(10)", "BINARY(20)", "COPY"), ("varbinary(10)", "VARBINARY(20)", "DEPENDS"),
+    ("varbinary(255)", "VARBINARY(256)", "DEPENDS"),
     ("varchar(20)", "VARCHAR(20) CHARACTER SET latin1 NOT NULL", "DEPENDS"), ("decimal(10,0)", "DECIMAL", "DEPENDS"),
     ("int", "BIGINT", "COPY"), ("int", "INT UNSIGNED", "COPY"),
 ])
@@ -577,3 +582,179 @@ def test_a_dropped_constraint_states_what_is_lost_and_what_is_unknown(sql, name)
 def test_an_added_check_constraint_is_reported_as_not_mapped():
     result = mapped("ALTER TABLE t ADD CONSTRAINT ck_t CHECK (c > 0)", MapServer())
     assert result["status"] == "not_mapped" and "statement" in {gap["area"] for gap in result["gaps"]}
+
+
+# -- statements the validator cannot read ---------------------------------------
+
+@pytest.mark.parametrize("sql, labels", [
+    ("ALTER TABLE t DROP COLUMN status, ADD INDEX ix (c)", ["Drop column status", "Add index ix (c)"]),
+    ("ALTER TABLE t ADD INDEX ia (a), ADD INDEX ib (b)", ["Add index ia (a)", "Add index ib (b)"]),
+    ("ALTER TABLE t DROP INDEX i, ADD COLUMN a INT", ["Drop index i", "Add column a"]),
+    ("ALTER TABLE t DROP FOREIGN KEY f, ADD CONSTRAINT g FOREIGN KEY (a) REFERENCES p (id)",
+     ["Drop foreign key f", "Add foreign key g (a)"]),
+    ("ALTER TABLE t DROP COLUMN a, DISCARD TABLESPACE", ["Drop column a", "Clause not assessed"]),
+    ("DROP INDEX i ON db.t", ["Drop index i"]),
+])
+def test_an_unreadable_statement_is_mapped_clause_by_clause_and_says_so(sql, labels):
+    facts = parse_sql(sql)
+    assert facts[0].analysis_status == "unreadable"
+    result = map_statement(facts, 0)
+    assert result["status"] == "partial" and [c["label"] for c in result["changes"]] == labels
+    assert any("could not read this statement" in gap["reason"] for gap in result["gaps"])
+    assert facts[0].analysis_status == "unreadable"  # validation is not affected
+
+
+@pytest.mark.parametrize("sql", [
+    "ALTER TABLE t DROP PARTITION p0", "ALTER TABLE t DROP COLUMN a ADD INDEX (((",
+    "ALTER TABLE t ADD INDEX ix (c) ADD INDEX iy (d)",
+])
+def test_an_unreadable_statement_the_reader_cannot_follow_stays_unmapped(sql):
+    result = map_statement(parse_sql(sql), 0)
+    assert result["status"] == "not_mapped" and result["changes"] == []
+
+
+def test_the_reader_refuses_executable_comments_and_more_than_one_statement():
+    for sql in ("ALTER TABLE t ADD INDEX a (a), ADD INDEX b (b) /*!80000 , DROP COLUMN c */",
+                "ALTER TABLE t DROP COLUMN a; DROP TABLE x"):
+        assert read_unreadable(sql) is None, sql
+
+
+def test_a_dropped_index_or_constraint_is_not_also_reported_as_affected():
+    server = column_server("int", indexes=["ix_c"])
+    result = mapped("ALTER TABLE t DROP INDEX ix_c, DROP COLUMN c", server)
+    assert "Index ix_c contains c" not in titles(result)
+    checks = column_server("int")
+    checks.answers[dep.CHECKS_SQL] = [{"CONSTRAINT_NAME": "ck_c", "mentions": 1}]
+    assert "Check constraint ck_c names an affected column" in titles(mapped("ALTER TABLE t DROP COLUMN c", checks))
+    together = mapped("ALTER TABLE t DROP CONSTRAINT ck_c, DROP COLUMN c", checks)
+    assert "Check constraint ck_c names an affected column" not in titles(together)
+
+
+def test_replacing_a_primary_key_is_not_reported_as_a_copy():
+    result = mapped("ALTER TABLE t DROP PRIMARY KEY, ADD PRIMARY KEY (a)", MapServer())
+    assert not any(title.endswith("COPY") for title in titles(result)), titles(result)
+
+
+# -- DROP names are not tables -------------------------------------------------
+
+@pytest.mark.parametrize("sql, tables", [
+    ("DROP INDEX i ON t", ["t"]), ("DROP INDEX `i` ON `t`", ["t"]),
+    ("ALTER TABLE t DROP INDEX i", ["t"]), ("ALTER TABLE t DROP KEY i", ["t"]),
+    ("ALTER TABLE db.t DROP INDEX i", ["db.t"]), ("ALTER TABLE t DROP FOREIGN KEY fk", ["t"]),
+    ("ALTER TABLE t DROP CONSTRAINT c", ["t"]), ("ALTER TABLE t DROP CHECK c", ["t"]),
+    ("ALTER TABLE t DROP FOREIGN KEY fk, DROP COLUMN c", ["t"]), ("ALTER TABLE t DROP COLUMN c", ["t"]),
+    ("ALTER TABLE t ADD CONSTRAINT fk FOREIGN KEY (a) REFERENCES p (id)", ["t", "p"]),
+    ("DROP TABLE a, b", ["a", "b"]), ("DROP TABLE db.a", ["db.a"]), ("DROP VIEW v", ["v"]),
+])
+def test_a_dropped_index_or_constraint_name_is_not_read_as_a_table(sql, tables):
+    assert parse_sql(sql)[0].tables == tables
+
+
+@pytest.mark.parametrize("old, new, charset, expected", [
+    ("varchar(10)", "VARCHAR(20)", "utf8mb4", "INPLACE"), ("varchar(63)", "VARCHAR(64)", "utf8mb4", "COPY"),
+    ("varchar(200)", "VARCHAR(255)", "latin1", "INPLACE"), ("varchar(255)", "VARCHAR(256)", "latin1", "COPY"),
+    ("varchar(64)", "VARCHAR(100)", "utf8mb4", "INPLACE"), ("varchar(20)", "VARCHAR(10)", "utf8mb4", "COPY"),
+    ("varchar(10)", "VARCHAR(20) NOT NULL", "utf8mb4", "INPLACE, rebuild"),
+    ("varchar(10)", "VARCHAR(20)", "unheard_of", "DEPENDS"),
+])
+def test_varchar_length_changes_are_counted_in_bytes(old, new, charset, expected):
+    server = column_server(old, charset=charset, collation="utf8mb4_0900_ai_ci")
+    result = mapped(f"ALTER TABLE t MODIFY c {new}", server)
+    assert f"Modify column c: {expected}" in titles(result), titles(result)
+
+
+def test_a_column_with_its_own_collation_is_not_promised_in_place():
+    server = column_server("varchar(10)", charset="latin1", collation="latin1_bin")
+    assert "Modify column c: DEPENDS" in titles(mapped("ALTER TABLE t MODIFY c VARCHAR(20)", server))
+
+
+def test_varbinary_states_what_was_measured_not_what_is_documented():
+    result = mapped("ALTER TABLE t MODIFY c VARBINARY(20)", column_server("varbinary(10)"))
+    item = next(c for c in result["consequences"] if c["title"] == "Modify column c: DEPENDS")
+    assert item["effect"] == "possible" and any("ran INPLACE" in text for text in item["conditions"])
+
+
+# -- what the page lays out ----------------------------------------------------
+
+def test_every_link_has_a_type_and_impact_orders_what_to_check():
+    result = mapped("DELETE FROM par WHERE id = 1", KidServer())
+    assert all(edge["type"] in {"change", "read", "foreign_key", "view", "trigger", "index", "name_match"}
+               for edge in result["edges"])
+    blocker = next(c for c in result["consequences"] if c["title"] == f"{DB}.kid can block the DELETE")
+    assert blocker["impact"] == "blocks"
+    assert all(c["impact"] in {None, "blocks", "breaks", "data"} for c in result["consequences"])
+
+
+# -- names that are both an index and a foreign key -----------------------------
+
+def same_named_server():
+    server = column_server("int", column="p", indexes=["fk_p"])
+    server.answers[dep.FK_PARENTS_SQL] = [dict(fk_row("t", "par", "fk_p"), COLUMN_NAME="p")]
+    return server
+
+
+@pytest.mark.parametrize("sql", ["ALTER TABLE t DROP INDEX fk_p", "DROP INDEX fk_p ON t"])
+def test_dropping_an_index_does_not_hide_the_foreign_key_of_the_same_name(sql):
+    result = mapped(sql, same_named_server())
+    assert "Foreign key fk_p may rely on index fk_p" in titles(result), titles(result)
+
+
+def test_dropping_a_foreign_key_does_not_drop_the_index_of_the_same_name():
+    result = mapped("ALTER TABLE t DROP FOREIGN KEY fk_p, DROP COLUMN p", same_named_server())
+    assert "Index fk_p contains p" in titles(result), titles(result)
+
+
+# -- claims a column definition must not earn -----------------------------------
+
+@pytest.mark.parametrize("old, new, expected", [
+    ("varchar(10)", "VARCHAR(20) AFTER id", "INPLACE, rebuild"), ("varchar(10)", "VARCHAR(20) FIRST", "INPLACE, rebuild"),
+    ("varchar(10)", "VARCHAR(20) GENERATED ALWAYS AS (a) STORED", "DEPENDS"),
+    ("varchar(10)", "VARCHAR(20) CHECK (c <> '')", "DEPENDS"), ("varchar(10)", "VARCHAR(20) UNIQUE", "DEPENDS"),
+    ("varchar(10)", "VARCHAR(20) STORAGE DISK", "DEPENDS"), ("int", "INT SIGNED", "DEPENDS"),
+    ("int unsigned", "INT UNSIGNED COLUMN_FORMAT DYNAMIC", "DEPENDS"), ("int", "INT STORAGE DISK", "DEPENDS"),
+    ("int(10) unsigned zerofill", "INT ZEROFILL", "DEPENDS"), ("mediumtext", "TEXT(70000)", "DEPENDS"),
+    ("mediumblob", "BLOB(70000)", "DEPENDS"), ("int", "BIGINT UNSIGNED", "COPY"),
+])
+def test_a_definition_earns_only_the_claim_it_supports(old, new, expected):
+    server = column_server(old, charset="utf8mb4" if "char" in old else None,
+                           collation="utf8mb4_0900_ai_ci" if "char" in old else None)
+    result = mapped(f"ALTER TABLE t MODIFY c {new}", server)
+    assert f"Modify column c: {expected}" in titles(result), titles(result)
+
+
+def test_a_primary_key_column_is_not_made_nullable_by_omitting_not_null():
+    server = column_server("varchar(10)", column="c", indexes=["PRIMARY"], charset="utf8mb4",
+                           collation="utf8mb4_0900_ai_ci")
+    server.answers[dep.COLUMNS_SQL][0]["IS_NULLABLE"] = "NO"
+    result = mapped("ALTER TABLE t MODIFY c VARCHAR(20)", server)
+    assert "Modify column c: INPLACE" in titles(result), titles(result)
+
+
+@pytest.mark.parametrize("sql", ["DROP INDEX i ON a.b.c", "ALTER TABLE IF EXISTS t DROP COLUMN a, DROP COLUMN b"])
+def test_a_form_mysql_does_not_have_names_no_table(sql):
+    result = map_statement(parse_sql(sql), 0)
+    assert not [node for node in result["nodes"] if node["kind"] == "table"], result["nodes"]
+
+
+@pytest.mark.parametrize("old, new, charset, collation", [
+    ("varchar(10)", "VARCHAR(20) CHARACTER SET latin1", "utf8mb4", "utf8mb4_0900_ai_ci"),
+    ("varchar(10)", "VARCHAR(20)", "latin1", "latin1_bin"), ("varbinary(255)", "VARBINARY(256)", None, None),
+    ("varchar(10)", "VARCHAR(20) GENERATED ALWAYS AS (a) STORED", "utf8mb4", "utf8mb4_0900_ai_ci"),
+    ("varchar(10)", "VARCHAR(20) CHECK (c <> '')", "utf8mb4", "utf8mb4_0900_ai_ci"),
+    ("enum('a','b')", "ENUM('b')", "utf8mb4", "utf8mb4_0900_ai_ci"),
+])
+@pytest.mark.parametrize("position", ["AFTER id", "FIRST"])
+def test_a_column_position_does_not_settle_an_uncertain_change(old, new, charset, collation, position):
+    server = column_server(old, charset=charset, collation=collation)
+    result = mapped(f"ALTER TABLE t MODIFY c {new} {position}", server)
+    assert "Modify column c: DEPENDS" in titles(result), titles(result)
+
+
+def test_a_position_without_a_database_claims_nothing_more():
+    result = map_statement(parse_sql("ALTER TABLE t MODIFY c BIGINT AFTER id"), 0)
+    assert "Modify column c: DEPENDS" in titles(result), titles(result)
+
+
+def test_moving_an_unchanged_column_is_a_rebuild():
+    result = mapped("ALTER TABLE t MODIFY c INT AFTER id", column_server("int"))
+    assert "Modify column c: INPLACE, rebuild" in titles(result), titles(result)
