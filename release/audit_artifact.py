@@ -33,7 +33,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-EXE_NAME = "MySQL-DBA-Validator.exe"  # windowed app
+EXE_NAME = "MySQL-DBA-Validator.exe"  # the desktop window (desktop/), a Rust program
 CONSOLE_EXE_NAME = "MySQL-DBA-Validator Console.exe"  # console app with the connector
 EXE_NAMES = (EXE_NAME, CONSOLE_EXE_NAME)
 if str(ROOT) not in sys.path:
@@ -184,7 +184,7 @@ def audit(target: Path, env_file: Path, forbid: list[str]) -> tuple[list[str], d
             findings.append(f"forbidden file (__pycache__): {rel}")
 
         blobs = [(rel, data)]
-        if rel in EXE_NAMES:
+        if rel == CONSOLE_EXE_NAME:  # the only PyInstaller executable; the window is scanned as it is
             for name, blob in embedded_entries(data):
                 blobs.append((f"{rel}!{name}", blob))
                 if name.startswith("PYZ:"):

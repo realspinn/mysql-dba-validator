@@ -48,6 +48,9 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from release import desktop_probe  # noqa: E402
 PAGE = "http://127.0.0.1:8420"
 CONNECTOR = "http://127.0.0.1:8765"
 SECRET = "Smoke-Artifact-Secret-8841"
@@ -168,11 +171,6 @@ def pe_subsystem(exe: Path) -> int:
     return int.from_bytes(head[pe + 92:pe + 94], "little")
 
 
-def start_windowed(exe: Path, env: dict, cwd: Path) -> subprocess.Popen:
-    return subprocess.Popen([str(exe), "--no-browser"], cwd=str(cwd), env=env, stdin=subprocess.DEVNULL,
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-
-
 def wait_until(predicate, timeout: float) -> bool:
     end = time.time() + timeout
     while time.time() < end:
@@ -184,6 +182,88 @@ def wait_until(predicate, timeout: float) -> bool:
 
 def tree(folder: Path) -> dict[str, int]:
     return {p.relative_to(folder).as_posix(): p.stat().st_size for p in folder.rglob("*") if p.is_file()}
+
+
+def desktop_checks(app_dir: Path, exe: Path, env: dict, cwd: Path, data: Path, version: str) -> None:
+    """The desktop window: its own page, its own backend, and nothing left behind."""
+    engine = "MySQL-DBA-Validator Console.exe"
+
+    def engines() -> list[int]:
+        return desktop_probe.process_ids(app_dir, engine)
+
+    imports = exe.read_bytes().lower()
+    check("the window needs no Visual C++ runtime DLL beside it", b"vcruntime140.dll" not in imports)
+    browsers = desktop_probe.browser_process_ids()
+    window = desktop_probe.Window(exe, env, cwd)
+    try:
+        check("desktop window starts and its backend answers", window.wait_ready(), window.proc.poll())
+        check("desktop window: reports the release version", window.version() == version, window.version())
+        status, answer = window.fetch("POST", "/api/validate", {"sql": "DELETE FROM users"})
+        check("desktop window: static validation works",
+              status == 200 and answer.get("overall_risk_level") in {"HIGH", "CRITICAL"}, (status, answer))
+        status, answer = window.fetch("POST", "/api/consequence-map", {"sql": "ALTER TABLE orders DROP COLUMN status"})
+        check("desktop window: the consequence map answers from the SQL alone",
+              status == 200 and "error" not in answer and answer.get("connection") == "not_attempted", (status, answer))
+        check("desktop window: the page's own requests are accepted (Origin reaches the backend)",
+              window.fetch("POST", "/api/heartbeat")[0] == 204)
+        pids = engines()
+        check("exactly one backend process", len(pids) == 1, pids)
+        listening = [address for pid in pids for address in desktop_probe.loopback_listeners(pid)]
+        check("the backend listens on one loopback port only, not 8420",
+              len(listening) == 1 and listening[0].startswith("127.0.0.1:") and not listening[0].endswith(":8420"), listening)
+        port = listening[0].rsplit(":", 1)[1] if listening else "0"
+        for label, path, headers in (("health", "/api/health", {}), ("the page", "/", {}),
+                                     ("validation", "/api/validate", {"x-mdv-token": "0" * 64})):
+            try:
+                status = request("GET", f"http://127.0.0.1:{port}{path}", headers=headers)[0]
+            except OSError as error:
+                status = repr(error)
+            check(f"without this run's token {label} is refused", status == 401, status)
+        check("the page has no Tauri command access",
+              window.evaluate("window.__TAURI_INTERNALS__ ? window.__TAURI_INTERNALS__.invoke('plugin:window|close')"
+                              ".then(() => 'allowed', () => 'refused') : 'absent'") in ("refused", "absent"))
+        check("clipboard writing is available to the page",
+              window.evaluate("window.isSecureContext && !!(navigator.clipboard && navigator.clipboard.writeText)") is True)
+        window.evaluate("localStorage.setItem('mdv-smoke', 'kept')")
+        second = desktop_probe.Window(exe, env, cwd)
+        try:
+            second.proc.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            pass
+        check("a second start focuses the running window and exits",
+              second.proc.poll() == 0 and window.proc.poll() is None and len(engines()) == 1, second.proc.poll())
+        second.kill()
+        check("no browser was opened", desktop_probe.browser_process_ids() <= browsers)
+        check("closing the window ends the program", window.close(), window.proc.poll())
+        check("closing the window ends the backend", wait_until(lambda: not engines(), 20), engines())
+    finally:
+        window.kill()
+
+    window = desktop_probe.Window(exe, env, cwd)
+    try:
+        check("desktop window opens again", window.wait_ready(), window.proc.poll())
+        check("saved settings survive a restart (new backend port, same page origin)",
+              window.evaluate("localStorage.getItem('mdv-smoke')") == "kept")
+        for pid in engines():
+            subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True)
+        check("an ended backend is reported in the window",
+              wait_until(lambda: "stopped unexpectedly" in str(window.evaluate("document.body.innerText")), 30))
+        window.kill()
+        check("killing the window leaves no backend", wait_until(lambda: not engines(), 20), engines())
+    finally:
+        window.kill()
+
+    window = desktop_probe.Window(exe, env, cwd)
+    try:
+        ready = window.wait_ready()
+        window.kill()
+        check("a hard kill of a running window ends its backend (Job Object)",
+              ready and wait_until(lambda: not engines(), 20), engines())
+    finally:
+        window.kill()
+
+    log = (data / "logs" / "desktop.log").read_text(encoding="utf-8", errors="replace")
+    check("the desktop log holds no submitted SQL or token header", "DELETE FROM" not in log and "x-mdv-token" not in log.lower())
 
 
 def main() -> int:
@@ -378,72 +458,18 @@ def main() -> int:
         app2.kill()
     check("hard kill of the launcher also stops the backend child (Job Object)", wait_ports_closed())
 
-    # ------------------------------------------------------------------ windowed app
-    idle_seconds = 20
-    windowed_env = dict(env, MDV_IDLE_SHUTDOWN_SECONDS=str(idle_seconds))
-    win = start_windowed(windowed_exe, windowed_env, cwd)
-    try:
-        check("windowed app starts the web app", wait_until(lambda: port_open(8420), 90))
-        status, _, body = request("GET", PAGE + "/api/health")
-        check("windowed app: API health ok and reports the release version",
-              status == 200 and (as_json(body) or {}).get("version") == version, body[:200])
-        status, _, body = request("POST", PAGE + "/api/validate", {"sql": "DELETE FROM users"})
-        check("windowed app: static validation works",
-              status == 200 and (as_json(body) or {}).get("overall_risk_level") in {"HIGH", "CRITICAL"}, body[:300])
-        check("windowed app does not start the connector", not port_open(8765))
-        own = request("POST", PAGE + "/api/heartbeat", headers={"Origin": PAGE})[0]
-        own_localhost = request("POST", PAGE + "/api/heartbeat", headers={
-            "Origin": "http://localhost:8420", "Host": "localhost:8420"})[0]
-        foreign = request("POST", PAGE + "/api/heartbeat", headers={"Origin": "http://evil.example"})[0]
-        rebound = request("POST", PAGE + "/api/heartbeat", headers={
-            "Origin": "http://evil.example:8420", "Host": "evil.example:8420"})[0]
-        no_origin = request("POST", PAGE + "/api/heartbeat")[0]
-        # A rebound Host is refused (400) by the web app's Host check before the endpoint.
-        check("heartbeat accepted only from this machine's page",
-              (own, own_localhost, foreign, rebound, no_origin) == (204, 204, 403, 400, 403),
-              (own, own_localhost, foreign, rebound, no_origin))
-        # Heartbeats keep it alive well past the idle timeout...
-        end = time.time() + idle_seconds * 1.5
-        while time.time() < end:
-            request("POST", PAGE + "/api/heartbeat", headers={"Origin": PAGE})
-            time.sleep(4)
-        check("heartbeats keep the windowed app running past the idle timeout",
-              win.poll() is None and port_open(8420))
-        second = start_windowed(windowed_exe, windowed_env, cwd)
-        try:
-            second.wait(timeout=30)
-        except subprocess.TimeoutExpired:
-            second.kill()
-        check("a second start reuses the running app and exits", second.returncode == 0 and win.poll() is None,
-              second.returncode)
-        # ...and without them it stops on its own.
-        try:
-            win.wait(timeout=idle_seconds + 30)
-        except subprocess.TimeoutExpired:
-            pass
-        check("without heartbeats the windowed app stops on its own (idle shutdown, exit code 0)",
-              win.returncode == 0, win.returncode)
-        check("web app port released after idle shutdown", wait_ports_closed())
-        check("the windowed app wrote nothing to standard output", not win.stdout.read())
-    finally:
-        if win.poll() is None:
-            win.kill()
-    win2 = start_windowed(windowed_exe, windowed_env, cwd)
-    try:
-        started = wait_until(lambda: port_open(8420), 90)
-    finally:
-        win2.kill()
-        win2.wait(timeout=10)
-    check("hard kill of the windowed app also stops the backend child (Job Object)",
-          started and wait_ports_closed())
+    # ------------------------------------------------------------------ desktop window
+    desktop_checks(app_dir, windowed_exe, env, cwd, data, version)
 
     # ------------------------------------------------------------------ persistent state + leaks
     after = tree(app_dir)
     check("program folder unchanged (nothing written next to the exe)", before == after,
           sorted(set(after) ^ set(before)) or "sizes changed")
     files = sorted(tree(data))
-    check("app data contains only the registry and the backend log",
-          set(files) <= {"connector-targets.json", "logs/backend.log"} and "logs/backend.log" in files, files)
+    desktop_files = {"desktop-version.txt", "logs/desktop.log"}
+    others = {f for f in files if f not in desktop_files and not f.startswith("webview/")}
+    check("app data contains only the registry, the logs and the window's own files",
+          others <= {"connector-targets.json", "logs/backend.log"} and "logs/backend.log" in others, sorted(others))
     reg_text = registry.read_text(encoding="utf-8")
     check("registry is valid JSON with the target intact after kill",
           json.loads(reg_text)["kind"] and "t-dns" in reg_text and registry.read_bytes() == registry_before)

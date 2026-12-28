@@ -64,6 +64,16 @@ jobs:
       - name: Build the installer
         run: python release/build_installer.py
 
+      # The released browser-based installer, pinned by version and SHA-256, so the upgrade
+      # from what people have today is tested. A public download: no token.
+      - name: Download the published installer
+        run: |
+          $file = "published/MySQL-DBA-Validator-v0.12.4-windows-x64-setup.exe"
+          New-Item -ItemType Directory published | Out-Null
+          Invoke-WebRequest "https://github.com/realspinn/mysql-dba-validator/releases/download/v0.12.4/$(Split-Path $file -Leaf)" -OutFile $file
+          if ((Get-FileHash $file -Algorithm SHA256).Hash.ToLower() -ne "c28aa93dab0a4df13410b4d20d43803cff536f80e930d23126c34d1ae05f6493") { throw "checksum mismatch" }
+          "MDV_PUBLISHED_SETUP=$((Resolve-Path $file).Path)" >> $env:GITHUB_ENV
+
       - name: Test the installer (install, upgrade, uninstall)
         run: python release/smoke_test_installer.py (Get-ChildItem dist/*-setup.exe).FullName
 
@@ -78,6 +88,14 @@ jobs:
             dist/*.exe
             dist/*.sha256
           if-no-files-found: error
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: desktop-cargo-lock
+          path: desktop/Cargo.lock
+          if-no-files-found: ignore
+          retention-days: 7
 
       # Diagnostics only. On failure, record file names, sizes, SHA256 hashes and
       # the audit output, never the failed binaries. The audit never prints

@@ -1,0 +1,159 @@
+"""Drive the built desktop window in the release smoke tests.
+
+The window's page is reached through WebView2's own remote debugging, switched on only by
+an environment variable these tests set. The shipped program has no test hook, so what is
+tested is what a user gets: requests leave the page and pass through the window to the
+backend. Needs the `websockets` package (installed with uvicorn[standard]).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import socket
+import subprocess
+import time
+import urllib.request
+from pathlib import Path
+
+PAGE = "http://mdv.localhost/"
+_opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+# Windows variables the WebView2 runtime needs that the smoke tests' minimal environment drops.
+_NEEDED = ("PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMW6432", "PROGRAMDATA", "ALLUSERSPROFILE",
+           "COMMONPROGRAMFILES", "APPDATA", "PUBLIC")
+
+
+def _free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+class Window:
+    def __init__(self, exe: Path, env: dict, cwd: Path, arguments: tuple[str, ...] = ()):
+        self.debug_port = _free_port()
+        env = dict(env)
+        env.update({k: v for k, v in os.environ.items() if k.upper() in _NEEDED})
+        env["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = f"--remote-debugging-port={self.debug_port}"
+        self.proc = subprocess.Popen([str(exe), *arguments], cwd=str(cwd), env=env, stdin=subprocess.DEVNULL,
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self._socket = None
+        self._id = 0
+
+    def _target(self) -> str | None:
+        try:
+            with _opener.open(f"http://127.0.0.1:{self.debug_port}/json/list", timeout=2) as response:
+                targets = json.load(response)
+        except (OSError, ValueError):
+            return None
+        for target in targets:
+            if target.get("type") == "page" and target.get("url", "").startswith(PAGE):
+                return target["webSocketDebuggerUrl"]
+        return None
+
+    def evaluate(self, script: str, timeout: float = 30):
+        """The value of a JavaScript expression in the page (a promise is awaited)."""
+        from websockets.sync.client import connect
+
+        if self._socket is None:
+            url = self._target()
+            if url is None:
+                raise OSError("the window has no page yet")
+            self._socket = connect(url, max_size=None, open_timeout=10, proxy=None)
+        self._id += 1
+        try:
+            self._socket.send(json.dumps({"id": self._id, "method": "Runtime.evaluate", "params": {
+                "expression": script, "awaitPromise": True, "returnByValue": True}}))
+            while True:
+                message = json.loads(self._socket.recv(timeout=timeout))
+                if message.get("id") == self._id:
+                    break
+        except Exception as error:
+            self.disconnect()
+            raise OSError(f"the page did not answer: {error}") from error
+        result = message.get("result", {})
+        if "exceptionDetails" in result or "error" in message:
+            raise OSError(f"script failed: {message}")
+        return result.get("result", {}).get("value")
+
+    def fetch(self, method: str, path: str, body=None, timeout: float = 30) -> tuple[int, dict]:
+        """A request made by the page itself: (status, JSON answer or {})."""
+        options = {"method": method, "cache": "no-store"}
+        if body is not None:
+            options.update(body=json.dumps(body), headers={"Content-Type": "application/json"})
+        answer = self.evaluate(
+            f"fetch({json.dumps(path)}, {json.dumps(options)}).then(async r => [r.status, await r.text()])", timeout)
+        try:
+            parsed = json.loads(answer[1])
+        except ValueError:
+            parsed = {}
+        return answer[0], parsed if isinstance(parsed, dict) else {}
+
+    def wait_ready(self, timeout: float = 90) -> bool:
+        """The application's own page is showing and its backend answers."""
+        end = time.time() + timeout
+        while time.time() < end and self.proc.poll() is None:
+            try:
+                if self.evaluate("!!document.querySelector('nav button')", 10) and self.fetch("GET", "/api/health")[0] == 200:
+                    return True
+            except OSError:
+                self.disconnect()
+            time.sleep(0.5)
+        return False
+
+    def version(self) -> str | None:
+        try:
+            status, answer = self.fetch("GET", "/api/health", timeout=5)
+        except OSError:
+            return None
+        return answer.get("version") if status == 200 else None
+
+    def disconnect(self) -> None:
+        if self._socket is not None:
+            try:
+                self._socket.close()
+            except Exception:
+                pass
+            self._socket = None
+
+    def close(self, timeout: float = 30) -> bool:
+        """Close the window as a user does (WM_CLOSE); True when the program then exits."""
+        self.disconnect()
+        subprocess.run(["taskkill", "/PID", str(self.proc.pid)], capture_output=True)
+        try:
+            self.proc.wait(timeout=timeout)
+            return True
+        except subprocess.TimeoutExpired:
+            return False
+
+    def kill(self) -> None:
+        self.disconnect()
+        if self.proc.poll() is None:
+            self.proc.kill()
+            self.proc.wait(timeout=10)
+
+
+def process_ids(folder: Path, name: str) -> list[int]:
+    """Running processes of `name` started from `folder`."""
+    script = ("Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -eq $env:MDV_PROBE_EXE } "
+              "| ForEach-Object { $_.ProcessId }")
+    out = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], capture_output=True,
+                         text=True, env={**os.environ, "MDV_PROBE_EXE": str(folder / name)}, timeout=60)
+    return [int(line) for line in out.stdout.split()]
+
+
+def loopback_listeners(pid: int) -> list[str]:
+    """Local addresses a process is listening on."""
+    script = (f"Get-NetTCPConnection -State Listen -OwningProcess {int(pid)} -ErrorAction SilentlyContinue "
+              "| ForEach-Object { '{0}:{1}' -f $_.LocalAddress, $_.LocalPort }")
+    out = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], capture_output=True,
+                         text=True, timeout=60)
+    return out.stdout.split()
+
+
+def browser_process_ids() -> set[int]:
+    """Ordinary web browsers running now (not the WebView2 runtime's own processes)."""
+    out = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                          "Get-Process chrome,msedge,firefox -ErrorAction SilentlyContinue | ForEach-Object { $_.Id }"],
+                         capture_output=True, text=True, timeout=60)
+    return {int(line) for line in out.stdout.split()}

@@ -40,6 +40,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from backend.version import APP_VERSION  # noqa: E402
 from release import build_installer, smoke_test_artifact as smoke  # noqa: E402
+from release import desktop_probe  # noqa: E402
 from release.build_windows import APP_DIR_NAME, DIST, sha256  # noqa: E402
 
 APP_GUID = "6A922AD5-1E15-4205-B269-916B86375374"
@@ -114,6 +115,33 @@ def seed_user_data(data: Path) -> dict[str, str]:
     return user_files(data)
 
 
+def upgrade_from_published(published: Path, setup: Path, work: Path, env: dict, data: Path,
+                           user_data: dict) -> None:
+    """The released installer (the browser-based app), then this one over it."""
+    app_dir = work / "Published Upgrade"
+    check("the published release installs", run_setup(published, app_dir, work / "published.log") == 0)
+    try:
+        code = run_setup(setup, app_dir, work / "published-upgrade.log")
+        check("this installer upgrades the published release in place",
+              code == 0 and entry() is not None and Path(entry()["InstallLocation"]) == app_dir, (code, entry()))
+        window = desktop_probe.Window(app_dir / "MySQL-DBA-Validator.exe", env, work)
+        try:
+            check("after that upgrade the application opens in its own window",
+                  window.wait_ready() and window.version() == APP_VERSION and not smoke.port_open(8420), window.proc.poll())
+        finally:
+            window.kill()
+        now = user_files(data)
+        check("user data survived the upgrade from the published release",
+              all(now.get(k) == v for k, v in user_data.items()), sorted(now)[:20])
+    finally:
+        wait_until(lambda: not desktop_probe.process_ids(app_dir, "MySQL-DBA-Validator Console.exe"), 20)
+        uninstaller = app_dir / "unins000.exe"
+        if uninstaller.is_file():
+            subprocess.run([str(uninstaller), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"], timeout=300,
+                           stdin=subprocess.DEVNULL)
+            wait_until(lambda: entry() is None, 120)
+
+
 def stop(app: smoke.App | None) -> None:
     if app is not None and app.proc.poll() is None:
         app.stop_graceful()
@@ -158,6 +186,14 @@ def main() -> int:
         sidecar = setup.with_name(setup.name + ".sha256")
         check("checksum file is '<sha256>  <name>' and matches the setup file",
               sidecar.read_bytes() == f"{sha256(setup)}  {setup.name}\n".encode("ascii"))
+
+        published = os.environ.get("MDV_PUBLISHED_SETUP")
+        if published:
+            published_root = work / "Published Data"
+            published_data = published_root / "MySQLDBAValidator"
+            published_root.mkdir()
+            upgrade_from_published(Path(published).resolve(), setup, work, app_environment(published_root),
+                                   published_data, seed_user_data(published_data))
 
         # ---------------------------------------------------------------- older fixture (same script and AppId)
         old_payload = work / "old payload"
@@ -258,19 +294,18 @@ def main() -> int:
         check("it stops in the preparing-to-install stage (exit code 7), not later", code == 7, code)
 
         # ---------------------------------------------------------------- both executables after the upgrade
-        windowed = subprocess.Popen([str(app_dir / "MySQL-DBA-Validator.exe"), "--no-browser"], cwd=str(cwd), env=env,
-                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        window = desktop_probe.Window(app_dir / "MySQL-DBA-Validator.exe", env, cwd)
         try:
-            started = wait_until(lambda: smoke.port_open(8420), 90)
-            status, _, body = smoke.request("GET", smoke.PAGE + "/api/health")
-            check("installed windowed app starts from the installed folder and serves the page",
-                  started and status == 200 and (smoke.as_json(body) or {}).get("version") == APP_VERSION and not smoke.port_open(8765), body[:200])
+            started = window.wait_ready()
+            check("installed desktop app starts from the installed folder and opens its own window",
+                  started and window.version() == APP_VERSION and not smoke.port_open(8420) and not smoke.port_open(8765),
+                  window.proc.poll())
             blocked = run_setup(setup, app_dir, work / "blocked2.log")
-            check("upgrade is also refused while only the windowed app (and its background process) runs", blocked == 7, blocked)
+            check("upgrade is also refused while the desktop window (and its backend) runs", blocked == 7, blocked)
         finally:
-            windowed.kill()
-            windowed.wait(timeout=10)
-        check("ports released after the windowed app is killed", smoke.wait_ports_closed())
+            window.kill()
+        check("killing the window leaves no backend",
+              wait_until(lambda: not desktop_probe.process_ids(app_dir, "MySQL-DBA-Validator Console.exe"), 20))
         app = smoke.App(app_dir / "MySQL-DBA-Validator Console.exe", env, cwd)
         check("installed Console app starts after the upgrade", app.wait_ready(), app.output()[-1500:])
         uninstaller = app_dir / "unins000.exe"
@@ -296,7 +331,8 @@ def main() -> int:
               not (app_dir / "old-fixture-only.txt").exists())
         check("Start menu shortcuts and desktop shortcut removed",
               not (START_MENU / "MySQL DBA Validator.lnk").exists() and not DESKTOP.exists())
-        check("user data preserved by uninstall", user_files(data) == user_data)
+        now = user_files(data)
+        check("user data preserved by uninstall", all(now.get(k) == v for k, v in user_data.items()), sorted(now)[:20])
     finally:
         stop(app)
         if entry() is not None:  # a failed run must not leave an installation behind

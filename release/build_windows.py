@@ -16,7 +16,7 @@ Steps (each one fails the build on error):
 7. Zip it as dist\\MySQL-DBA-Validator-v<version>-windows-x64.zip (one top-level
    folder) and write <zip>.sha256.
 
-Requires: 64-bit CPython 3.14 on Windows, and network access to PyPI for step 3.
+Requires: 64-bit CPython 3.14 on Windows, a Rust toolchain with the MSVC build tools, and network access to PyPI for step 3.
 The output is reproducible in content (same pinned inputs) but not
 bit-for-bit (PyInstaller and zip timestamps differ between builds).
 """
@@ -89,6 +89,27 @@ def version_resource(version: str, path: Path, filename: str = "MySQL-DBA-Valida
 """, encoding="utf-8")
 
 
+def build_window(version: str, target: Path, app_dir: Path) -> None:
+    """Test and build the desktop window (desktop/) and put it beside the engine."""
+    manifest = ROOT / "desktop" / "Cargo.toml"
+    cargo_home = os.environ.get("CARGO_HOME") or str(Path.home() / ".cargo")
+    flags = [
+        # The C runtime inside the program: a clean computer has no vcruntime140.dll
+        # beside it (PyInstaller's copy is in _internal).
+        "-C", "target-feature=+crt-static",
+        # No paths of the build computer in the program.
+        "-C", "link-arg=/PDBALTPATH:%_PDB%",
+        f"--remap-path-prefix={cargo_home}=cargo",
+        f"--remap-path-prefix={ROOT}=mdv",
+    ]
+    env = dict(os.environ, MDV_APP_VERSION=version, TAURI_CONFIG=f'{{"version":"{version}"}}',
+               CARGO_ENCODED_RUSTFLAGS="\x1f".join(flags))
+    locked = ["--locked"] if manifest.with_name("Cargo.lock").is_file() else []
+    for action in (["test"], ["build", "--release"]):
+        run(["cargo", *action, *locked, "--manifest-path", str(manifest), "--target-dir", str(target)], env=env)
+    shutil.copyfile(target / "release" / "mdv-desktop.exe", app_dir / "MySQL-DBA-Validator.exe")
+
+
 def make_zip(source: Path, zip_path: Path, top: str) -> None:
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
         for path in sorted(p for p in source.rglob("*") if p.is_file()):
@@ -130,18 +151,18 @@ def main() -> int:
     run([str(vpython), "-m", "pip", "check"])
 
     step("Running PyInstaller")
-    version_file = BUILD / "version_info.txt"
-    version_resource(version, version_file)
     console_version_file = BUILD / "version_info_console.txt"
     version_resource(version, console_version_file, "MySQL-DBA-Validator Console.exe",
                      "MySQL DBA Validator Console")
-    env = dict(os.environ, MDV_VERSION_FILE=str(version_file),
-               MDV_CONSOLE_VERSION_FILE=str(console_version_file), PYTHONHASHSEED="0",
+    env = dict(os.environ, MDV_CONSOLE_VERSION_FILE=str(console_version_file), PYTHONHASHSEED="0",
                PYTHONDONTWRITEBYTECODE="1")
     run([str(vpython), "-m", "PyInstaller", "--noconfirm", "--clean",
          "--distpath", str(DIST), "--workpath", str(BUILD / "work"),
          str(RELEASE / "mysql-dba-validator.spec")], cwd=str(ROOT), env=env)
     app_dir = DIST / APP_DIR_NAME
+
+    step("Building the desktop window")
+    build_window(version, BUILD / "desktop", app_dir)
 
     step("Adding user documentation")
     shutil.copyfile(RELEASE / "README-WINDOWS.txt", app_dir / "README.txt")
