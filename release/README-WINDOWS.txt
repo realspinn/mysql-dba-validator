@@ -1,28 +1,24 @@
-MySQL DBA Validator - Windows portable release
-==============================================
+MySQL DBA Validator - Windows desktop application
+=================================================
 
-Deterministic risk review for MySQL ticket SQL. Paste SQL into the page and get
-the statement classification, a risk score, confidence, findings and a DBA
-checklist. Python is not required; everything needed is in this folder.
+Deterministic risk review for MySQL ticket SQL. Paste SQL into the window and
+get the statement classification, a risk score, confidence, findings and a DBA
+checklist. The submitted SQL is never executed. Python is not required.
 
-
-Installed with the setup file instead? The same application is in the Start menu
-(MySQL DBA Validator, and MySQL DBA Validator Console (company connector)). It is in
-%LOCALAPPDATA%\Programs\MySQL DBA Validator and uses the same data folder as below.
-To upgrade it, download the newer setup file, close the app and run the file. Uninstall
-it from Windows Settings > Apps; your data (below) is kept. This ZIP is the portable
-edition: nothing is installed and nothing here changes.
+The application is in the Start menu (MySQL DBA Validator, and MySQL DBA
+Validator Console (company connector)). It is installed in
+%LOCALAPPDATA%\Programs\MySQL DBA Validator. To upgrade it, use Update in the
+application, or close it and run the newer setup file. Uninstall it from
+Windows Settings > Apps; your data (below) is kept.
 
 
 RUN
 ---
-1. Extract the whole zip to any folder you can write to or read from, for
-   example C:\Tools\ or your Desktop. Keep the folder structure intact.
-2. Double-click MySQL-DBA-Validator.exe.
-3. A short start-up screen appears, then the application in its own window.
-   No browser is used.
-4. To stop, close the window; nothing keeps running. Double-clicking again
-   while it is open brings that window to the front.
+1. Open MySQL DBA Validator from the Start menu.
+2. A start-up screen appears, then the application in its own window. No
+   browser is used.
+3. To stop, close the window; nothing keeps running. Opening it again while it
+   is open brings that window to the front.
 
 The window needs the Microsoft Edge WebView2 Runtime, which is part of
 Windows 11 and of up to date Windows 10. If it is missing, the app says so and
@@ -36,9 +32,9 @@ Windows SmartScreen may warn about an unrecognised app because this build is
 not code-signed. Verify the SHA256 checksum published with the release before
 choosing "More info" > "Run anyway".
 
-Verify the download (PowerShell):
-    Get-FileHash .\MySQL-DBA-Validator-v<version>-windows-x64.zip -Algorithm SHA256
-and compare with the .sha256 file from the release page.
+Verify a downloaded setup file (PowerShell):
+    Get-FileHash .\MySQL-DBA-Validator-v<version>-windows-x64-setup.exe -Algorithm SHA256
+and compare with the SHA-256 in the release notes.
 
 
 WHAT RUNS
@@ -79,37 +75,20 @@ details are sent. To turn it off, add the line MDV_UPDATE_CHECK=off to a file
 named .env in the folder above (or set it as an environment variable).
 
 Updating: choose Update in the notice, or Check for updates in the sidebar.
-The app downloads the new release into the updates folder inside the folder
+The app downloads the new setup file into the updates folder inside the folder
 above and verifies it (size and the SHA-256 digest published by GitHub).
-Nothing runs until you choose Install and confirm. The app then closes:
-  - installed with Setup: the setup window opens. Finish it to install the new
-    version over this one. If you cancel it, open the app again from the Start
-    menu.
-  - portable ZIP: the new version is unpacked into a new folder beside this one
-    and opened. This folder is kept, so you can go back to it; delete it once
-    the new version works. Existing shortcuts still open the old folder.
-Windows asks you to confirm ("The publisher could not be verified"), because
-the app is not code signed: choose Run. Cancel leaves the current version
-running. The prompt can appear behind the window. In the Console edition, and for versions
-up to v0.12.2, Update only downloads: close the app, then run the setup file or
-extract the ZIP yourself.
+Nothing runs until you choose Install and confirm. The app then closes and the
+setup window opens. Finish it to install the new version over this one. If you
+cancel it, open the app again from the Start menu. Windows asks you to confirm
+("The publisher could not be verified"), because the app is not code signed:
+choose Run. The prompt can appear behind the window. The Console edition only
+downloads.
 Going back after a Setup update: uninstall, then run the previous setup file.
 Your saved settings in the folder above are not removed.
 
 Updating from a version that opened in the browser: targets and the .env file
 are kept. The theme and layout choices were stored by your browser, so choose
 them once again in the window.
-
-Updating from v0.8.0 or earlier: those versions only link to the release
-page, so install this version by hand once. Download the windows-x64 ZIP from
-the release page, check it against its .sha256 file, and extract it to a new
-folder. Close the old version first: close its console window, or close its
-browser page and wait up to 15 minutes for it to stop (if it is still running,
-this version says so instead of starting). Then open MySQL-DBA-Validator.exe in
-the new folder. Saved targets and the .env file in the folder above, and the
-theme in your browser, are kept. logs\backend.log is replaced when the new
-version starts: copy it first if you need it. The app never saves logins; if
-you put MYSQL_* settings in .env yourself, that file stays as it is.
 
 
 LOCAL MYSQL EVIDENCE

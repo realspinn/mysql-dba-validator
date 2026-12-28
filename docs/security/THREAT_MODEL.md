@@ -1,6 +1,6 @@
 # Threat model
 
-Scope: MySQL DBA Validator at main 81c7ad8 (v0.12.0). Grounded in the code read during the
+Scope: MySQL DBA Validator at main 81c7ad8 (v0.12.0), with the desktop window boundary added for v0.13.0. Grounded in the code read during the
 December 2026 assessment. Components, flows and the full security model are already described in
 [ARCHITECTURE.md](../../ARCHITECTURE.md) and [SECURITY.md](../../SECURITY.md); this file adds
 the trust boundaries, assets and the abuse cases that were tried. It is not a certified

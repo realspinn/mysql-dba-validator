@@ -5,9 +5,9 @@ committed to the repository.
 
 ## What a release contains
 
-`MySQL-DBA-Validator-v<version>-windows-x64.zip` is a portable build: extract
-it and run it, with no installer. Its matching `.zip.sha256` file holds the
-checksum. The zip has one top-level folder:
+`MySQL-DBA-Validator-v<version>-windows-x64.zip` is built as a test input and is
+not published; only the setup file made from the same folder is. Its matching
+`.zip.sha256` file holds the checksum. The zip has one top-level folder:
 
 ```text
 MySQL-DBA-Validator-v<version>-windows-x64/
@@ -210,37 +210,36 @@ MySQL server. Releases are still built only by the tag workflows below.
    `git push origin v0.2.0`.
 3. The **Windows portable release** workflow
    (`.github/workflows/release-windows.yml`) checks that the tag matches
-   `APP_VERSION`, runs the tests, builds and audits the zip, smoke-tests it,
-   and attaches the zip and checksum to a **draft** release. After the smoke test
-   it builds the installer from the same folder and installs, upgrades and uninstalls
-   it on the runner (`release/smoke_test_installer.py`); the draft then also holds the setup
-   file and its checksum. All of that runs
-   with a read-only token; only a separate `draft-release` job can write
-   releases. It checks out nothing and runs no repository code: it checks that
-   the build's artifact holds exactly this tag's zip, setup file and their two
-   `.sha256` files (one LF line each, matching), tests the zip's integrity,
-   checks the setup file starts with `MZ`, and only then creates the draft. The audit and smoke test are release gates: if either fails, no
-   draft is created, and the run
-   uploads only a diagnostic manifest (file names, sizes, SHA256 hashes and the
-   audit output), never the failed binaries. The same tag also starts the
-   macOS workflow, which builds and tests the macOS app and adds it to that
-   draft: the unsigned zip while signing is off, or, once signing is enabled,
-   only the signed disk image (see [macOS](#macos-apple-silicon)). It never
-   creates a release of its own.
-4. Download the draft's zip and verify it before publishing: check the
-   checksum, run the audit against it with your local `.env`, and run the
-   smoke test. Check the setup file's checksum too. A SHA-256 shows the file is the one
-   the workflow built, not who built it. Installing it by hand on a real Windows machine
-   (and looking at what SmartScreen says) is a manual check the workflow does not do.
-5. Add release notes that include the verification status, then publish the
-   draft.
-   Publish it as a normal release (not a prerelease) marked **Latest**: copies
-   find new versions through GitHub's `releases/latest`, which skips drafts and
-   prereleases. Keep the tag `vX.Y.Z` and the asset names unchanged; v0.7.0 and
-   v0.8.0 recognise only that tag form, and the in-app download only those
-   names. In the first release with the in-app download, tell v0.7.0 and v0.8.0
-   users that they install it by hand once (their notice only links to the
-   release page; see the README files' updating sections). From then on the
+   `APP_VERSION`, runs the tests, builds and audits the application, smoke-tests
+   it from the built zip (a test input, never published), builds the installer
+   from the same folder, installs, upgrades and uninstalls it, and tests the
+   in-app update. All of that runs with a read-only token; only a separate
+   `draft-release` job can write releases. It checks out nothing and runs no
+   repository code: it checks that the artifact holds exactly this tag's setup
+   file and its `.sha256` file (one LF line, matching), checks that the setup
+   file starts with `MZ`, and only then creates a **draft** release with the
+   setup file as its only download and the SHA-256 in its notes. If a gate fails,
+   no draft is created, and the run uploads only a diagnostic manifest, never the
+   failed binaries.
+
+   Releases carry the Windows setup file only. The macOS workflow still builds
+   and tests on a tag but uploads nothing to the release unless the repository
+   variable `MACOS_PUBLISH_ENABLED` is `true`.
+4. Download the draft's setup file and check its SHA-256 against the build log. A
+   SHA-256 shows the file is the one the workflow built, not who built it (the
+   file is not code signed).
+5. Write release notes with the verification status. The application shows the
+   first five bullet lines of the notes, so make those the changes a user sees.
+6. Publish as a prerelease first, check the public download, then mark it as a
+   normal release and **Latest**: copies find new versions through GitHub's
+   `releases/latest`, which skips drafts and prereleases. Keep the tag `vX.Y.Z`
+   and the setup file name unchanged; the in-app update recognises only those.
+7. Run the **Published update check** workflow
+   (`.github/workflows/update-check-published.yml`). It installs the previous
+   published setup on a runner and updates it to the new release. If it fails,
+   mark the release as a prerelease again and fix forward with a new version;
+   never move the tag or replace the file.
+   From then on the
    Windows app's **Update** downloads and verifies new versions, and on macOS
    the notice's **Download** link gets the release file through the browser.
 

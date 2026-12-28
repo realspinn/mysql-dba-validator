@@ -239,16 +239,13 @@ def _download_menu() -> str:
 
 
 def test_download_menu_follows_the_latest_release():
-    # Windows, macOS and the release-notes line all open the release GitHub marks
-    # Latest, so publishing a release needs no homepage change or redeploy.
+    # The installer and the release line open the release GitHub marks Latest, so
+    # publishing a release needs no homepage change or redeploy. Windows only.
     menu = _download_menu()
     links = re.findall(r'<a class="(menu-item|menu-foot)" href="([^"]+)"', menu)
-    assert links == [("menu-item", LATEST), ("menu-item", LATEST), ("menu-foot", LATEST)], links
-    windows, macos = menu.split('<a class="menu-item"')[1:3]
-    assert "<strong>Windows</strong><small>x64 · installer or portable ZIP</small>" in windows
-    assert "<strong>macOS</strong><small>Apple Silicon (M1 or later) only · signing status in the release notes</small>" in macos
-    assert "ZIP" not in macos and "unsigned" not in macos
-    assert "choose the file for your computer" in menu
+    assert links == [("menu-item", LATEST), ("menu-foot", LATEST)], links
+    assert "<strong>Windows</strong><small>x64 · desktop application installer</small>" in menu
+    assert "macOS" not in menu and "ZIP" not in menu
     assert "unsigned" not in " ".join(HOME_SOURCE.split())
 
 

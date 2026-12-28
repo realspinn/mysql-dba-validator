@@ -142,7 +142,8 @@ How the components and request flows fit together is described in
   nothing is sent, and no update is offered.
 
   Only when the user chooses **Update**, the packaged Windows app downloads the
-  release ZIP for Windows x64 (`backend/update_download.py`). It fetches only
+  setup file for Windows x64 (`backend/update_download.py`; a portable copy of an
+  older release downloads the ZIP, when a release has one). It fetches only
   the file the check found: exact name, uploaded state, plausible size, a
   SHA-256 digest from GitHub's API and the official download address, over
   verified HTTPS, following redirects only to GitHub's download hosts. It

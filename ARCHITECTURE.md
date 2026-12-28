@@ -337,12 +337,15 @@ download. Details: [SECURITY.md](SECURITY.md).
 
 ## Packaged application
 
-The Windows release contains two executables built from the same code:
+The Windows release is a setup file that installs two executables:
 
-- `MySQL-DBA-Validator.exe` runs the web app only, with no console window. It
-  opens the page in the default browser and stops on its own about 15 minutes
-  after the last page closed (the page sends a heartbeat while open). The
-  backend runs in a Windows Job Object, so it stops if the launcher is killed.
+- `MySQL-DBA-Validator.exe` is the desktop application (`desktop/`, Rust, Tauri
+  2 and WebView2). It starts the Console executable with `--desktop-backend` as
+  its engine: the same FastAPI app on a port Windows picks on 127.0.0.1, which
+  answers only requests carrying this run's random token. The window shows
+  `http://mdv.localhost/` and forwards each request to the engine with the token
+  added, so the page never sees it. The page has no Tauri command or capability.
+  A Job Object ends the engine with the window, however the window ends.
 - `MySQL-DBA-Validator Console.exe` runs the same web app plus the local
   connector. Its console window is the connector's operator console.
 
