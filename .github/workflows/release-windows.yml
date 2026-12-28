@@ -84,8 +84,8 @@ jobs:
         with:
           name: windows-x64-release
           path: |
-            dist/*.exe
-            dist/*.sha256
+            dist/*-setup.exe
+            dist/*-setup.exe.sha256
           if-no-files-found: error
 
       # Diagnostics only. On failure, record file names, sizes, SHA256 hashes and

@@ -725,7 +725,7 @@ def test_windows_build_job_runs_tests_and_build_with_a_read_only_token():
         if "uses" in step:
             assert re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", step["uses"]), step["uses"]
     upload = build["steps"][names.index(upload_name)]
-    assert upload["with"] == {"name": "windows-x64-release", "path": "dist/*.exe\ndist/*.sha256\n",
+    assert upload["with"] == {"name": "windows-x64-release", "path": "dist/*-setup.exe\ndist/*-setup.exe.sha256\n",
                               "if-no-files-found": "error"}
     runs = {s["name"]: s["run"] for s in build["steps"] if "run" in s}
     assert runs["Build the installer"] == "python release/build_installer.py"
@@ -896,3 +896,15 @@ def test_package_check_builds_and_smoke_tests_like_the_release(package_job, rele
     tail = (["smoke_test_artifact", "build_installer", "smoke_test_installer", "smoke_test_update"]
             if package_job == "windows" else None)
     assert packaging[-4:] == tail if tail else packaging[-1].startswith("smoke_test_")
+
+
+def test_the_release_artifact_holds_nothing_built_only_for_testing(tmp_path):
+    """The zip and its checksum are test inputs; the draft job refuses anything extra."""
+    build = _windows_workflow()["jobs"]["windows-x64"]
+    upload = next(s for s in build["steps"] if s.get("with", {}).get("name") == "windows-x64-release")
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    for name in (WINDOWS_ZIP, WINDOWS_ZIP + ".sha256", WINDOWS_SETUP, WINDOWS_SETUP + ".sha256"):
+        (dist / name).write_bytes(b"x")
+    picked = {p.name for pattern in upload["with"]["path"].split() for p in tmp_path.glob(pattern)}
+    assert picked == set(_good())
