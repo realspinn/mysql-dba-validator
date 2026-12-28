@@ -29,12 +29,38 @@ def _free_port() -> int:
         return sock.getsockname()[1]
 
 
+_POLICY = r"SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+
+
+def _debug_policy(exe_name: str, argument: str | None) -> None:
+    """Set (or with None remove) WebView2's per-program argument policy.
+
+    A program running as administrator, as on GitHub's runners, does not take the
+    environment variable; the machine policy applies to it too. Without the right to
+    write it, the environment variable is what is left.
+    """
+    import winreg
+
+    for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+        try:
+            with winreg.CreateKeyEx(hive, _POLICY, 0, winreg.KEY_SET_VALUE) as key:
+                if argument is None:
+                    winreg.DeleteValue(key, exe_name)
+                else:
+                    winreg.SetValueEx(key, exe_name, 0, winreg.REG_SZ, argument)
+        except OSError:
+            pass
+
+
 class Window:
     def __init__(self, exe: Path, env: dict, cwd: Path, arguments: tuple[str, ...] = ()):
         self.debug_port = _free_port()
         env = dict(env)
         env.update({k: v for k, v in os.environ.items() if k.upper() in _NEEDED})
-        env["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = f"--remote-debugging-port={self.debug_port}"
+        argument = f"--remote-debugging-port={self.debug_port}"
+        env["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = argument
+        self.exe_name = exe.name
+        _debug_policy(exe.name, argument)
         self.proc = subprocess.Popen([str(exe), *arguments], cwd=str(cwd), env=env, stdin=subprocess.DEVNULL,
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self._socket = None
@@ -123,6 +149,10 @@ class Window:
         out = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
                              capture_output=True, text=True, timeout=60)
         lines += [line[:600] for line in out.stdout.splitlines() if "--type=" not in line]
+        try:
+            lines.append("page text: " + str(self.evaluate("location.href + ' | ' + document.body.innerText", 10))[:500])
+        except OSError as error:
+            lines.append(f"page text: {error}")
         log = data / "logs" / "desktop.log"
         lines.append("desktop.log: " + (log.read_text(encoding="utf-8", errors="replace")[-2000:]
                                         if log.is_file() else "not created"))
@@ -139,6 +169,7 @@ class Window:
     def close(self, timeout: float = 30) -> bool:
         """Close the window as a user does (WM_CLOSE); True when the program then exits."""
         self.disconnect()
+        _debug_policy(self.exe_name, None)
         subprocess.run(["taskkill", "/PID", str(self.proc.pid)], capture_output=True)
         try:
             self.proc.wait(timeout=timeout)
@@ -148,6 +179,7 @@ class Window:
 
     def kill(self) -> None:
         self.disconnect()
+        _debug_policy(self.exe_name, None)
         if self.proc.poll() is None:
             self.proc.kill()
             self.proc.wait(timeout=10)

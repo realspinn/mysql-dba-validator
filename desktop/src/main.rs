@@ -234,8 +234,10 @@ fn ready(child: &mut Child, backend: &Backend) -> Result<u16, String> {
 fn answer(backend: &Backend, request: http::Request<Vec<u8>>) -> http::Response<Vec<u8>> {
     let api = request.uri().path().starts_with("/api/");
     match backend.state() {
-        State::Ready(port) => forward(backend, port, request).unwrap_or_else(|_| {
-            plain(502, "application/json", r#"{"detail":"The analysis engine did not answer."}"#.into())
+        State::Ready(port) => forward(backend, port, request).unwrap_or_else(|error| {
+            // The reason names no request content: it is the transport's own message.
+            let why = error.to_string().replace(['"', '\\'], "'");
+            plain(502, "application/json", format!(r#"{{"detail":"The analysis engine did not answer ({why})."}}"#).into_bytes())
         }),
         State::Starting if !api => page(200, "<meta http-equiv=\"refresh\" content=\"1\">", "Starting…", ""),
         State::Failed(why) if !api => page(200, "", &why, &format!(
