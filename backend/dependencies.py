@@ -191,7 +191,9 @@ def parse_grants(lines: list[str]) -> Grants:
         if line.startswith(("GRANT EXECUTE ON FUNCTION ", "GRANT EXECUTE ON PROCEDURE ")):
             continue
         # Column-level privileges ("SELECT (`a`)") do not prove sight of a whole table.
-        text = re.sub(r"[A-Z ]+ \((?:`(?:[^`]|``)*`(?:, )?)+\)", "", match["privileges"])
+        # The comma between names is required: optional, a run of backticks in the server's
+        # text could be split in exponentially many ways and hang the process.
+        text = re.sub(r"[A-Z ]+ \(`(?:[^`]|``)*`(?:, `(?:[^`]|``)*`)*\)", "", match["privileges"])
         privileges = {part.strip() for part in text.split(",") if part.strip()}
         schema, name = match["schema"], match["object"]
         if schema == "*":

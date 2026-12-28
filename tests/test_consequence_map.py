@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import ast
 import logging
+import time
 from pathlib import Path
 
 import pymysql
@@ -758,3 +759,20 @@ def test_a_position_without_a_database_claims_nothing_more():
 def test_moving_an_unchanged_column_is_a_rebuild():
     result = mapped("ALTER TABLE t MODIFY c INT AFTER id", column_server("int"))
     assert "Modify column c: INPLACE, rebuild" in titles(result), titles(result)
+
+
+@pytest.mark.parametrize("privileges, table_wide", [
+    ("SELECT (`a`)", set()),
+    ("SELECT (`a`, `b`, `c`)", set()),
+    ("SELECT (`od``d`, `b`), INSERT", {"INSERT"}),
+    ("SHOW VIEW, SELECT (`a`), UPDATE (`b`), TRIGGER", {"SHOW VIEW", "TRIGGER"}),
+])
+def test_column_grants_do_not_count_as_table_privileges(privileges, table_wide):
+    grants = dep.parse_grants([f"GRANT {privileges} ON `appdb`.`orders` TO `u`@`%`"])
+    assert grants.table_privileges[("appdb", "orders")] == table_wide
+
+
+def test_a_long_run_of_backticks_in_a_grant_is_read_quickly():
+    started = time.monotonic()
+    dep.parse_grants(["GRANT SELECT (" + "``" * 2000 + " ON `a`.`b` TO `u`@`%`"])
+    assert time.monotonic() - started < 2
