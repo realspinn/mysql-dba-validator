@@ -104,9 +104,8 @@ def build_window(version: str, target: Path, app_dir: Path) -> None:
     ]
     env = dict(os.environ, MDV_APP_VERSION=version, TAURI_CONFIG=f'{{"version":"{version}"}}',
                CARGO_ENCODED_RUSTFLAGS="\x1f".join(flags))
-    locked = ["--locked"] if manifest.with_name("Cargo.lock").is_file() else []
     for action in (["test"], ["build", "--release"]):
-        run(["cargo", *action, *locked, "--manifest-path", str(manifest), "--target-dir", str(target)], env=env)
+        run(["cargo", *action, "--locked", "--manifest-path", str(manifest), "--target-dir", str(target)], env=env)
     shutil.copyfile(target / "release" / "mdv-desktop.exe", app_dir / "MySQL-DBA-Validator.exe")
 
 

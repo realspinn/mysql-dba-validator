@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>MySQL DBA Validator</title>
+<style>
+  :root { --bg: #101418; --ivory: #e9e4d8; --gold: #c9a55c; }
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    height: 100vh; overflow: hidden; user-select: none; cursor: default;
+    background: radial-gradient(120% 90% at 50% 0%, #1b222a 0%, var(--bg) 62%);
+    color: var(--ivory); font: 14px/1.5 "Segoe UI Variable", "Segoe UI", sans-serif;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    border: 1px solid rgba(233, 228, 216, .14);
+  }
+  svg { width: 104px; height: 104px; overflow: visible; }
+  .glow {
+    position: absolute; width: 260px; height: 260px; margin-top: -84px; border-radius: 50%;
+    background: radial-gradient(closest-side, rgba(201, 165, 92, .20), transparent);
+    animation: breathe 2.8s ease-in-out infinite;
+  }
+  /* The mark draws itself, one disk of the database after the other. */
+  path {
+    fill: none; stroke-width: 4.5; stroke-linecap: round; position: relative;
+    stroke-dasharray: 101; stroke-dashoffset: 101;
+    animation: draw .8s cubic-bezier(.65, 0, .25, 1) forwards;
+  }
+  .top { stroke: var(--ivory); animation-delay: .05s; }
+  .middle { stroke: var(--ivory); opacity: .7; animation-delay: .25s; }
+  .bottom { stroke: var(--gold); animation-delay: .45s; }
+  h1 { position: relative; margin-top: 18px; font-size: 21px; font-weight: 600; letter-spacing: .01em; }
+  p { position: relative; color: rgba(233, 228, 216, .6); }
+  h1, p { opacity: 0; animation: rise .6s cubic-bezier(.2, .7, .2, 1) forwards; }
+  h1 { animation-delay: .5s; }
+  p { animation-delay: .65s; }
+  .version { position: absolute; right: 16px; bottom: 14px; font-size: 12px; animation-delay: .8s; }
+  .track {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 3px;
+    background: rgba(233, 228, 216, .08); overflow: hidden;
+  }
+  .track::after {
+    content: ""; position: absolute; inset: 0 auto 0 0; width: 38%;
+    background: linear-gradient(90deg, transparent, var(--gold), transparent);
+    animation: sweep 1.25s cubic-bezier(.45, .05, .55, .95) infinite;
+  }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  @keyframes breathe { 0%, 100% { opacity: .55; transform: scale(.94); } 50% { opacity: 1; transform: scale(1.04); } }
+  @keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(265%); } }
+  @media (prefers-reduced-motion: reduce) {
+    *, .track::after { animation: none !important; }
+    path { stroke-dashoffset: 0; }
+    h1, p { opacity: 1; }
+    .track::after { width: 100%; opacity: .5; }
+  }
+</style>
+<body>
+  <div class="glow" aria-hidden="true"></div>
+  <svg viewBox="8 8 48 48" aria-hidden="true">
+    <path class="top" pathLength="100" d="M16 22c0-3.3 7.2-6 16-6s16 2.7 16 6-7.2 6-16 6-16-2.7-16-6z"/>
+    <path class="middle" pathLength="100" d="M16 32c0 3.3 7.2 6 16 6s16-2.7 16-6"/>
+    <path class="bottom" pathLength="100" d="M16 42c0 3.3 7.2 6 16 6s16-2.7 16-6"/>
+  </svg>
+  <h1>MySQL DBA Validator</h1>
+  <p role="status">Starting the analysis engine…</p>
+  <p class="version">@VERSION@</p>
+  <div class="track" aria-hidden="true"></div>
+</body>
+</html>

@@ -76,9 +76,17 @@ class Window:
         except (OSError, ValueError):
             return None
         for target in targets:
-            if target.get("type") == "page" and target.get("url", "").startswith(PAGE):
+            if target.get("type") == "page" and target.get("url") == PAGE:
                 return target["webSocketDebuggerUrl"]
         return None
+
+    def pages(self) -> list[str]:
+        """The addresses of the pages open in the program's windows."""
+        try:
+            with _opener.open(f"http://127.0.0.1:{self.debug_port}/json/list", timeout=2) as response:
+                return [t.get("url", "") for t in json.load(response) if t.get("type") == "page"]
+        except (OSError, ValueError):
+            return []
 
     def evaluate(self, script: str, timeout: float = 30):
         """The value of a JavaScript expression in the page (a promise is awaited)."""

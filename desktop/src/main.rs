@@ -12,11 +12,13 @@
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use tauri::webview::NewWindowResponse;
-use tauri::{http, AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::webview::{NewWindowResponse, PageLoadEvent};
+use tauri::window::Color;
+use tauri::{http, AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 mod win;
 
@@ -26,6 +28,9 @@ const PAGE_ORIGIN: &str = "http://mdv.localhost";
 const TOKEN_HEADER: &str = "x-mdv-token";
 const START_TIMEOUT: Duration = Duration::from_secs(60);
 const AFTER_UPDATE_WAIT: Duration = Duration::from_secs(30);
+/// The start-up screen stays at least this long, so it never only flashes by.
+const SPLASH_AT_LEAST: Duration = Duration::from_millis(1800);
+const SPLASH: &str = include_str!("splash.html");
 
 #[derive(Clone)]
 enum State {
@@ -39,6 +44,8 @@ struct Backend {
     token: String,
     agent: ureq::Agent,
     log: PathBuf,
+    /// The window has been given its page: the application, or the error.
+    served: AtomicBool,
 }
 
 impl Backend {
@@ -113,6 +120,7 @@ fn main() {
         token: new_token(),
         agent: new_agent(),
         log: data.join("logs").join("desktop.log"),
+        served: AtomicBool::new(false),
     });
     let proxy = backend.clone();
     let webview_data = data.join("webview");
@@ -123,14 +131,54 @@ fn main() {
             std::thread::spawn(move || responder.respond(answer(&backend, request)));
         })
         .setup(move |app| {
+            let started = Instant::now();
+            // The start-up screen, shown while the main window loads out of sight.
+            let splash = WebviewWindowBuilder::new(app, "splash", WebviewUrl::CustomProtocol("mdv://localhost/splash".parse()?))
+                .title(TITLE)
+                .inner_size(520.0, 320.0)
+                .center()
+                .decorations(false)
+                .resizable(false)
+                .background_color(Color(16, 20, 24, 255))
+                .data_directory(webview_data.clone())
+                .build();
+            match &splash {
+                Ok(splash) => {
+                    let handle = app.handle().clone();
+                    // Closed by the user (Alt+F4): quit, rather than go on out of sight.
+                    splash.on_window_event(move |event| {
+                        if matches!(event, WindowEvent::CloseRequested { .. }) {
+                            handle.exit(0);
+                        }
+                    });
+                }
+                Err(error) => {
+                    win::error(TITLE, &format!("{TITLE} could not open its window: {error}"));
+                    std::process::exit(1);
+                }
+            }
             let url: tauri::Url = "mdv://localhost/".parse()?;
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::CustomProtocol(url))
+            let loaded = backend.clone();
+            let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::CustomProtocol(url))
                 .title(TITLE)
                 .inner_size(1280.0, 860.0)
                 .min_inner_size(900.0, 600.0)
                 .data_directory(webview_data)
                 // Keep nothing typed into the form (WebView2 does not save passwords by default).
                 .general_autofill_enabled(false)
+                // Ctrl+plus, Ctrl+minus and Ctrl+wheel, as in the browser.
+                .zoom_hotkeys_enabled(true)
+                .visible(false)
+                .background_color(Color(16, 20, 24, 255))
+                .on_page_load(move |window, payload| {
+                    if payload.event() == PageLoadEvent::Finished && loaded.served.load(Ordering::SeqCst) {
+                        let app = window.app_handle().clone();
+                        std::thread::spawn(move || {
+                            std::thread::sleep(SPLASH_AT_LEAST.saturating_sub(started.elapsed()));
+                            reveal(&app);
+                        });
+                    }
+                })
                 // The app stays on its own page; https links go to the default browser.
                 .on_navigation(|url| {
                     let own = url.scheme() == "mdv" || (url.scheme() == "http" && url.host_str() == Some("mdv.localhost"));
@@ -145,7 +193,12 @@ fn main() {
                     }
                     NewWindowResponse::Deny
                 })
-                .build()?;
+                .build();
+            // An error returned from setup panics, which in this program ends it silently.
+            if let Err(error) = window {
+                win::error(TITLE, &format!("{TITLE} could not open its window: {error}"));
+                std::process::exit(1);
+            }
             let handle = app.handle().clone();
             let backend = backend.clone();
             std::thread::spawn(move || run_engine(&engine, &data, &backend, &handle));
@@ -157,17 +210,47 @@ fn main() {
     }
 }
 
+/// Replace the start-up screen with the main window (once: the screen is then gone).
+fn reveal(app: &AppHandle) {
+    let Some(splash) = app.get_webview_window("splash") else { return };
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+    let _ = splash.destroy(); // destroy: not a close request, which would quit
+}
+
+/// Load the window's page again, now that there is something new to show. The second
+/// part is a fallback: the main window never stays hidden behind the start-up screen.
+fn show_state(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.eval("location.reload()");
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(15));
+        reveal(&app);
+    });
+}
+
 /// Start the backend, wait until it answers, then watch it until it exits.
 fn run_engine(engine: &Path, data: &Path, backend: &Backend, app: &AppHandle) {
     let mut child = match start(engine, data, &backend.token) {
         Ok(child) => child,
-        Err(error) => return backend.set(State::Failed(format!("The analysis engine could not be started: {error}"))),
+        Err(error) => {
+            backend.set(State::Failed(format!("The analysis engine could not be started: {error}")));
+            return show_state(app);
+        }
     };
     match ready(&mut child, backend) {
-        Ok(port) => backend.set(State::Ready(port)),
+        Ok(port) => {
+            backend.set(State::Ready(port));
+            show_state(app);
+        }
         Err(error) => {
             let _ = child.kill();
-            return backend.set(State::Failed(error));
+            backend.set(State::Failed(error));
+            return show_state(app);
         }
     }
     match child.wait() {
@@ -176,9 +259,7 @@ fn run_engine(engine: &Path, data: &Path, backend: &Backend, app: &AppHandle) {
         result => {
             let code = result.ok().and_then(|s| s.code()).unwrap_or(-1);
             backend.set(State::Failed(format!("The analysis engine stopped unexpectedly (exit code {code}).")));
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.eval("location.reload()");
-            }
+            show_state(app);
         }
     }
 }
@@ -234,8 +315,17 @@ fn ready(child: &mut Child, backend: &Backend) -> Result<u16, String> {
 }
 
 fn answer(backend: &Backend, request: http::Request<Vec<u8>>) -> http::Response<Vec<u8>> {
-    let api = request.uri().path().starts_with("/api/");
-    match backend.state() {
+    let path = request.uri().path();
+    if path == "/splash" {
+        let html = SPLASH.replace("@VERSION@", env!("MDV_APP_VERSION"));
+        return plain(200, "text/html; charset=utf-8", html.into_bytes());
+    }
+    let api = path.starts_with("/api/");
+    let state = backend.state();
+    if path == "/" && !matches!(state, State::Starting) {
+        backend.served.store(true, Ordering::SeqCst);
+    }
+    match state {
         State::Ready(port) => forward(backend, port, request).unwrap_or_else(|error| {
             // The reason names no request content: it is the transport's own message.
             let why = error.to_string().replace(['"', '\\'], "'");

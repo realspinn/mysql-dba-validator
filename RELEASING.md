@@ -11,7 +11,7 @@ checksum. The zip has one top-level folder:
 
 ```text
 MySQL-DBA-Validator-v<version>-windows-x64/
-  MySQL-DBA-Validator.exe           windowed launcher: web app only, idle shutdown
+  MySQL-DBA-Validator.exe           desktop window (desktop/, Rust and Tauri), runs the engine below
   MySQL-DBA-Validator Console.exe   console launcher: web app + local connector
   README.txt                user instructions (from release/README-WINDOWS.txt)
   LICENSE.txt               if the repository has a LICENSE
@@ -25,8 +25,13 @@ MySQL-DBA-Validator-v<version>-windows-x64/
 The executable's Windows icon comes from `release/mysql-dba-validator.ico` and is
 embedded in the `.exe`; it is not a separate file in the zip.
 
-The build is a PyInstaller "onedir" build of `release/launcher.py`, using the
-spec `release/mysql-dba-validator.spec`. The launcher starts the FastAPI app
+The engine and Console edition are a PyInstaller "onedir" build of
+`release/launcher.py`, using the spec `release/mysql-dba-validator.spec`. The
+application window (`MySQL-DBA-Validator.exe`) is a small Rust program in `desktop/`
+(Tauri 2, WebView2), built by Cargo with its committed lock file into the same folder.
+It runs the Console executable with `--desktop-backend`: a port Windows picks on
+127.0.0.1, a random token for that run, and a Job Object so it cannot outlive the
+window. The launcher starts the FastAPI app
 as a window-less child process. That child is tied to the launcher through a
 Windows Job Object, so it stops when the launcher does. The launcher then runs
 the existing connector launcher in the foreground of the console.
@@ -53,8 +58,8 @@ same, already audited folder as the zip. It is built by Inno Setup from
   refuses a portable folder that holds the file.
 - **Running copies.** Setup does not close or restart the application (it may hold a
   connector session). If the validator runs from the install folder, Setup, and the
-  uninstaller, stop with a message and change nothing. The windowed app has no window and
-  stops 15 minutes after its page closes, so say that in the message and release notes.
+  uninstaller, stop with a message and change nothing. The message asks to close the
+  application window and the Console window.
   If Setup cannot find out whether the validator is running (the Windows process query
   fails), it stops too, with exit code 7 and nothing changed; the same applies to the
   uninstaller. The installer test makes that query fail for real and checks the refusal.
@@ -108,7 +113,8 @@ change.
 
 ## Build locally
 
-Requirements: Windows x64, 64-bit Python 3.14, and network access to PyPI. For the
+Requirements: Windows x64, 64-bit Python 3.14, a Rust toolchain with the MSVC build
+tools, and network access to PyPI and crates.io. For the
 installer also Inno Setup 6.7.x (`MDV_ISCC` names `ISCC.exe` if it is not in the default
 folder).
 
@@ -129,7 +135,7 @@ CI runner, where it runs without `--allow-local`.
 1. Deletes `build\release\` and `dist\`.
 2. Creates an isolated venv and installs the exact pins in
    `release/requirements-build.txt`, which contain no test packages.
-3. Runs PyInstaller.
+3. Runs PyInstaller, then tests and builds the window with Cargo (`--locked`).
 4. Adds the user README.
 5. Runs `release/audit_artifact.py` on the folder.
 6. Zips the folder, writes the SHA256 file and audits the zip.

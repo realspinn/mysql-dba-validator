@@ -1,5 +1,5 @@
 # PyInstaller spec for the Windows portable ("onedir") build.
-# Run through release/build_windows.py, which sets MDV_VERSION_FILE.
+# Run through release/build_windows.py, which sets MDV_CONSOLE_VERSION_FILE.
 import os
 import sys
 from pathlib import Path

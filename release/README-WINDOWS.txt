@@ -19,7 +19,8 @@ RUN
 1. Extract the whole zip to any folder you can write to or read from, for
    example C:\Tools\ or your Desktop. Keep the folder structure intact.
 2. Double-click MySQL-DBA-Validator.exe.
-3. The application opens in its own window. No browser is used.
+3. A short start-up screen appears, then the application in its own window.
+   No browser is used.
 4. To stop, close the window; nothing keeps running. Double-clicking again
    while it is open brings that window to the front.
 

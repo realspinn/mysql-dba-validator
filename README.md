@@ -49,7 +49,7 @@ Both screenshots show made-up SQL reviewed with static analysis only, without a 
 
 Get the ZIP and its matching `.sha256` file from the [v0.12.4 release page](https://github.com/realspinn/mysql-dba-validator/releases/tag/v0.12.4). Verify the checksum before running the application.
 
-**Windows x64** has two downloads. Both run the same application, locally in your browser. Python is not needed, and MySQL is optional (static analysis works without it).
+**Windows x64** has two downloads. Both run the same application, in its own window on your computer (it needs the Microsoft Edge WebView2 Runtime, part of Windows 11 and of up to date Windows 10). Python is not needed, and MySQL is optional (static analysis works without it).
 
 - **Installer** (`MySQL-DBA-Validator-v<version>-windows-x64-setup.exe`) for a normal Windows installation. It installs for your user only, without administrator rights, into `%LOCALAPPDATA%\Programs\MySQL DBA Validator`, and adds Start menu shortcuts (the application, and the Console edition for company targets) and an optional desktop shortcut. It does not start with Windows or add a service. The installer is not in v0.11.0; it comes with the first release that lists a `-setup.exe` file.
 - **Portable ZIP** (`MySQL-DBA-Validator-v<version>-windows-x64.zip`) if you prefer to extract and run it, or cannot install software.
@@ -60,9 +60,9 @@ Verify either file before running it (PowerShell), and compare with the `.sha256
 Get-FileHash .\<file name> -Algorithm SHA256
 ```
 
-*Installer:* run the setup file, choose a folder if you want a different one, and finish. Start **MySQL DBA Validator** from the Start menu; your browser opens `http://127.0.0.1:8420`. The app keeps running after you close the page and stops about 15 minutes later (the Console edition stops when you close its window). To upgrade, download the newer setup file, close the app, and run it: it upgrades the same installation. Setup will not close a running copy for you and will not replace a newer version with an older one. To uninstall, use Windows **Settings > Apps > Installed apps**. Uninstalling keeps your data in `%LOCALAPPDATA%\MySQLDBAValidator` (approved targets, your `.env`, trust files, logs); delete that folder yourself if you want it gone.
+*Installer:* run the setup file, choose a folder if you want a different one, and finish. Start **MySQL DBA Validator** from the Start menu; the application opens in its own window. Closing the window stops everything (the Console edition opens a console window and your browser, and stops when you close the console window). To upgrade, download the newer setup file, close the app, and run it: it upgrades the same installation. Setup will not close a running copy for you and will not replace a newer version with an older one. To uninstall, use Windows **Settings > Apps > Installed apps**. Uninstalling keeps your data in `%LOCALAPPDATA%\MySQLDBAValidator` (approved targets, your `.env`, trust files, logs); delete that folder yourself if you want it gone.
 
-*Portable ZIP:* extract it and run `MySQL-DBA-Validator.exe`. Your browser opens `http://127.0.0.1:8420`.
+*Portable ZIP:* extract it and run `MySQL-DBA-Validator.exe`. The application opens in its own window.
 
 For approved company targets, run the Console edition (`MySQL-DBA-Validator Console.exe`, or the **Console (company connector)** Start menu shortcut) instead; it provides the local connector's operator console. Company access still needs the connector's pairing and target approval, unchanged. See [connector/README.md](connector/README.md).
 

@@ -208,10 +208,15 @@ def desktop_checks(app_dir: Path, exe: Path, env: dict, cwd: Path, data: Path, v
         window.kill()
     wait_until(lambda: not engines(), 20)
     window = desktop_probe.Window(exe, env, cwd)
+    splash = desktop_probe.PAGE + "splash"
     try:
+        check("the start-up screen is shown first", wait_until(lambda: splash in window.pages(), 45), window.pages())
         if not check("desktop window starts and its backend answers", window.wait_ready(), window.proc.poll()):
             print(window.describe(data))
             return
+        check("the start-up screen then gives way to the application window",
+              wait_until(lambda: splash not in window.pages()
+                         and window.evaluate("document.visibilityState") == "visible", 30), window.pages())
         check("desktop window: reports the release version", window.version() == version, window.version())
         status, answer = window.fetch("POST", "/api/validate", {"sql": "DELETE FROM users"})
         check("desktop window: static validation works",
@@ -255,6 +260,10 @@ def desktop_checks(app_dir: Path, exe: Path, env: dict, cwd: Path, data: Path, v
         check("no browser was opened", desktop_probe.browser_process_ids() <= browsers)
         check("closing the window ends the program", window.close(), window.proc.poll())
         check("closing the window ends the backend", wait_until(lambda: not engines(), 20), engines())
+        first_log = desktop_log.read_text(encoding="utf-8", errors="replace")
+        check("the log of the session that received SQL and a password holds neither, nor the token header",
+              '"POST /api/validate HTTP/1.1" 200' in first_log and "DELETE FROM" not in first_log
+              and SECRET not in first_log and "x-mdv-token" not in first_log.lower(), first_log[-600:])
         check("closing the window ends its WebView2 processes",
               wait_until(lambda: not desktop_probe.webview_processes(data), 30), desktop_probe.webview_processes(data))
     finally:
@@ -283,13 +292,10 @@ def desktop_checks(app_dir: Path, exe: Path, env: dict, cwd: Path, data: Path, v
     finally:
         window.kill()
 
-    log = (data / "logs" / "desktop.log").read_text(encoding="utf-8", errors="replace")
-    check("the desktop log holds no submitted SQL or token header", "DELETE FROM" not in log and "x-mdv-token" not in log.lower())
-
 
 def desktop_outside_world(app_dir: Path, exe: Path, env: dict, cwd: Path) -> None:
     """The window with the connector, with links to other sites, and with no network."""
-    console = app_dir / "MySQL-DBA-Validator Console.exe"
+    console = (app_dir / "MySQL-DBA-Validator Console.exe").resolve()  # long form: the firewall needs it
     connector = App(console, env, cwd)
     window = None
     try:
@@ -333,7 +339,11 @@ def desktop_outside_world(app_dir: Path, exe: Path, env: dict, cwd: Path) -> Non
     added = firewall("$ErrorActionPreference = 'Stop'; New-NetFirewallRule -DisplayName mdv-smoke-offline "
                      "-Direction Outbound -Action Block -Program $env:MDV_PROGRAM | Out-Null")
     if added.returncode:
-        print(f"NOT VERIFIED offline behaviour: no firewall rule: {added.stderr.strip()[:300]}", flush=True)
+        why = added.stderr.strip()[:300]
+        if os.environ.get("GITHUB_ACTIONS") == "true":  # a runner can add the rule: not doing so is a failure
+            check("offline: outbound traffic can be blocked for the test", False, why)
+        else:
+            print(f"NOT VERIFIED offline behaviour: no firewall rule: {why}", flush=True)
         return
     window = desktop_probe.Window(exe, env, cwd)
     try:
