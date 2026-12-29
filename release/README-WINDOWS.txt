@@ -5,8 +5,7 @@ Deterministic risk review for MySQL ticket SQL. Paste SQL into the window and
 get the statement classification, a risk score, confidence, findings and a DBA
 checklist. The submitted SQL is never executed. Python is not required.
 
-The application is in the Start menu (MySQL DBA Validator, and MySQL DBA
-Validator Console (company connector)). It is installed in
+The application is in the Start menu as MySQL DBA Validator. It is installed in
 %LOCALAPPDATA%\Programs\MySQL DBA Validator. To upgrade it, use Update in the
 application, or close it and run the newer setup file. Uninstall it from
 Windows Settings > Apps; your data (below) is kept.
@@ -24,9 +23,8 @@ The window needs the Microsoft Edge WebView2 Runtime, which is part of
 Windows 11 and of up to date Windows 10. If it is missing, the app says so and
 gives Microsoft's download address.
 
-For approved company/remote MySQL targets, use "MySQL-DBA-Validator Console.exe"
-instead (see COMPANY TARGETS below). It opens a console window, which is the
-connector's terminal; close that window or press Ctrl+C in it to stop.
+Local and company connections are both in this window (see COMPANY TARGETS
+below). There is nothing else to start.
 
 Windows SmartScreen may warn about an unrecognised app because this build is
 not code-signed. Verify the SHA256 checksum published with the release before
@@ -41,8 +39,8 @@ WHAT RUNS
 ---------
 - MySQL-DBA-Validator.exe: the application window. It starts its own engine
   (MySQL-DBA-Validator Console.exe, with no window) on a port Windows picks on
-  127.0.0.1, which answers only this window. No console window and no
-  connector: static validation and local MySQL evidence.
+  127.0.0.1, which answers only this window. The company connector runs inside
+  it. No console window and no other port.
 - MySQL-DBA-Validator Console.exe: the web page and API on
   http://127.0.0.1:8420 for a browser, plus the local
   connector on 127.0.0.1:8765 (this machine only), used only for approved
@@ -115,32 +113,22 @@ Earlier versions (v0.2.0) read a local evidence account from a .env file in
 the data folder. That file is no longer used for validation evidence.
 
 
-OPTIONAL: COMPANY TARGETS THROUGH THE CONNECTOR
------------------------------------------------
+OPTIONAL: COMPANY TARGETS
+-------------------------
 Company MySQL connections always use TLS, verified against the certificates
-that sign the company servers. The window pairs with the connector too:
-start the Console version (its Start menu shortcut does not open a browser), or
-start it from a terminal in this folder:
+that sign the company servers.
 
-    & ".\MySQL-DBA-Validator Console.exe" --tls-ca C:\path\to\company-ca.pem
+1. In the window, under Database evidence > Company connections, enter a name,
+   host name and port, and choose the certificates to trust: the Windows
+   certificate store or a CA bundle file.
+2. A Windows box shows the host, port, resolved addresses and certificates.
+   Check them and choose OK. It may appear behind the window.
+3. Choose the connection as the target, enter your own MySQL login, discover
+   databases and validate.
 
---tls-ca is the connector's CA bundle, used by targets registered in the
-console window. Without it the connector still starts, but those targets are
-refused.
-
-Paste the pairing code from the console window into the page. Then add a
-target in one of two ways; both need the console window:
-- From the page: under "Add a remote connection", enter a name, host name and
-  port, and choose the trusted certificates: the connector CA bundle
-  (--tls-ca), a CA bundle file, or the Windows certificate store. The console
-  window then shows the request (host, port, resolved addresses, certificates)
-  and a one-time approval code. Check it, then enter the code in the page
-  within 5 minutes.
-- In the console window: "register <id> <host> <port> <name>", then
-  "approve <id>". These targets use the --tls-ca bundle.
-Then in the page: choose the target, enter your own MySQL login, discover
-databases, validate. The page can only ask for a target; nothing is approved
-without the code shown in the console window.
+Remove a saved connection with its Remove button; the same box confirms it.
+Passwords and usernames are never saved. Your network or VPN must already reach
+the server.
 
 A CA bundle must be PEM text ("-----BEGIN CERTIFICATE-----" blocks, CA
 certificates only, no private key, up to 256 KiB). A binary (DER) certificate
@@ -148,9 +136,6 @@ is refused, and renaming it to .pem does not convert it. A .cer file is often
 DER (PowerShell's Export-Certificate writes .cer files as DER), so export the
 CA certificates as PEM, then open the file in Notepad and check that it holds
 only such blocks.
-
-Other Console options: --registry <file>, --session-ttl <seconds>,
---allow-origin <origin>, --no-browser. Run it with --help for details.
 
 Note: company-infrastructure end-to-end use (real company MySQL, VPN, company
 TLS) has not yet been verified for this release.

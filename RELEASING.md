@@ -45,8 +45,8 @@ same, already audited folder as the zip. It is built by Inno Setup from
 - Current user only (`PrivilegesRequired=lowest`): no administrator prompt. Default folder
   `%LOCALAPPDATA%\Programs\MySQL DBA Validator`. The application's data stays in
   `%LOCALAPPDATA%\MySQLDBAValidator`; Setup and the uninstaller never touch it.
-- Start menu: the application and `MySQL DBA Validator Console (company connector)`. An
-  optional desktop shortcut for the application. No service, startup entry, scheduled task,
+- Start menu: the application. Upgrading removes the former `MySQL DBA Validator Console
+  (company connector)` shortcut. An optional desktop shortcut for the application. No service, startup entry, scheduled task,
   firewall rule or PATH change.
 - **Identity.** The `AppId` in the script (`#define AppGuid`) is fixed. Never change it:
   upgrading in place depends on it. The version is not in the script: `build_installer.py`

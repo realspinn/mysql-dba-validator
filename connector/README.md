@@ -4,6 +4,16 @@ The local connector lets the MySQL DBA Validator page work with remote/company
 MySQL targets without sending company credentials to the public web API. It
 runs on the user's machine; the browser talks to it directly.
 
+## In the Windows application (0.14.0 and later)
+
+The connector runs inside the application's own engine. It opens no port of its own,
+needs no pairing code or console, and is reached only by the application window. A
+native Windows box, not the page, approves adding or removing a target. Targets are
+the same registry file the Console used. Only one connector can use that file at a
+time; portable copies from 0.12.4 and earlier do not take that lock, so do not run one
+beside the application. The rest of this page describes the connector's rules, which
+are the same in both, and the console used on macOS, from source and by older copies.
+
 ## Security boundary
 
 - Listens on `127.0.0.1:8765` only: no `0.0.0.0`, wildcard or IPv6 listener.

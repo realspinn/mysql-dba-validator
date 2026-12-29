@@ -6,7 +6,7 @@ MySQL DBA Validator helps DBAs review MySQL SQL from tickets before it is run. P
 
 It supports DBA judgement; it does **not** guarantee that SQL is safe.
 
-**Current release: [v0.13.0](https://github.com/realspinn/mysql-dba-validator/releases/tag/v0.13.0)** · Pre-1.0 · A desktop application for Windows x64.
+**Current release: [v0.14.0](https://github.com/realspinn/mysql-dba-validator/releases/tag/v0.14.0)** · Pre-1.0 · A desktop application for Windows x64.
 
 ![The consequence map for an ALTER TABLE on a made-up shop database: counts of what can stop or break the change, a diagram of the tables, views, trigger, index and procedure connected to the changed table, and a list of what to check first](docs/images/validator-consequence-map.png)
 
@@ -47,7 +47,7 @@ Both screenshots show made-up SQL reviewed with static analysis only, without a 
 
 ## Download and run (Windows)
 
-Download `MySQL-DBA-Validator-v0.13.0-windows-x64-setup.exe` from the [latest release](https://github.com/realspinn/mysql-dba-validator/releases/latest). It is the only download.
+Download `MySQL-DBA-Validator-v0.14.0-windows-x64-setup.exe` from the [latest release](https://github.com/realspinn/mysql-dba-validator/releases/latest). It is the only download.
 
 <img src="docs/images/validator-desktop-start.png" width="420" alt="The Windows application's start-up screen: the database mark, the name MySQL DBA Validator and the line Starting the analysis engine">
 
@@ -62,17 +62,28 @@ Download `MySQL-DBA-Validator-v0.13.0-windows-x64-setup.exe` from the [latest re
 1. Check the file (PowerShell) and compare with the SHA-256 in the release notes:
 
    ```powershell
-   Get-FileHash .\MySQL-DBA-Validator-v0.13.0-windows-x64-setup.exe -Algorithm SHA256
+   Get-FileHash .\MySQL-DBA-Validator-v0.14.0-windows-x64-setup.exe -Algorithm SHA256
    ```
 
-2. Run it. The installer is not code-signed, so SmartScreen may warn; do not turn off Windows security features to get past it. It installs for your user only, without administrator rights, into `%LOCALAPPDATA%\Programs\MySQL DBA Validator`, and adds Start menu shortcuts and an optional desktop shortcut. It does not start with Windows or add a service.
+2. Run it. The installer is not code-signed, so SmartScreen may warn; do not turn off Windows security features to get past it. It installs for your user only, without administrator rights, into `%LOCALAPPDATA%\Programs\MySQL DBA Validator`, and adds a Start menu shortcut and an optional desktop shortcut. It does not start with Windows or add a service.
 3. Open **MySQL DBA Validator** from the Start menu. A start-up screen appears, then the application in its own window. Closing the window stops everything.
 
-For approved company targets, also open **MySQL DBA Validator Console (company connector)** from the Start menu. It is a console window that runs the local connector; pair the application with it as described in [connector/README.md](connector/README.md).
+**Connections**
+
+Both connectors are part of the one application. There is nothing else to start and no code to type.
+
+- **Local:** MySQL on this computer (`127.0.0.1:3306`). Enter your login and choose **Connect**.
+- **Company:** under **Company connections**, enter a name, host name, port and which certificates to trust, then confirm the Windows box that shows the server's addresses. Choose it as the target, enter your login and choose **Discover databases**. Connections are saved; passwords and usernames are not.
+
+Company servers must offer TLS. The application refuses addresses on this computer, checks that the host still resolves to the approved addresses, and uses a read-only session. See [connector/README.md](connector/README.md).
 
 **Updating**
 
 The application checks GitHub for a newer release at startup, and **Check for updates** in the sidebar checks again. **Update** downloads the new setup file and verifies its size and the SHA-256 digest from GitHub; **Install** asks you to confirm, closes the application and opens the setup window. Nothing runs without that confirmation. GitHub receives your IP address and the installed version; no SQL, login or connection details are sent. Set `MDV_UPDATE_CHECK=off` to disable the check. Details: [SECURITY.md](SECURITY.md#security-model-in-brief).
+
+**Coming from 0.13.0**
+
+Choose **Update**, then **Install**, or run the new setup file. The separate Console shortcut is removed and saved company targets appear in the application. Close any Console window first.
 
 **Coming from 0.12.4 or earlier**
 
@@ -94,7 +105,7 @@ The [online demo](https://mysql-dba-validator-demo.onrender.com/) runs static an
 3. Review the risk and confidence, then inspect each statement's findings, evidence and checklist.
 4. Verify the change independently before running it.
 
-Without a database login, analysis is based on SQL text only. Optional database evidence uses read-only connections. Company databases are accessed through the local connector and operator-approved targets; see [connector/README.md](connector/README.md).
+Without a database login, analysis is based on SQL text only. Optional database evidence uses read-only connections. Company databases are reached only through the company connector and targets you approved; see [connector/README.md](connector/README.md).
 
 ## Documentation
 
@@ -105,7 +116,7 @@ Without a database login, analysis is based on SQL text only. Optional database 
 | [Evidence contract](docs/v2-database-evidence-contract.md) | Result fields, evidence rules and known analysis limitations |
 | [Security policy](SECURITY.md) | Security boundaries and private vulnerability reporting |
 | [Verification](VERIFICATION.md) | What has and has not been tested |
-| [Local connector](connector/README.md) | Company-target setup and operator console |
+| [Company connector](connector/README.md) | Company-target rules, and the separate console used when running from source |
 | [Hosted online demo](docs/public-demo.md) | The static-only public mode (`MDV_PUBLIC_DEMO=1`) and its deployment |
 | [Contributing](CONTRIBUTING.md) | Development setup, tests and pull requests |
 | [Releasing](RELEASING.md) | Maintainer release procedure |
