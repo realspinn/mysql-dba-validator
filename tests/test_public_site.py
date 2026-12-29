@@ -71,7 +71,8 @@ def test_the_inline_script_is_allowed_by_its_hash_only(site):
     policy = next(line for line in headers.splitlines() if "Content-Security-Policy:" in line)
     scripts = policy.split("script-src", 1)[1].split(";", 1)[0]
     assert "unsafe-inline" not in scripts and "__SCRIPT_HASHES__" not in headers
-    inline = re.findall(r"<script>(.*?)</script>", page, re.S)
+    # Split on the literal tags the built page uses, independently of the build's parser.
+    inline = [part.split("</script>", 1)[0] for part in page.split("<script>")[1:]]
     assert inline
     for body in inline:
         digest = base64.b64encode(hashlib.sha256(body.encode("utf-8")).digest()).decode()

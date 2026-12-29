@@ -14,6 +14,7 @@ import base64
 import hashlib
 import re
 import shutil
+from html.parser import HTMLParser
 from pathlib import Path
 
 SITE = Path(__file__).resolve().parent
@@ -24,10 +25,33 @@ STATIC_REFERENCE = re.compile(r"/static/([\w./-]+\.\w+)")
 OWN_FILES = ("404.html", "_redirects", "robots.txt", "sitemap.xml", "social.png")
 
 
+class InlineScripts(HTMLParser):
+    """The text of each <script> without a src."""
+
+    def __init__(self, page: str):
+        super().__init__()
+        self.bodies: list[str] = []
+        self._inside = False
+        self.feed(page)
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "script" and "src" not in dict(attrs):
+            self._inside = True
+            self.bodies.append("")
+
+    def handle_data(self, data):
+        if self._inside:
+            self.bodies[-1] += data
+
+    def handle_endtag(self, tag):
+        if tag == "script":
+            self._inside = False
+
+
 def inline_script_hashes(page: str) -> str:
     """CSP sources for the page's inline scripts, so no 'unsafe-inline' is needed."""
     hashes = []
-    for body in re.findall(r"<script>(.*?)</script>", page, re.S):
+    for body in InlineScripts(page).bodies:
         # The browser hashes the script with line endings already normalised to LF.
         digest = hashlib.sha256(body.replace("\r\n", "\n").encode("utf-8")).digest()
         hashes.append(f"'sha256-{base64.b64encode(digest).decode()}'")
