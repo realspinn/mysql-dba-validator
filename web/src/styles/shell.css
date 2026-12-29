@@ -17,7 +17,6 @@
 	padding: 20px 14px 16px;
 	border-right: 1px solid var(--line);
 	background: color-mix(in srgb, var(--bg) 55%, transparent);
-	backdrop-filter: saturate(1.2);
 }
 
 .brand { display: flex; gap: 11px; align-items: center; padding: 2px 8px; }
@@ -133,7 +132,6 @@ nav { display: grid; gap: 2px; }
 	border-radius: var(--r-md);
 	background: var(--panel);
 	box-shadow: var(--shadow);
-	backdrop-filter: blur(8px);
 }
 
 .context div { padding: 7px 14px; border-left: 1px solid var(--line); }
@@ -149,7 +147,6 @@ nav { display: grid; gap: 2px; }
 	border-radius: var(--r-lg);
 	background: var(--panel);
 	box-shadow: var(--shadow);
-	backdrop-filter: blur(10px);
 }
 
 .new-review { width: 100%; }

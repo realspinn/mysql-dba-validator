@@ -1,6 +1,6 @@
 /* Observed performance and lock diagnostics. */
 .snapshot-bar { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; justify-content: space-between; margin-bottom: 14px; padding: 10px 12px 10px 4px; }
-.plain-context { border: 0; background: transparent; box-shadow: none; backdrop-filter: none; }
+.plain-context { border: 0; background: transparent; box-shadow: none; }
 .snapshot-state { display: grid; gap: 8px; padding: 22px 24px; }
 .snapshot-state strong { font: 650 16px var(--font-display); }
 .snapshot-state p { max-width: 75ch; margin: 0; color: var(--text-2); }
