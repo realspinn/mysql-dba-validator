@@ -15,7 +15,7 @@ from release.frontend_files import packaged_frontend_files  # noqa: E402
 hiddenimports = (
     collect_submodules("uvicorn")
     + collect_submodules("sqlglot")
-    + ["backend.main", "connector.launcher", "release.desktop_backend"]
+    + ["backend.main", "connector.launcher", "release.desktop_backend", "release.desktop_connector"]
 )
 
 a = Analysis(

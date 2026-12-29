@@ -26,7 +26,9 @@ export interface ConnectionState {
 
 	sessionToken: string | null;
 	sessionStatus: Status;
-	targets: Target[];
+	targets: Target[];              // approved: the ones that can be selected
+	savedTargets: Target[];         // every saved connection the connector lists
+	configuredCa: boolean;          // desktop: a connector CA bundle is set up
 	rememberedTargetId: string | null;
 	pairing: boolean;
 
@@ -42,7 +44,7 @@ export const LOCAL_START = 'Optional. Adds execution-plan and table metadata evi
 export const initialConnection = (): ConnectionState => ({
 	target: null, username: '', password: '', loginRevision: 0, verified: false, busy: null, databases: null, listComplete: true,
 	database: null, discovery: null, connectionStatus: status(LOCAL_START),
-	sessionToken: null, sessionStatus: status(NOT_PAIRED), targets: [], rememberedTargetId: null, pairing: false,
+	sessionToken: null, sessionStatus: status(NOT_PAIRED), targets: [], savedTargets: [], configuredCa: false, rememberedTargetId: null, pairing: false,
 	targetRequest: null, requestStatus: status(''), requestBusy: false, reapprovable: false,
 });
 

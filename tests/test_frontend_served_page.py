@@ -121,8 +121,11 @@ def test_styles_and_fonts_are_never_data_urls_that_the_csp_refuses():
 
 
 def test_connector_client_is_the_only_route_to_company_targets():
-    assert "export const CONNECTOR_URL = 'http://127.0.0.1:8765';" in CONNECTOR
-    assert "'/api/" not in CONNECTOR and "\"/api/" not in CONNECTOR
+    # A browser calls the Console's connector; the desktop window, its own engine's.
+    address = "export const CONNECTOR_URL = DESKTOP ? '/api/connector' : 'http://127.0.0.1:8765';"
+    assert address in CONNECTOR
+    rest = CONNECTOR.replace(address, "")
+    assert "'/api/" not in rest and "\"/api/" not in rest
     for path in ("targetPath(targetId, 'validate')", "targetPath(targetId, 'databases')", "targetPath(targetId, route)"):
         assert path in CONNECTOR, path
     # Every connector call goes through one function that refuses any other address.
@@ -138,7 +141,8 @@ def test_connector_client_is_the_only_route_to_company_targets():
 def test_public_api_is_only_called_from_the_local_client():
     for name, text in source_files().items():
         if name != "api/local.ts":
-            assert "'/api/" not in text, name
+            # The one other use is the desktop window's connector address, checked above.
+            assert "'/api/" not in text.replace("DESKTOP ? '/api/connector'", ""), name
     assert "CONNECTOR_URL" not in LOCAL and "from './connector'" not in LOCAL
     assert LOCAL.count("'/api/validate'") == 1
     # In the bundle the browser runs, /api/validate appears once (the local client).
@@ -243,12 +247,13 @@ def test_target_selector_offers_local_and_approved_targets():
     panel = source("features/connection/ConnectionPanel.tsx")
     assert "label: 'Local (this machine)', value: ''" in panel
     assert "value: t.target_id" in panel
-    targets = function_body(CONNECTOR, "approvedTargets")
-    assert "connectorRequest('/company/targets', 'GET', token)" in targets
+    assert "connectorRequest('/company/targets', 'GET', token)" in function_body(CONNECTOR, "listTargets")
+    targets = CONNECTOR[CONNECTOR.index("export const usableTargets"):CONNECTOR.index("export async function listTargets")]
     assert ".approval_state === 'approved'" in targets and "isRemoteHost(String(" in targets
     load = function_body(CONNECTION, "loadTargets")
     assert "selectTarget('')" in load  # a selection no longer listed is dropped
-    assert "await loadTargets();" in function_body(CONNECTION, "pair")
+    assert "await startSession(" in function_body(CONNECTION, "pair")
+    assert "await loadTargets();" in function_body(CONNECTION, "startSession")
 
 
 def test_remote_discovery_is_connector_only_and_bound():
@@ -327,7 +332,7 @@ def test_a_late_connector_answer_only_affects_the_session_and_target_it_was_for(
 
 
 def test_local_login_is_cleared_when_a_newly_approved_target_is_selected():
-    confirm = function_body(CONNECTION, "confirmTarget")
+    confirm = function_body(CONNECTION, "adopt")
     clear = "if (!ref.current.target) update({ username: '', password: '' });"
     assert clear in confirm and confirm.index(clear) < confirm.index("selectTarget(approvedId);")
 
@@ -461,7 +466,7 @@ def test_default_local_page_requests_are_accepted_by_api():
 
 
 def test_session_expiry_notice_uses_the_connector_expiry_and_never_renews():
-    pair = function_body(CONNECTION, "pair")
+    pair = function_body(CONNECTION, "startSession")
     assert pair.index("setPaired(session.token") < pair.index("const seconds = session.expiresInSeconds;")
     timers = pair[pair.index("const seconds"):pair.index("await loadTargets();")]
     assert "setPaired(null, CONNECTOR_ERROR_MESSAGES.session_expired!, 'error')" in timers

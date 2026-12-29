@@ -184,6 +184,44 @@ def tree(folder: Path) -> dict[str, int]:
     return {p.relative_to(folder).as_posix(): p.stat().st_size for p in folder.rglob("*") if p.is_file()}
 
 
+def company_connector_checks(window: desktop_probe.Window, engines, data: Path) -> None:
+    """The company connector inside the window: no code, and the Windows box decides.
+
+    The target is a public name that is only resolved, never connected to."""
+    window.evaluate(
+        "window.mdvCall = (path, body, token) => fetch('/api/connector' + path, {method: 'POST', cache: 'no-store',"
+        " headers: Object.assign({'Content-Type': 'application/json'}, token ? {Authorization: 'Bearer ' + token} : {}),"
+        " body: JSON.stringify(body || {})}).then(async r => JSON.stringify([r.status, await r.json()])); true")
+
+    def call(path, body=None, token=None):
+        return json.loads(window.evaluate(f"window.mdvCall({json.dumps(path)}, {json.dumps(body)}, {json.dumps(token)})"))
+
+    status, session = call("/desktop/session")
+    token = session.get("session_token")
+    if not check("desktop window: the company connector connects with no code", status == 200 and bool(token), (status, session)):
+        return
+    for button, expected, saved in ((2, "declined", 0), (1, "approved", 1)):
+        status, asked = call("/desktop/add", {"display_name": "Smoke", "host": "example.com", "port": 3306,
+                                              "trust": "system"}, token)
+        pid = engines()[0]
+        shown = wait_until(lambda: "example.com" in desktop_probe.message_box_text(pid), 30)
+        if not check("adding a company target raises a Windows confirmation box", status == 200 and shown, (status, asked)):
+            return
+        check("no listener is opened for the connector", not smoke.port_open(8765))
+        desktop_probe.answer_message_box(pid, button)
+        decision = {}
+
+        def decided() -> bool:
+            decision.update(call("/desktop/decision", {"request_id": asked.get("request_id")}, token)[1])
+            return decision.get("status") != "awaiting_approval"
+
+        wait_until(decided, 30)
+        listed = call("/desktop/targets", {}, token)[1].get("targets", [])
+        check(f"the box's answer is followed ({expected})",
+              decision.get("status") == expected and len(listed) == saved, (decision, listed))
+    check("the approved target is in the registry file", "example.com" in (data / "connector-targets.json").read_text("utf-8"))
+
+
 def desktop_checks(app_dir: Path, exe: Path, env: dict, cwd: Path, data: Path, version: str) -> None:
     """The desktop window: its own page, its own backend, and nothing left behind."""
     engine = "MySQL-DBA-Validator Console.exe"
@@ -228,6 +266,7 @@ def desktop_checks(app_dir: Path, exe: Path, env: dict, cwd: Path, data: Path, v
             "sql": "SELECT 1", "host": "127.0.0.1", "port": 3306, "username": "smoke_fake_user",
             "password": SECRET, "database": "smoke_fake_db"})
         check("desktop window: a request carrying a login is answered", status == 200, status)
+        company_connector_checks(window, engines, data)
         check("desktop window: the page's own requests are accepted (Origin reaches the backend)",
               window.fetch("POST", "/api/heartbeat")[0] == 204)
         pids = engines()

@@ -2,7 +2,7 @@
 // login, and a database chosen from the discovered list. Never shown in the online demo.
 import Select, { type SelectProps } from '@cloudscape-design/components/select';
 import { targetName } from '../../api/connector';
-import { LOCAL_HOST, LOCAL_PORT } from '../../shared/environment';
+import { DESKTOP, LOCAL_HOST, LOCAL_PORT } from '../../shared/environment';
 import { ConnectorPanel } from './ConnectorPanel';
 import { useConnectionContext } from './ConnectionContext';
 import { StatusLine } from '../../shared/StatusLine';
@@ -17,7 +17,9 @@ export function ConnectionPanel({ open, onToggle }: { open: boolean; onToggle: (
 	}))];
 	const databases = s.databases ?? [];
 	const databaseOptions = databases.map(name => ({ label: name, value: name }));
-	const summary = s.verified ? (s.database ? 'Database: ' + s.database : 'Connected') : 'Optional';
+	// Always says which connector and server are in use, also while the panel is closed.
+	const active = s.target ? `Company: ${targetName(s.target)} (${s.target.host}:${s.target.port})` : `Local (${LOCAL_HOST}:${LOCAL_PORT})`;
+	const summary = active + ' · ' + (s.verified ? (s.database ? 'database ' + s.database : 'connected') : 'not connected');
 
 	return (
 		<details className="panel connection" open={open} onToggle={e => onToggle(e.currentTarget.open)}>
@@ -32,8 +34,9 @@ export function ConnectionPanel({ open, onToggle }: { open: boolean; onToggle: (
 						<Select ariaLabelledby="targetLabel" options={targetOptions}
 							selectedOption={s.target ? targetOptions.find(o => o.value === s.target!.target_id) ?? null : LOCAL_OPTION}
 							onChange={e => actions.selectTarget(e.detail.selectedOption.value ?? '')} expandToViewport />
-						<p className="hint-text">Local uses MySQL on this computer. Approved company targets appear here after you
-							pair the local connector.</p>
+						<p className="hint-text">{DESKTOP
+							? 'Local uses MySQL on this computer. Company connections you add below appear here once approved.'
+							: 'Local uses MySQL on this computer. Approved company targets appear here after you pair the local connector.'}</p>
 					</div>
 					<label className="field">
 						<span>Username</span>
@@ -51,6 +54,8 @@ export function ConnectionPanel({ open, onToggle }: { open: boolean; onToggle: (
 						disabled={!s.username || !s.password || busy} aria-busy={busy}>
 						{busy ? (s.busy === 'testing' ? 'Testing…' : 'Discovering…') : s.target ? 'Discover databases' : s.verified ? 'Reconnect' : 'Connect'}
 					</button>
+					{(s.verified || s.password !== '') && <button type="button" className="btn btn-quiet" disabled={busy}
+						onClick={() => actions.setLogin({ password: '' })}>Disconnect</button>}
 					<StatusLine value={s.connectionStatus} />
 				</div>
 				<div className="field">

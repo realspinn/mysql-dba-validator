@@ -228,6 +228,28 @@ def message_box_text(pid: int) -> str:
     return "\n".join(found)
 
 
+def answer_message_box(pid: int, button: int) -> bool:
+    """Click a button (1 OK, 2 Cancel) in a process's message box, as its user would."""
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.windll.user32
+    callback_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    clicked: list[bool] = []
+
+    def top(window, _):
+        owner = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(window, ctypes.byref(owner))
+        name = ctypes.create_unicode_buffer(64)
+        user32.GetClassNameW(window, name, len(name))
+        if owner.value == pid and name.value == "#32770":
+            clicked.append(bool(user32.PostMessageW(window, 0x0111, button, 0)))  # WM_COMMAND
+        return True
+
+    user32.EnumWindows(callback_type(top), 0)
+    return any(clicked)
+
+
 def webview_runtime_override(exe_name: str, folder: str | None) -> bool:
     """Point WebView2 at another runtime folder for one program (None removes it). An empty
     folder stands in for a computer without the runtime. Needs administrator rights."""

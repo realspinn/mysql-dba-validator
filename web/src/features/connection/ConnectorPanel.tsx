@@ -1,8 +1,9 @@
-// Company targets through the local connector: explicit pairing, the approved-target
-// list, and a request to add or re-approve a target. The connector window shows each
-// request with a one-time code; only that code approves it.
+// Company targets through the connector: the saved connections and a request to add or
+// re-approve one. In a browser the Console's pairing and one-time codes apply. The desktop
+// window connects by itself and a Windows confirmation box approves each change.
 import { useState } from 'react';
-import { CONNECTOR_URL } from '../../api/connector';
+import { CONNECTOR_URL, targetName } from '../../api/connector';
+import { DESKTOP } from '../../shared/environment';
 import { useConnectionContext } from './ConnectionContext';
 import { StatusLine } from '../../shared/StatusLine';
 
@@ -12,11 +13,15 @@ const TRUST_OPTIONS = [
 	['system', 'Windows certificate store (Windows only)'],
 ] as const;
 
+const STATES: Record<string, string> = {
+	approved: 'Approved', pending: 'Not approved', revoked: 'Revoked', needs_reapproval: 'Addresses changed',
+};
+
 export function ConnectorPanel() {
 	const { state: s, actions } = useConnectionContext();
 	const [pairingCode, setPairingCode] = useState('');
 	const [approvalCode, setApprovalCode] = useState('');
-	const [form, setForm] = useState({ name: '', host: '', port: '3306', trust: 'configured' });
+	const [form, setForm] = useState({ name: '', host: '', port: '3306', trust: DESKTOP ? 'system' : 'configured' });
 	const [caFile, setCaFile] = useState<File | null>(null);
 	const paired = s.sessionToken !== null;
 
@@ -34,13 +39,15 @@ export function ConnectorPanel() {
 	return (
 		<details className="subpanel" open={paired || undefined}>
 			<summary>
-				<span className="summary-title">Company targets</span>
-				<span className="summary-meta">{paired ? 'Connector paired' : 'Through the local connector'}</span>
+				<span className="summary-title">{DESKTOP ? 'Company connections' : 'Company targets'}</span>
+				<span className="summary-meta">{DESKTOP ? (paired ? s.savedTargets.length + ' saved' : 'Not connected')
+					: paired ? 'Connector paired' : 'Through the local connector'}</span>
 			</summary>
 			<div className="subpanel-body">
-				<p className="hint-text">Remote MySQL is reached only through the local connector on this computer
-					({CONNECTOR_URL.replace('http://', '')}). Your login is sent with each request and is not stored.</p>
-				{!paired && (
+				<p className="hint-text">{DESKTOP
+					? 'Remote MySQL is reached over verified TLS, only for servers you approved. Your password is sent with each request and is not stored.'
+					: `Remote MySQL is reached only through the local connector on this computer (${CONNECTOR_URL.replace('http://', '')}). Your login is sent with each request and is not stored.`}</p>
+				{!paired && !DESKTOP && (
 					<div className="fields">
 						<label className="field field-wide">
 							<span>Connector pairing code</span>
@@ -52,21 +59,40 @@ export function ConnectorPanel() {
 					</div>
 				)}
 				<div className="row">
-					{!paired && <button type="button" className="btn btn-secondary" onClick={submitPairing}
+					{DESKTOP && !paired && <button type="button" className="btn btn-secondary" disabled={s.pairing}
+						aria-busy={s.pairing} onClick={() => void actions.reconnect()}>Reconnect</button>}
+					{!DESKTOP && !paired && <button type="button" className="btn btn-secondary" onClick={submitPairing}
 						disabled={s.pairing} aria-busy={s.pairing}>Pair connector</button>}
-					{paired && <button type="button" className="btn btn-secondary" onClick={() => void actions.loadTargets()}>Reload approved targets</button>}
+					{paired && <button type="button" className="btn btn-secondary" onClick={() => void actions.loadTargets()}>Reload connections</button>}
 					{paired && s.reapprovable && s.target && <button type="button" className="btn btn-secondary"
 						disabled={s.requestBusy} onClick={() => void actions.requestTarget('reapprove')}>Request re-approval</button>}
-					{paired && <button type="button" className="btn btn-quiet" onClick={() => void actions.unpair()}>Unpair</button>}
+					{!DESKTOP && paired && <button type="button" className="btn btn-quiet" onClick={() => void actions.unpair()}>Unpair</button>}
 				</div>
 				<StatusLine value={s.sessionStatus} />
+
+				{DESKTOP && paired && s.savedTargets.length > 0 && (
+					<ul className="saved-connections" aria-label="Saved company connections">
+						{s.savedTargets.map(t => (
+							<li key={t.target_id}>
+								<span><strong>{targetName(t)}</strong> {t.host}:{t.port} · {STATES[t.approval_state] ?? t.approval_state}
+									{s.target?.target_id === t.target_id ? ' · in use' : ''}</span>
+								<span className="row">
+									{t.approval_state === 'approved' && s.target?.target_id !== t.target_id && <button type="button"
+										className="btn btn-quiet" onClick={() => actions.selectTarget(t.target_id)}>Use</button>}
+									<button type="button" className="btn btn-quiet" disabled={s.requestBusy}
+										aria-label={'Remove ' + targetName(t)} onClick={() => void actions.removeTarget(t.target_id)}>Remove</button>
+								</span>
+							</li>
+						))}
+					</ul>
+				)}
 
 				{paired && (
 					<div className="add-target" role="group" aria-labelledby="addTargetHeading">
 						<h3 id="addTargetHeading">Add a remote connection</h3>
-						<p className="hint-text">The connector window shows your request with a one-time approval code. Check the
-							host, port, addresses and certificates shown there before you enter the code. No password is sent with
-							the request.</p>
+						<p className="hint-text">{DESKTOP
+							? 'A Windows box shows the host, port, addresses and certificates. Nothing is added unless you click OK there. No password is sent with the request.'
+							: 'The connector window shows your request with a one-time approval code. Check the host, port, addresses and certificates shown there before you enter the code. No password is sent with the request.'}</p>
 						<div className="fields">
 							<label className="field">
 								<span>Connection name</span>
@@ -85,7 +111,7 @@ export function ConnectorPanel() {
 							<label className="field">
 								<span>Trusted certificates</span>
 								<select value={form.trust} onChange={e => setForm({ ...form, trust: e.target.value })}>
-									{TRUST_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+									{TRUST_OPTIONS.filter(([value]) => !DESKTOP || value !== 'configured' || s.configuredCa).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
 								</select>
 							</label>
 							{form.trust === 'bundle' && (
@@ -94,7 +120,7 @@ export function ConnectorPanel() {
 									<input type="file" accept=".pem,.crt,.cer" onChange={e => setCaFile(e.target.files?.[0] ?? null)} />
 								</label>
 							)}
-							{s.targetRequest && (
+							{!DESKTOP && s.targetRequest && (
 								<label className="field">
 									<span>Approval code from the connector window</span>
 									<input value={approvalCode} autoComplete="off" spellCheck={false} maxLength={16} placeholder="XXXX-XXXX"
@@ -106,9 +132,9 @@ export function ConnectorPanel() {
 						<div className="row">
 							<button type="button" className="btn btn-secondary" disabled={s.requestBusy}
 								onClick={() => void actions.requestTarget({ name: form.name, host: form.host, port: Number(form.port), trust: form.trust, caFile })}>
-								Request approval
+								{DESKTOP ? 'Add connection' : 'Request approval'}
 							</button>
-							{s.targetRequest && <button type="button" className="btn btn-primary" disabled={s.requestBusy}
+							{!DESKTOP && s.targetRequest && <button type="button" className="btn btn-primary" disabled={s.requestBusy}
 								onClick={submitApproval}>Approve</button>}
 						</div>
 						<StatusLine value={s.requestStatus} />

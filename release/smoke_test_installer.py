@@ -122,13 +122,17 @@ def seed_user_data(data: Path) -> dict[str, str]:
 
 def upgrade_from_published(published: Path, setup: Path, work: Path, env: dict, data: Path,
                            user_data: dict) -> None:
-    """The released installer (the browser-based app), then this one over it."""
+    """The last released installer, then this one over it."""
     app_dir = work / "Published Upgrade"
     check("the published release installs", run_setup(published, app_dir, work / "published.log") == 0)
+    console_shortcut = START_MENU / "MySQL DBA Validator Console (company connector).lnk"
     try:
+        check("the published release left the old Console shortcut", console_shortcut.is_file())
         code = run_setup(setup, app_dir, work / "published-upgrade.log")
         check("this installer upgrades the published release in place",
               code == 0 and entry() is not None and Path(entry()["InstallLocation"]) == app_dir, (code, entry()))
+        check("the upgrade removed the old Console shortcut and kept the application's",
+              not console_shortcut.exists() and (START_MENU / "MySQL DBA Validator.lnk").is_file())
         window = desktop_probe.Window(app_dir / "MySQL-DBA-Validator.exe", env, work)
         try:
             check("after that upgrade the application opens in its own window",
@@ -223,9 +227,8 @@ def main() -> int:
         check("both executables are installed", (app_dir / "MySQL-DBA-Validator.exe").is_file() and (app_dir / "MySQL-DBA-Validator Console.exe").is_file())
         check("Start menu shortcut for the application", shortcut(START_MENU / "MySQL DBA Validator.lnk")
               == (str(app_dir / "MySQL-DBA-Validator.exe"), os.environ["USERPROFILE"]), shortcut(START_MENU / "MySQL DBA Validator.lnk"))
-        check("Start menu shortcut for the Console edition",
-              shortcut(START_MENU / "MySQL DBA Validator Console (company connector).lnk")
-              == (str(app_dir / "MySQL-DBA-Validator Console.exe"), os.environ["USERPROFILE"]))
+        check("there is no separate Console shortcut",
+              not (START_MENU / "MySQL DBA Validator Console (company connector).lnk").exists())
         check("optional desktop shortcut created when chosen", shortcut(DESKTOP) is not None)
         check("user data untouched by the installation", user_files(data) == user_data)
 

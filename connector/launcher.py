@@ -49,6 +49,7 @@ from connector.registry_store import (
     RegistryError,
     TargetRegistryStore,
     default_registry_path,
+    lock_registry,
 )
 from connector.server import (
     ALLOWED_ORIGINS_ENV_VAR,
@@ -330,6 +331,18 @@ def _pairing_prompt_loop(runtime: ConnectorRuntime, stdin: TextIO, stdout: TextI
 
 def main(argv: Sequence[str] | None = None) -> int:
     config = build_config(argv)
+    lock = None
+    if config.registry_path is not None:
+        try:
+            lock = lock_registry(config.registry_path)
+        except OSError as exc:
+            sys.stderr.write(f"connector: cannot use the target registry folder ({exc}).\n")
+            return 2
+        if lock is None:
+            sys.stderr.write(
+                "connector: the company connector is already in use on this computer (the desktop "
+                "app or another connector window). Close it, then try again.\n")
+            return 2
     try:
         runtime = build_runtime(config)
     except RegistryError as exc:
@@ -374,6 +387,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         uvicorn.run(app, host=DEFAULT_BIND_HOST, port=DEFAULT_PORT, log_level="info", access_log=False)
     finally:
         runtime.shutdown()
+        if lock is not None:
+            lock.close()
     return 0
 
 
