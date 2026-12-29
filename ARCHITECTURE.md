@@ -14,7 +14,7 @@ flowchart LR
         B["Browser<br/>frontend/app/index.html"]
         API["Web app<br/>backend.main:app :8420"]
         S["Static analysis<br/>parser → analyzer → risk_engine"]
-        C["Local connector<br/>connector/ :8765<br/>(Console executable only)"]
+        C["Local connector<br/>connector/ :8765<br/>(inside the desktop engine, or the Console)"]
         R[("Target registry<br/>destinations only")]
         LM[("Loopback MySQL")]
     end
@@ -41,7 +41,7 @@ flowchart LR
 | Historical schema workload | `backend/observed_performance.py` | Optional diagnostic (the page's Observed performance view): fixed reads of `performance_schema.events_statements_summary_by_digest` for one schema, on the same read-only connection rules as evidence. Separate from validation; never feeds a score. See [docs/historical-schema-workload.md](docs/historical-schema-workload.md). |
 | InnoDB lock waits | `backend/lock_diagnostics.py` | Optional diagnostic (the page's Lock diagnostics view): a snapshot of `performance_schema.data_lock_waits` and `data_locks` for one schema (who waits, who blocks, which table), on the same read-only connection rules as evidence. Never reads key values or SQL text, never acts on a session. See [docs/innodb-lock-waits.md](docs/innodb-lock-waits.md). |
 | Change Consequence Map | `backend/change_operations.py`, `ddl_rules.py`, `dependencies.py`, `consequences.py` | Optional, from a reviewed statement: what the change could affect, the evidence for each point and the gaps. Separate from validation; never feeds a score. See [docs/change-consequence-map.md](docs/change-consequence-map.md). |
-| Local connector | `connector/` (`launcher.py`, `server.py`, `policy.py`, `registry_store.py`) | Separate service on `127.0.0.1:8765` for operator-approved company targets. See [connector/README.md](connector/README.md). |
+| Local connector | `connector/` (`launcher.py`, `server.py`, `policy.py`, `registry_store.py`), `release/desktop_connector.py` | For operator-approved company targets. In the desktop application it runs inside the engine; the Console and source runs serve it on `127.0.0.1:8765`. See [connector/README.md](connector/README.md). |
 | Windows launcher | `release/launcher.py`, `release/mysql-dba-validator.spec` | Starts the packaged web app (and, in the Console executable, the connector). |
 
 The parser produces facts; it does not decide anything about safety. Safety
@@ -74,6 +74,13 @@ Without a login and database, the result is static analysis only and says so.
 The remote path exists so company credentials and company network access
 stay on the user's machine, under an operator's explicit approval, instead of
 passing through a web API.
+
+In the desktop application the same connector code runs inside the engine, under
+`/api/connector/`, behind the per-run token. There is no console, code or port:
+the window gets a browser-scoped session and a native Windows confirmation box
+approves adding or removing a target. Only one program at a time may use a target
+registry. Steps 1 to 3 below describe the Console and source runs; steps 4 to 6
+apply to both.
 
 1. An operator starts `MySQL-DBA-Validator Console.exe` (or
    `python -m connector`). Targets are registered and approved by typing
@@ -345,7 +352,8 @@ The Windows release is a setup file that installs two executables:
   answers only requests carrying this run's random token. The window shows
   `http://mdv.localhost/` and forwards each request to the engine with the token
   added, so the page never sees it. The page has no Tauri command or capability.
-  A Job Object ends the engine with the window, however the window ends.
+  A Job Object ends the engine with the window, however the window ends. The
+  engine also runs the company connector.
 - `MySQL-DBA-Validator Console.exe` runs the same web app plus the local
   connector. Its console window is the connector's operator console.
 

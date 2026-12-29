@@ -203,6 +203,36 @@ infrastructure, VPN and TLS.
 6. The zip and its `.sha256` are attached to a **draft** release, which a
    maintainer verifies and publishes by hand ([RELEASING.md](RELEASING.md)).
 
+## v0.14.0: company connector inside the desktop application
+
+| Check | Result |
+| --- | --- |
+| Test suite (tag run) | 3112 passed, 3 skipped |
+| Built application and installer (tag run) | 183 checks passed, none failed |
+| Upgrade from the published 0.13.0 setup | passed; the old Console shortcut was removed |
+| In-app update from the published 0.13.0 | passed (run silently, setup wizard not clicked) |
+
+The tag run is
+[52512319253](https://github.com/realspinn/mysql-dba-validator/actions/runs/52512319253)
+on `d6829c6`. The published setup file (23,621,958 bytes, SHA-256
+`36db678457674bbc01a644f48036f2a5b124c6e52971ae115c62802cfd2f97c2`) was
+downloaded again and matched. After publishing,
+[run 52515753634](https://github.com/realspinn/mysql-dba-validator/actions/runs/52515753634)
+updated the published 0.13.0 installation to it from GitHub.
+
+The packaged connector checks cover: a session with no code, the Windows
+confirmation box (Cancel adds nothing, OK saves the target), no listener on port
+8765, and the window reporting that the connector is in use while the Console
+program holds the registry.
+
+On the maintainer's Windows 10 computer the published setup file upgraded an
+installed 0.13.0 silently: saved target and CA files were unchanged, the Console
+shortcut was removed and the window opened.
+
+Not verified: any live company MySQL server, database discovery and validation
+over TLS from the packaged application, Windows 11, and clicking through the
+setup wizard and SmartScreen.
+
 ## v0.13.0: Windows desktop application
 
 CI on GitHub's Windows Server runner
