@@ -172,7 +172,7 @@ def test_review_takes_the_connector_path_for_a_company_target_only():
 
 def test_company_operations_are_refused_before_anything_is_sent():
     guard = function_body(CONNECTION, "withTarget")
-    checks = ["if (!s.target) throw", "if (!s.username || !s.password) throw", "!discoveryMatches(s)", "requireSession()"]
+    checks = ["if (!s.target) throw", "if (!s.savedLogin && (!s.username || !s.password)) throw", "!discoveryMatches(s)", "requireSession()"]
     positions = [guard.index(check) for check in checks]
     assert positions == sorted(positions) and positions[-1] < guard.index("await run(")
 
@@ -201,7 +201,8 @@ def test_browser_storage_holds_only_per_viewer_conveniences():
     versions and the two seasonal choices. No session token, login, SQL, target or database."""
     allowed = {"'mdv-theme'", "'mdv-home-theme'", "'mdv-update-dismissed'", "'mdv-update-pending'",
                "'mdv-ambient'", "'mdv-review-split'",
-               "'mdv-snow'", "'mdv-newyear-dismissed'"}
+               "'mdv-snow'", "'mdv-newyear-dismissed'",
+               "'mdv-preferences'", "'mdv-error-history'"}
     for name, text in source_files().items():
         if "localStorage" in text:
             assert name in ("shared/storage.ts", "home/home.ts"), name
@@ -210,8 +211,8 @@ def test_browser_storage_holds_only_per_viewer_conveniences():
         if key in ("key",) or ":" in key:  # the helpers' own parameters
             continue
         assert key in allowed or key in ("KEY", "SPLIT_KEY", "AMBIENT_KEY", "DISMISSED", "PENDING",
-                                         "SNOW_KEY", "GREETING_KEY"), key
-    constants = dict(re.findall(r"const (KEY|SPLIT_KEY|AMBIENT_KEY|DISMISSED|PENDING|SNOW_KEY|GREETING_KEY) = ('[\w-]+');", all_source()))
+                                         "SNOW_KEY", "GREETING_KEY", "PREFS_KEY", "HISTORY_KEY"), key
+    constants = dict(re.findall(r"const (KEY|SPLIT_KEY|AMBIENT_KEY|DISMISSED|PENDING|SNOW_KEY|GREETING_KEY|PREFS_KEY|HISTORY_KEY) = ('[\w-]+');", all_source()))
     assert set(constants.values()) <= allowed, constants
     # Stored update versions are checked first.
     updates = source("app/updates.ts")
@@ -339,7 +340,7 @@ def test_local_login_is_cleared_when_a_newly_approved_target_is_selected():
 
 def test_connect_button_is_never_left_disabled():
     panel = source("features/connection/ConnectionPanel.tsx")
-    assert "disabled={!s.username || !s.password || busy}" in panel
+    assert "disabled={(!s.savedLogin && (!s.username || !s.password)) || busy}" in panel
     connect = function_body(CONNECTION, "connect")
     # Every way out of a connection attempt clears the busy state.
     assert connect.count("busy: null") >= 2
@@ -347,7 +348,9 @@ def test_connect_button_is_never_left_disabled():
 
 def test_page_states_the_credential_flow_without_overclaiming():
     text = " ".join(all_source().split())
-    assert "the login is sent with each request and never saved." in text
+    # A browser never saves a login; the Windows application only on request.
+    assert ("the login is sent with each request{DESKTOP ? ' and is saved only if you choose that in Settings.' "
+            ": ' and never saved.'}") in text
     for claim in ("read-only session", "read only session", "read-only transaction", "read only transaction"):
         assert claim not in text.lower(), claim
 

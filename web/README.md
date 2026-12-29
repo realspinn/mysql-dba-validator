@@ -82,7 +82,8 @@ Rules the tests hold this code to (`tests/test_frontend_*.py`, `test_homepage.py
   `/api/*` routes are called only from `api/local.ts`, for MySQL on this computer.
 - The connector session comes only from explicit pairing and lives in memory.
 - Browser storage holds only per-viewer conveniences (theme, ambient light, editor
-  split, update versions, this season's snowfall choice, dismissed New Year), through `shared/storage.ts`. Never a login, token, SQL or
+  split, update versions, this season's snowfall choice, dismissed New Year, the Settings preferences and a
+  short list of error codes), through `shared/storage.ts`. Never a login, token, SQL or
   database name.
 - A database is used only if it came from discovery for this target, login and session.
 - Messages for stable server codes are fixed text (`api/messages.ts`, `reviewText.ts`).

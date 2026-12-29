@@ -6,6 +6,7 @@
 import { CONNECTOR_ERROR_MESSAGES } from './messages';
 import { RequestError, requestJson, type Json } from './http';
 import { DESKTOP } from '../shared/environment';
+import { recordError } from '../shared/errorHistory';
 
 export const CONNECTOR_URL = DESKTOP ? '/api/connector' : 'http://127.0.0.1:8765';
 
@@ -15,7 +16,30 @@ export interface Target {
 	host: string;
 	port: number;
 	approval_state: string;
+	// Desktop application only.
+	username?: string;
+	database?: string;
+	saved_login?: 'none' | 'saved' | 'unusable';
+	default?: boolean;
 }
+
+export interface TestStage { stage: string; status: 'passed' | 'failed' | 'not_reached' }
+export interface TestResult { at: number; ok: boolean; code: string | null; tls_version: string | null; stages: TestStage[] }
+
+export interface Connection extends Target {
+	environment: string;
+	username: string;
+	database: string;
+	connect_timeout: number;
+	trust: 'configured' | 'system' | 'bundle' | 'unknown';
+	saved_login: 'none' | 'saved' | 'unusable';
+	default: boolean;
+	addresses: string[];
+	approved_at: number | null;
+	last_test: TestResult | null;
+}
+
+export interface Connections { connections: Connection[]; secureStore: boolean; settingsReadable: boolean; configuredCa: boolean }
 
 export const targetName = (target: Target) => String(target.display_name || target.target_id);
 
@@ -37,6 +61,7 @@ async function connectorRequest(path: string, method: 'GET' | 'POST', token: str
 			DESKTOP ? 'The company connector did not answer. Close the app and open it again.'
 				: 'The local connector is not reachable at ' + CONNECTOR_URL + '. Is it running?');
 	} catch (error) {
+		if (error instanceof RequestError) recordError('connector', error.status, error.code);
 		if (!(error instanceof RequestError) || error.status === null) throw error;
 		const friendly = error.code !== null && Object.hasOwn(CONNECTOR_ERROR_MESSAGES, error.code) ? CONNECTOR_ERROR_MESSAGES[error.code] : undefined;
 		throw new RequestError(friendly ?? error.message, error.status, error.code);
@@ -67,11 +92,53 @@ export const usableTargets = (targets: Target[]) => targets.filter(t =>
 	t.approval_state === 'approved' && isRemoteHost(String(t.host || '')));
 
 // The browser is given approved targets only. The desktop window also lists saved
-// connections in other states, so that they can be seen, re-added or removed.
+// connections in other states, with their settings, so that they can be managed.
 export async function listTargets(token: string): Promise<Target[]> {
-	return asTargets(DESKTOP ? await connectorRequest('/desktop/targets', 'POST', token, {})
-		: await connectorRequest('/company/targets', 'GET', token));
+	return DESKTOP ? (await listConnections(token)).connections
+		: asTargets(await connectorRequest('/company/targets', 'GET', token));
 }
+
+// ---- Desktop window only: saved connections and their settings. No answer carries a
+// password.
+
+export async function listConnections(token: string): Promise<Connections> {
+	const data = await connectorRequest('/desktop/connections', 'POST', token, {});
+	return {
+		connections: asTargets({ targets: data.connections }) as Connection[],
+		secureStore: data.secure_store === true,
+		settingsReadable: data.settings_readable !== false,
+		configuredCa: data.configured_ca === true,
+	};
+}
+
+export type ProfileBody = Pick<Connection, 'target_id' | 'environment' | 'username' | 'database' | 'connect_timeout'>
+	& { display_name: string };
+
+export async function saveProfile(token: string, body: ProfileBody): Promise<{ loginDropped: boolean }> {
+	const data = await connectorRequest('/desktop/profile', 'POST', token, body);
+	return { loginDropped: data.login_dropped === true };
+}
+
+export async function saveCredential(token: string, targetId: string, login: { username: string; password: string }): Promise<void> {
+	await connectorRequest('/desktop/credential', 'POST', token, { target_id: targetId, username: login.username.trim(), password: login.password });
+}
+
+export async function forgetCredential(token: string, targetId: string): Promise<void> {
+	await connectorRequest('/desktop/forget-credential', 'POST', token, { target_id: targetId });
+}
+
+export async function setDefaultConnection(token: string, targetId: string): Promise<void> {
+	await connectorRequest('/desktop/default', 'POST', token, { target_id: targetId });
+}
+
+export async function testConnection(token: string, targetId: string, login: RemoteLogin): Promise<TestResult> {
+	const data = await connectorRequest('/desktop/test', 'POST', token, { target_id: targetId, ...loginBody(login) });
+	const result = data.result as TestResult | undefined;
+	if (!result || !Array.isArray(result.stages)) throw new RequestError('The company connector returned an unexpected response.');
+	return result;
+}
+
+export type DesktopChange = TargetRequestBody | (TargetRequestBody & { target_id: string });
 
 // ---- Desktop window only: no codes. A Windows confirmation box approves or refuses.
 
@@ -82,7 +149,7 @@ export async function openSession(): Promise<Pairing & { configuredCa: boolean }
 	return { token: data.session_token, expiresInSeconds: Number(data.expires_in_seconds) || 0, configuredCa: data.configured_ca === true };
 }
 
-export async function askDesktop(token: string, action: 'add' | 'remove', body: TargetRequestBody): Promise<string> {
+export async function askDesktop(token: string, action: 'add' | 'remove' | 'edit', body: DesktopChange): Promise<string> {
 	const data = await connectorRequest('/desktop/' + action, 'POST', token, body);
 	if (data.status !== 'awaiting_approval' || typeof data.request_id !== 'string')
 		throw new RequestError('The company connector returned an unexpected response.');
@@ -113,16 +180,21 @@ export async function confirmTarget(token: string, requestId: string, code: stri
 		? (target as Target).target_id : '';
 }
 
-export interface RemoteLogin { username: string; password: string }
+// saved: the desktop application fills in the login it saved for this connection.
+export interface RemoteLogin { username: string; password: string; saved?: boolean }
+
+const loginBody = (login: RemoteLogin): Json => login.saved ? { saved_login: true }
+	: { username: login.username.trim(), password: login.password };
 
 // Fixed-purpose discovery: the body carries only the per-request login.
 export async function discoverRemote(token: string, targetId: string, login: RemoteLogin): Promise<Json> {
-	return connectorRequest(targetPath(targetId, 'databases'), 'POST', token, { username: login.username.trim(), password: login.password });
+	return connectorRequest(targetPath(targetId, 'databases'), 'POST', token,
+		login.saved ? loginBody(login) : { username: login.username.trim(), password: login.password });
 }
 
 export async function validateRemote(token: string, targetId: string, sql: string, login: RemoteLogin,
 	database: string | null): Promise<Json> {
-	const body: Json = { sql, username: login.username.trim(), password: login.password };
+	const body: Json = { sql, ...loginBody(login) };
 	if (database) body.database = database;
 	return connectorRequest(targetPath(targetId, 'validate'), 'POST', token, body);
 }
@@ -130,11 +202,11 @@ export async function validateRemote(token: string, targetId: string, sql: strin
 export async function remoteConsequenceMap(token: string, targetId: string, login: RemoteLogin, database: string,
 	sql: string, statement: number, includeWorkload: boolean): Promise<Json> {
 	return connectorRequest(targetPath(targetId, 'consequence-map'), 'POST', token,
-		{ username: login.username.trim(), password: login.password, database, sql, statement, include_workload: includeWorkload });
+		{ ...loginBody(login), database, sql, statement, include_workload: includeWorkload });
 }
 
 export async function remoteSnapshot(token: string, targetId: string, route: string, login: RemoteLogin,
 	database: string): Promise<Json> {
 	return connectorRequest(targetPath(targetId, route), 'POST', token,
-		{ username: login.username.trim(), password: login.password, database });
+		{ ...loginBody(login), database });
 }

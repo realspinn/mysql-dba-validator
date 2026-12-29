@@ -4,6 +4,7 @@
 import '@cloudscape-design/global-styles/index-base.css';
 import '../styles/workspace.css';
 import '../styles/consequence.css';
+import '../styles/settings.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { themeCloudscape } from '../shared/cloudscapeTheme';

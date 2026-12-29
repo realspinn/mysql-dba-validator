@@ -203,6 +203,22 @@ infrastructure, VPN and TLS.
 6. The zip and its `.sha256` are attached to a **draft** release, which a
    maintainer verifies and publishes by hand ([RELEASING.md](RELEASING.md)).
 
+## v0.15.0: Settings and saved company connections
+
+Checked on Windows 10, 2026-12-29, against stand-in servers only.
+
+- The connection test was run against a TLS server written for the tests: after
+  sign-in the only packet received is `COM_QUIT`, so no statement is sent.
+  Removing the override that stops PyMySQL sending `SET NAMES` makes those
+  tests fail.
+- Windows Credential Manager: a real write, read and delete round trip.
+- Headless Edge against the desktop connector: add, test (passed and failed),
+  use, remove, preference persistence after reload, reset, light and dark, and
+  no horizontal overflow at 375 and 640 pixels. The mode cell stayed 180 by 52
+  pixels with names of 20 to 64 characters.
+- Not checked: a real company MySQL server, the Windows confirmation box for
+  the new edit action, and Settings inside the packaged window.
+
 ## v0.14.0: company connector inside the desktop application
 
 | Check | Result |

@@ -57,13 +57,14 @@ The program folder is never written to. Per-user data lives in:
 
     %LOCALAPPDATA%\MySQLDBAValidator\
         connector-targets.json   approved company targets (no credentials)
+        company-profiles.json    other connection settings (no passwords)
         trust\                   CA bundle files added from the page
         logs\desktop.log         the application's log, replaced on each start
         logs\backend.log         the Console edition's log, replaced on each start
         webview\                 the window's saved settings (theme and layout)
-MySQL usernames and passwords typed into the page are used for that request
-only. They are not written to disk, the target registry, the logs or browser
-storage.
+MySQL usernames and passwords typed for a review are used for that request
+only. A company login is kept only if you choose to save it, in Windows
+Credential Manager. It is never written to these files or the logs.
 
 Update notice: once per start, the web app asks GitHub
 (api.github.com) for the latest official release, and the page shows a
@@ -118,17 +119,19 @@ OPTIONAL: COMPANY TARGETS
 Company MySQL connections always use TLS, verified against the certificates
 that sign the company servers.
 
-1. In the window, under Database evidence > Company connections, enter a name,
+1. Open Settings > Company Connector and choose Add connection. Enter a name,
    host name and port, and choose the certificates to trust: the Windows
    certificate store or a CA bundle file.
 2. A Windows box shows the host, port, resolved addresses and certificates.
    Check them and choose OK. It may appear behind the window.
-3. Choose the connection as the target, enter your own MySQL login, discover
-   databases and validate.
+3. Choose Test to check the sign-in, then Use. In SQL review, enter your own
+   MySQL login (unless you saved it), discover databases and review.
 
-Remove a saved connection with its Remove button; the same box confirms it.
-Passwords and usernames are never saved. Your network or VPN must already reach
-the server.
+Remove a connection with its Remove button; the same box confirms it, and any
+saved password is deleted. A password is saved only if you ask for it, in
+Windows Credential Manager. Other programs running as your Windows user can
+read it. Uninstalling keeps saved passwords: remove the connections first.
+Your network or VPN must already reach the server.
 
 A CA bundle must be PEM text ("-----BEGIN CERTIFICATE-----" blocks, CA
 certificates only, no private key, up to 256 KiB). A binary (DER) certificate

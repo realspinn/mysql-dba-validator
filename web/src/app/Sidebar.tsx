@@ -1,8 +1,9 @@
 import { BrandMark, Icon, type ICONS } from '../shared/Icon';
+import { FitText } from '../shared/FitText';
 import { snowHint, type SeasonState } from '../shared/season';
 import { prefersDark, THEME_CHOICES, type ThemeChoice } from '../shared/theme';
 
-export type View = 'dashboard' | 'review' | 'map' | 'performance' | 'locks';
+export type View = 'dashboard' | 'review' | 'map' | 'performance' | 'locks' | 'settings';
 
 export const NAV: { id: View; label: string; icon: keyof typeof ICONS }[] = [
 	{ id: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
@@ -10,6 +11,7 @@ export const NAV: { id: View; label: string; icon: keyof typeof ICONS }[] = [
 	{ id: 'map', label: 'Consequence map', icon: 'map' },
 	{ id: 'performance', label: 'Observed performance', icon: 'performance' },
 	{ id: 'locks', label: 'Lock diagnostics', icon: 'locks' },
+	{ id: 'settings', label: 'Settings', icon: 'settings' },
 ];
 
 interface Props {
@@ -47,7 +49,7 @@ export function Sidebar({ views, view, onView, onNewReview, context, contextOn, 
 			<div className="sidebar-foot">
 				<div className="context-chip" aria-live="polite">
 					<span className={'dot' + (contextOn ? ' on' : '')} aria-hidden="true" />
-					<div><span className="eyebrow">Context</span><strong>{context}</strong></div>
+					<div><span className="eyebrow">Context</span><strong><FitText text={context} /></strong></div>
 				</div>
 				<div className="appearance">
 					<div className="segmented" role="radiogroup" aria-label="Theme">

@@ -176,8 +176,9 @@ Some changes look small but remove a safety property:
   app when the connector is unavailable.
 - Accepting a host, port or TLS setting for company targets from the browser,
   or approving targets over HTTP.
-- Storing credentials: on disk, in the registry, in browser storage, in a
-  vault or credential manager, in logs, URLs, error messages or responses.
+- Storing credentials on disk, in the registry, in browser storage, logs, URLs,
+  error messages or responses. The one exception is the Windows application's
+  opt-in entry in Windows Credential Manager (`release/company_profiles.py`).
 - Reporting evidence that was not collected, or treating missing evidence as
   a sign that SQL is safe.
 
@@ -283,8 +284,8 @@ is merged.
 [SECURITY.md](SECURITY.md) is the authoritative model. When you write code,
 the rules that matter most are:
 
-- Credentials are per request and never persisted, logged, put in URLs or
-  returned in responses, including validation errors.
+- Credentials are per request and never logged, put in URLs or returned in
+  responses, including validation errors. They are persisted only as above.
 - Company database access goes only through the connector, only to
   operator-approved targets, and only with verified TLS. Without a CA, company
   operations fail closed.

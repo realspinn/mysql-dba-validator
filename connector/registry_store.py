@@ -12,7 +12,8 @@ Design
   target, malformed DNS snapshot, oversized file) raises ``RegistryCorruptError``.
   The store never replaces an unreadable file with an empty registry.
 * The registry holds destination policy only. Company MySQL credentials are per
-  request and never stored anywhere; unknown keys are rejected so secrets cannot
+  request and never stored here (the desktop application's opt-in saved login
+  is in Windows Credential Manager); unknown keys are rejected so secrets cannot
   be smuggled into the file.
 * This module validates structure. The runtime remains the authority on whether a
   destination is safe to use and re-checks the DNS snapshot on every connection.

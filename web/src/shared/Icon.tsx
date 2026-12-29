@@ -5,6 +5,7 @@ export const ICONS = {
 	map: 'M4 5h5v5H4zM15 14h5v5h-5zM15 4h5v5h-5zM9 7.5h6M6.5 10v6.5H15',
 	performance: 'M4 20h16M7 16V9M12 16V5M17 16v-4',
 	locks: 'M7 11V8a5 5 0 0 1 10 0v3M5 11h14v9H5zM12 15v2',
+	settings: 'M4 7h10M18 7h2M14 5v4M4 12h3M11 12h9M7 10v4M4 17h9M17 17h3M13 15v4',
 	pause: 'M9 6v12M15 6v12',
 	play: 'M8 5l11 7-11 7z',
 	chevron: 'M9 6l6 6-6 6',

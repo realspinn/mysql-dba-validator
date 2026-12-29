@@ -26,7 +26,7 @@ flowchart LR
 | Web page to local web app | any page in the user's browser | Host allowlist (DNS rebinding), no CORS origins, JSON-only bodies |
 | Desktop window to its backend | requests forwarded by the window | 127.0.0.1 only on a port the system picks, every request needs a random per-run token the page never sees, no Tauri commands or capabilities, page locked to its own origin. The token does not protect against other programs running as the same user |
 | Web page to connector | any page in the user's browser | Origin allowlist, pairing code at the console, scoped in-memory sessions, one-time approval codes |
-| App to MySQL | SQL text, credentials | credentials per request and not stored, read-only session confirmed by read-back, EXPLAIN only for allowlisted plain SELECT, submitted SQL never executed |
+| App to MySQL | SQL text, credentials | credentials per request (the Windows application can keep a company login in Credential Manager when asked), read-only session confirmed by read-back, EXPLAIN only for allowlisted plain SELECT, submitted SQL never executed |
 | Build to user | release artefacts | SHA-pinned actions, minimal permissions, audited archives, checksums (no code signing) |
 
 ## Assets

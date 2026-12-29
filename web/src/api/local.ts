@@ -3,13 +3,17 @@
 import { LOCAL_HOST, LOCAL_PORT, PUBLIC_DEMO } from '../shared/environment';
 import { RESPONSE_ERROR_MESSAGES } from './messages';
 import { RequestError, requestJson, responseMessage, type Json } from './http';
+import { recordError } from '../shared/errorHistory';
 import type { ReviewResponse } from '../types/review';
 
 export interface LocalLogin { username: string; password: string }
 
 const server = (login: LocalLogin) => ({ host: LOCAL_HOST, port: LOCAL_PORT, username: login.username.trim(), password: login.password });
 const post = (path: string, body: unknown, fallback: string, signal?: AbortSignal) =>
-	requestJson(path, { body, signal }, RESPONSE_ERROR_MESSAGES, fallback);
+	requestJson(path, { body, signal }, RESPONSE_ERROR_MESSAGES, fallback).catch((error: unknown) => {
+		if (error instanceof RequestError) recordError('application', error.status, error.code);
+		throw error;
+	});
 
 export function asReview(data: Json): ReviewResponse {
 	if (!Array.isArray(data.statements))

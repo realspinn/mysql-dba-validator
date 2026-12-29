@@ -16,11 +16,12 @@ import tempfile
 import threading
 import time
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 import pymysql
+import pymysql.connections
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request
@@ -234,8 +235,8 @@ class CompanyLoginFields(BaseModel):
     """Per-request MySQL login for a company target.
 
     The user's own MySQL username/password, supplied in the request body for one
-    operation. They are used for that operation's connection only and are never
-    stored in the registry, a credential vault, session state, logs, or responses.
+    operation. They are used for that operation's connection only; the connector
+    never stores them in the registry, session state, logs, or responses.
     The password is a SecretStr so it cannot leak through model reprs.
     """
 
@@ -328,6 +329,47 @@ MAX_DISCOVERED_DATABASES = 1000
 _MYSQL_IDENTIFIER_RE = re.compile(r"^[A-Za-z0-9_]+$")
 
 
+PROBE_STAGES = ("dns", "trust", "tcp", "handshake", "tls", "authentication")
+
+
+class _ProbeConnection(pymysql.connections.Connection):
+    """A PyMySQL connection that can sign in and close, and nothing else.
+
+    PyMySQL's connect() follows authentication with SET NAMES (and, when asked, SET
+    autocommit, sql_mode or an init command). The first is skipped here, the others are
+    never asked for, and every command is refused, so a change in the driver fails
+    closed instead of sending SQL. close() still sends COM_QUIT, which is not a command
+    through this method.
+    """
+
+    greeted = False
+    tls_version: str | None = None
+
+    def set_character_set(self, charset, collation=None):
+        return None
+
+    def _execute_command(self, command, sql):
+        raise RuntimeError("the connection test sends no command")
+
+    def _get_server_information(self):
+        super()._get_server_information()
+        self.greeted = True
+
+    def _request_authentication(self):
+        try:
+            super()._request_authentication()
+        finally:
+            sock = self._sock
+            if isinstance(sock, ssl.SSLSocket):
+                self.tls_version = sock.version()
+
+    def _force_close(self):
+        sock = getattr(self, "_sock", None)
+        if isinstance(sock, ssl.SSLSocket):
+            self.tls_version = sock.version() or self.tls_version
+        super()._force_close()
+
+
 @dataclass
 class PairingRecord:
     token: str
@@ -373,6 +415,8 @@ class PendingTargetRequest:
     reapproval: bool = False
     bundle: bytes | None = field(default=None, repr=False)
     failed_codes: int = 0
+    # (target_id, host, port, tls_policy) of the target this one replaces.
+    replaces: tuple[str, str, int, str] | None = None
 
 
 @dataclass
@@ -413,6 +457,9 @@ class ConnectorRuntime:
     registry_store: TargetRegistryStore | None = None
     target_requests: dict[str, PendingTargetRequest] = field(default_factory=dict)
     failed_approval_attempts: list[float] = field(default_factory=list)
+    # Seconds per target, set by the desktop application. It bounds the TCP connect and
+    # each read and write; other targets keep the caller's default.
+    connect_timeouts: dict[str, int] = field(default_factory=dict)
     # Writes a block of text to the operator's console. Only the launcher sets it,
     # and only with an interactive terminal; without it, page requests are refused.
     approval_notifier: Callable[[str], None] | None = field(default=None, repr=False)
@@ -897,6 +944,18 @@ class ConnectorRuntime:
             self._persist_registry_locked(previous)
         return target
 
+    def rename_company_target(self, target_id: str, display_name: str) -> None:
+        """Change the label only. The destination and its approval are untouched."""
+        name = validate_display_name(display_name)
+        with self.lock:
+            target = self.company_targets.get(target_id)
+            if target is None:
+                raise CompanyTargetOperationError("unknown_company_target", 404)
+            previous = self._registry_state_locked()
+            # A copy replaces the object, so that a failed save rolls the name back.
+            self.company_targets.targets[target_id] = replace(target, display_name=name, updated_at=self._now())
+            self._persist_registry_locked(previous)
+
     def delete_company_target(self, target_id: str) -> None:
         """Remove a target permanently; its identifier can never be reused."""
         with self.lock:
@@ -974,11 +1033,25 @@ class ConnectorRuntime:
             lines.append("               (and %d more)" % (count - len(subjects)))
         return "\n".join(lines)
 
-    def create_target_request(self, session_token: str, body: TargetRequestBody) -> PendingTargetRequest:
+    @staticmethod
+    def _destination(target: CompanyTarget) -> tuple[str, str, int, str]:
+        return (target.target_id, target.host.lower(), target.port, target.tls_policy or TLS_POLICY_CONFIGURED)
+
+    def create_target_request(self, session_token: str, body: TargetRequestBody,
+                              *, replaces: str | None = None) -> PendingTargetRequest:
+        """``replaces`` (desktop application only, never part of a request body) names a
+        saved target that this new one takes the place of once it is confirmed."""
         if self.approval_notifier is None:
             raise CompanyTargetOperationError("approval_console_unavailable", 409)
         previous_addresses = None
         bundle = None
+        replaced = None
+        if replaces is not None:
+            with self.lock:
+                old = self.company_targets.get(replaces)
+                if old is None or body.target_id is not None:
+                    raise CompanyTargetOperationError("unknown_company_target", 404)
+                replaced = self._destination(old)
         if body.target_id is not None:
             # Re-approval of an existing target: nothing about it can be changed here.
             if any(value is not None for value in (body.display_name, body.host, body.port, body.trust, body.ca_pem)):
@@ -1012,8 +1085,11 @@ class ConnectorRuntime:
             tls_policy, bundle = self._requested_trust(body.trust, body.ca_pem)
             target_id = None
             with self.lock:
-                if any(t.host.lower() == host and t.port == port for t in self.company_targets.targets.values()):
+                if any(t.host.lower() == host and t.port == port and t.target_id != replaces
+                       for t in self.company_targets.targets.values()):
                     raise CompanyTargetOperationError("company_target_exists", 409)
+            if replaced is not None and replaced[1:] == (host, port, tls_policy):
+                raise CompanyTargetOperationError("company_target_unchanged", 409)
 
         # DNS only: no connection to the target is made for a request.
         try:
@@ -1041,7 +1117,7 @@ class ConnectorRuntime:
                 target_id=target_id, display_name=display_name, host=host, port=port,
                 tls_policy=tls_policy, addresses=list(snapshot["addresses"]),
                 expires_at=self._now() + TARGET_REQUEST_TTL_SECONDS,
-                reapproval=previous_addresses is not None, bundle=bundle)
+                reapproval=previous_addresses is not None, bundle=bundle, replaces=replaced)
             self.target_requests[request.request_id] = request
 
         try:
@@ -1101,11 +1177,22 @@ class ConnectorRuntime:
                         or current.approval_state not in {"approved", "needs_reapproval"}):
                     raise CompanyTargetOperationError("company_target_changed", 409)
             else:
+                old_id = None
+                if request.replaces is not None:
+                    old = self.company_targets.get(request.replaces[0])
+                    if old is None or self._destination(old) != request.replaces:
+                        raise CompanyTargetOperationError("company_target_changed", 409)
+                    old_id = old.target_id
                 if (request.target_id in self.company_targets.targets
                         or request.target_id in self.deleted_target_ids
-                        or any(t.host.lower() == request.host and t.port == request.port
+                        or any(t.host.lower() == request.host and t.port == request.port and t.target_id != old_id
                                for t in self.company_targets.targets.values())):
                     raise CompanyTargetOperationError("company_target_exists", 409)
+                if old_id is not None:
+                    # One registry write: a failed save restores the old target.
+                    self.deleted_target_ids.add(old_id)
+                    del self.company_targets.targets[old_id]
+                    self._invalidate_target_scopes_locked(old_id)
                 current = self.company_targets.register(CompanyTarget(
                     target_id=request.target_id, display_name=request.display_name,
                     host=request.host, port=request.port, tls_required=True,
@@ -1188,8 +1275,9 @@ class ConnectorRuntime:
 
     # ------------------------------------------------------------------
     # Company MySQL logins are per request. The connector is not a credential
-    # vault: there is no method that stores, reads back, or deletes a user's
-    # MySQL credentials. Callers pass the request's username/password straight to
+    # vault: there is no method here that stores, reads back, or deletes a
+    # user's MySQL credentials (the desktop application's opt-in saved login
+    # lives in release/company_profiles.py). Callers pass the request's username/password straight to
     # connect_company_target_mysql for one operation.
     # ------------------------------------------------------------------
 
@@ -1522,6 +1610,7 @@ class ConnectorRuntime:
     ):
         if not isinstance(destination, CompanyTargetDestination):
             raise ValueError("database_connection_failed")
+        connect_timeout = self.connect_timeouts.get(destination.target_id, connect_timeout)
         if not isinstance(connect_timeout, int) or connect_timeout <= 0:
             raise ValueError("database_connection_failed")
 
@@ -1592,6 +1681,77 @@ class ConnectorRuntime:
                     pass
             code = classify_company_connection_error(exc) if network_step else COMPANY_CONNECTION_FAILED
             raise ValueError(code) from exc
+
+    def probe_company_target(self, target_id: str, *, username: str, password: str) -> dict[str, Any]:
+        """Sign in to an approved target and close, without sending any SQL statement.
+
+        The destination, DNS, TLS and certificate checks are the ones every company
+        connection uses. Each stage is reported as passed only when it completed.
+        Success shows that the server accepted the login over verified TLS, nothing
+        about databases, privileges or read-only enforcement.
+        """
+        passed: list[str] = []
+
+        def result(code: str | None, failed: str | None = None, tls_version: str | None = None) -> dict[str, Any]:
+            return {
+                "ok": code is None, "code": code, "tls_version": tls_version,
+                "stages": [{"stage": stage, "status": "passed" if stage in passed
+                            else "failed" if stage == failed else "not_reached"} for stage in PROBE_STAGES],
+            }
+
+        try:
+            destination = self.resolve_and_validate_approved_company_target(target_id)
+        except (CompanyTargetOperationError, ValueError) as exc:
+            code = str(getattr(exc, "code", exc))
+            return result(code if code in COMPANY_CONNECTION_ERROR_CODES else COMPANY_CONNECTION_FAILED, "dns")
+        passed.append("dns")
+        timeout = self.connect_timeouts.get(target_id, 3)
+        sock = connection = None
+        stage = "trust"
+        try:
+            target = self.company_targets.get(target_id)
+            if target is None or target.host != destination.hostname:
+                return result("target_not_approved", "trust")
+            context = self._company_tls_context(target.tls_policy, ca_path=self.company_tls_ca_path)
+            _require_verified_tls(context)
+            passed.append("trust")
+            stage = "tcp"
+            sock = socket.socket(destination.address_family, socket.SOCK_STREAM)
+            sock.settimeout(timeout)
+            sock.connect((destination.validated_ip, destination.port))
+            passed.append("tcp")
+            stage = "handshake"
+            connection = _ProbeConnection(
+                host=destination.hostname, port=destination.port, user=username, password=password,
+                connect_timeout=timeout, read_timeout=timeout, write_timeout=timeout, autocommit=None,
+                charset="utf8mb4", defer_connect=True, ssl=context)
+            if (getattr(connection, "ctx", None) is not context
+                    or getattr(connection, "_ssl_required", None) is not True):
+                return result(COMPANY_CONNECTION_FAILED, "tls")
+            connection.connect(sock=sock)
+            if connection.tls_version is None:
+                return result(COMPANY_CONNECTION_FAILED, "tls")
+            passed.extend(("handshake", "tls", "authentication"))
+            return result(None, tls_version=connection.tls_version)
+        except Exception as exc:
+            code = classify_company_connection_error(exc) if stage != "trust" else COMPANY_CONNECTION_FAILED
+            if connection is not None:
+                if connection.greeted:
+                    passed.append("handshake")
+                    stage = "tls"
+                    if connection.tls_version is not None:
+                        passed.append("tls")
+                        stage = "authentication"
+                elif code.startswith("tls_"):
+                    stage = "tls"
+            return result(code, stage)
+        finally:
+            for item in (connection, sock):
+                if item is not None:
+                    try:
+                        item.close()
+                    except Exception:
+                        pass
 
     def connect_company_target(self, destination: CompanyTargetDestination, *args, **kwargs):
         return self.connect_company_target_mysql(destination, *args, **kwargs)

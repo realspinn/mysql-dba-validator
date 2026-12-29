@@ -1,5 +1,6 @@
 // The SQL to review: a plain textarea with line numbers. Ctrl/Cmd+Enter runs the review.
 import { useRef, useState } from 'react';
+import { FitText } from '../../shared/FitText';
 
 interface Props {
 	value: string;
@@ -8,9 +9,10 @@ interface Props {
 	running: boolean;
 	note: string;
 	textareaRef?: React.Ref<HTMLTextAreaElement>;
+	onClear: () => void;
 }
 
-export function SqlEditor({ value, onChange, onRun, running, note, textareaRef }: Props) {
+export function SqlEditor({ value, onChange, onRun, running, note, textareaRef, onClear }: Props) {
 	const [copied, setCopied] = useState(false);
 	const gutter = useRef<HTMLDivElement>(null);
 	const lines = value.split('\n').length;
@@ -30,7 +32,7 @@ export function SqlEditor({ value, onChange, onRun, running, note, textareaRef }
 				<span className="toolbar-meta">{lines} {lines === 1 ? 'line' : 'lines'} · {value.length.toLocaleString()} characters</span>
 				<span className="spacer" />
 				<button type="button" className="btn btn-quiet btn-sm" onClick={() => void copy()} disabled={!value}>{copied ? 'Copied' : 'Copy'}</button>
-				<button type="button" className="btn btn-quiet btn-sm" onClick={() => onChange('')} disabled={!value}>Clear</button>
+				<button type="button" className="btn btn-quiet btn-sm" onClick={onClear} disabled={!value}>Clear</button>
 			</div>
 			<div className="editor">
 				<div className="gutter" ref={gutter} aria-hidden="true">
@@ -49,8 +51,7 @@ export function SqlEditor({ value, onChange, onRun, running, note, textareaRef }
 					{running ? 'Reviewing…' : 'Review SQL'}
 				</button>
 				<span className="hint"><kbd>Ctrl</kbd><kbd>Enter</kbd></span>
-				<span className="spacer" />
-				<span className="mode-note">{note}</span>
+				<FitText className="mode-note" text={note} />
 			</div>
 		</div>
 	);

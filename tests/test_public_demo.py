@@ -146,6 +146,10 @@ def test_public_pages_and_assets(public):
 
 
 @pytest.mark.parametrize("method, path", [
+    ("POST", "/api/connector/desktop/session"),
+    ("POST", "/api/connector/desktop/connections"),
+    ("POST", "/api/connector/desktop/credential"),
+    ("POST", "/api/connector/desktop/test"),
     ("POST", "/api/connections/test"),
     ("POST", "/api/connections/discover-databases"),
     ("POST", "/api/evidence"),

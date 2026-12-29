@@ -74,7 +74,7 @@ kbd {
 }
 
 /* ------------------------------------------------------------------ inputs */
-.field { display: grid; gap: 5px; min-width: 0; }
+.field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; min-width: 0; }
 .field > span { color: var(--text-2); font-size: 12px; font-weight: 600; }
 
 input {

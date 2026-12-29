@@ -3,7 +3,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { targetName } from '../api/connector';
 import { PUBLIC_DEMO } from '../shared/environment';
-import { readStored, writeStored } from '../shared/storage';
+import { readStored, removeStored, writeStored } from '../shared/storage';
+import { clearPreferences, DEFAULT_PREFERENCES, readPreferences, savePreferences, type Preferences } from '../shared/preferences';
+import type { Guard } from '../features/settings/CompanyConnector';
+import { SettingsView, type Section } from '../features/settings/SettingsView';
+import { useConfirm } from '../features/settings/useConfirm';
 import { applyThemeChoice, readThemeChoice, saveThemeChoice, type ThemeChoice } from '../shared/theme';
 import { ConnectionProvider, useConnectionContext } from '../features/connection/ConnectionContext';
 import { usableDatabase } from '../features/connection/connectionState';
@@ -23,7 +27,9 @@ import { useSeason } from './useSeason';
 
 // The online demo has no database, so no diagnostics views.
 const VIEWS: View[] = PUBLIC_DEMO ? ['dashboard', 'review'] : ['dashboard', 'review', 'map', 'performance', 'locks'];
+const NAV_VIEWS: View[] = [...VIEWS, 'settings']; // Settings is offered everywhere
 const AMBIENT_KEY = 'mdv-ambient';
+const SPLIT_KEY = 'mdv-review-split';
 
 export function App() {
 	return <ConnectionProvider><Workspace /></ConnectionProvider>;
@@ -33,10 +39,14 @@ function Workspace() {
 	const { state, actions } = useConnectionContext();
 	const review = useReview(actions);
 	const consequenceMap = useConsequenceMap(actions);
-	const [view, setView] = useState<View>('dashboard');
+	const [preferences, setPreferences] = useState(readPreferences);
+	const [view, setView] = useState<View>(preferences.startView);
+	const [section, setSection] = useState<Section>(PUBLIC_DEMO ? 'general' : 'connector');
+	const [confirm, confirmDialog] = useConfirm();
+	const guard = useRef<Guard>({ dirty: false }); // an unsaved connection form
 	const [theme, setTheme] = useState<ThemeChoice>(readThemeChoice);
 	const [ambient, setAmbient] = useState(() => readStored(AMBIENT_KEY) !== 'paused');
-	const [settingsOpen, setSettingsOpen] = useState(false);
+	const [settingsOpen, setSettingsOpen] = useState(preferences.openEvidence);
 	const [focus, setFocus] = useState<FocusRequest | null>(null);
 	const editor = useRef<HTMLTextAreaElement>(null);
 	useHeartbeat(!PUBLIC_DEMO);
@@ -52,8 +62,41 @@ function Workspace() {
 		return () => query.removeEventListener('change', follow);
 	}, [theme]);
 
-	const show = (next: View) => { setView(next); window.scrollTo(0, 0); };
-	const startReview = () => { show('review'); window.requestAnimationFrame(() => editor.current?.focus()); };
+	// Leaving a half-filled connection form is asked about first.
+	const leaving = async () => {
+		if (!guard.current.dirty) return true;
+		if (!await confirm({ title: 'Discard unsaved changes?', text: 'The changes to this connection have not been saved.', action: 'Discard' })) return false;
+		guard.current.dirty = false;
+		return true;
+	};
+	const go = (next: View) => { setView(next); window.scrollTo(0, 0); };
+	const show = (next: View) => { void leaving().then(yes => { if (yes) go(next); }); };
+	const chooseSection = (next: Section) => { if (next !== section) void leaving().then(yes => { if (yes) setSection(next); }); };
+	const manageConnections = () => { setSection('connector'); show('settings'); };
+	const changePreferences = (change: Partial<Preferences>) => {
+		const next = { ...preferences, ...change };
+		setPreferences(next);
+		savePreferences(next);
+		if (change.mapWorkload !== undefined) consequenceMap.setWorkload(change.mapWorkload);
+	};
+	const toggleAmbient = () => { setAmbient(!ambient); writeStored(AMBIENT_KEY, ambient ? 'paused' : 'on'); };
+	const chooseTheme = (choice: ThemeChoice) => { setTheme(choice); saveThemeChoice(choice); };
+	// Preferences only: saved connections, passwords and update versions are not touched.
+	const resetPreferences = () => {
+		clearPreferences();
+		setPreferences(DEFAULT_PREFERENCES);
+		consequenceMap.setWorkload(DEFAULT_PREFERENCES.mapWorkload);
+		chooseTheme('system');
+		removeStored(AMBIENT_KEY);
+		setAmbient(true);
+		removeStored(SPLIT_KEY);
+	};
+	const clearSql = () => {
+		void (preferences.confirmClear ? confirm({ title: 'Clear the SQL editor?', text: 'The SQL in the editor is removed.', action: 'Clear' }) : Promise.resolve(true))
+			.then(yes => { if (yes) review.setSql(''); });
+	};
+	const checkUpdates = PUBLIC_DEMO ? undefined : () => setUpdateCheck(n => n + 1);
+	const startReview = () => { void leaving().then(yes => { if (yes) { go('review'); window.requestAnimationFrame(() => editor.current?.focus()); } }); };
 	const openSettings = () => { setSettingsOpen(true); show('review'); };
 	// The reviewed script, not the editor's current text, is what gets mapped.
 	const openMap = (statement: number) => {
@@ -67,10 +110,10 @@ function Workspace() {
 	return (
 		<div className={'app' + (ambient ? '' : ' ambient-paused')}>
 			<AmbientLight />
-			<Sidebar onCheckUpdates={PUBLIC_DEMO ? undefined : () => setUpdateCheck(n => n + 1)} views={VIEWS} view={view} onView={show} onNewReview={startReview}
+			<Sidebar onCheckUpdates={checkUpdates} views={NAV_VIEWS} view={view} onView={show} onNewReview={startReview}
 				context={where + ' · ' + (database ? 'Database: ' + database : 'Static analysis only')} contextOn={database !== null}
-				theme={theme} onTheme={choice => { setTheme(choice); saveThemeChoice(choice); }}
-				ambient={ambient} onAmbient={() => { setAmbient(!ambient); writeStored(AMBIENT_KEY, ambient ? 'paused' : 'on'); }}
+				theme={theme} onTheme={chooseTheme}
+				ambient={ambient} onAmbient={toggleAmbient}
 				season={season} onSnow={season.toggle} />
 			<main className="main">
 				{season.greeting && (
@@ -90,13 +133,17 @@ function Workspace() {
 					{view === 'dashboard' && <DashboardView review={review} onStart={startReview} onOpenReview={() => show('review')}
 						onOpenStatement={n => { show('review'); setFocus({ n, seq: Date.now() }); }} />}
 					{view === 'review' && <ReviewView review={review} editorRef={editor} settingsOpen={settingsOpen}
-						setSettingsOpen={setSettingsOpen} focus={focus} onMap={PUBLIC_DEMO ? undefined : openMap} />}
+						setSettingsOpen={setSettingsOpen} focus={focus} onManage={manageConnections} onClear={clearSql} onMap={PUBLIC_DEMO ? undefined : openMap} />}
 						{view === 'map' && <ConsequenceMapView store={consequenceMap} onOpenSettings={openSettings}
 							onOpenReview={() => show('review')} />}
 					{view === 'performance' && <SnapshotView kind={PERFORMANCE} onOpenSettings={openSettings} />}
 					{view === 'locks' && <SnapshotView kind={LOCKS} onOpenSettings={openSettings} />}
+					{view === 'settings' && <SettingsView section={section} onSection={chooseSection} preferences={preferences}
+						onPreferences={changePreferences} onReset={resetPreferences} theme={theme} onTheme={chooseTheme}
+						ambient={ambient} onAmbient={toggleAmbient} onCheckUpdates={checkUpdates} confirm={confirm} guard={guard} />}
 				</div>
 			</main>
+			{confirmDialog}
 		</div>
 	);
 }
