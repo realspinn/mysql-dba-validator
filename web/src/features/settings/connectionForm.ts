@@ -36,6 +36,8 @@ export function checkForm(form: ConnectionForm, existing: Connection | null): Fo
 	if (!Number.isInteger(timeout) || timeout < 3 || timeout > 30) errors.timeout = 'Enter 3 to 30 seconds.';
 	if (form.trust === 'bundle' && !form.caFile && existing?.trust !== 'bundle') errors.caFile = 'Choose the CA bundle file (PEM certificates).';
 	if (form.password && !form.username.trim()) errors.username = 'Enter the username for this password.';
-	if (form.remember && !form.password && existing?.saved_login !== 'saved') errors.password = 'Enter the password to save.';
+	// The saved password stays only while the username and destination do.
+	const kept = existing?.saved_login === 'saved' && form.username.trim() === existing.username && !destinationChanged(form, existing);
+	if (form.remember && !form.password && !kept) errors.password = 'Enter the password to save.';
 	return errors;
 }

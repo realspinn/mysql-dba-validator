@@ -61,6 +61,14 @@ test('a form is refused until it is complete', () => {
 	assert.deepEqual(checkForm(formOf(saved), saved), {});
 });
 
+test('a new username or destination needs the password again', () => {
+	const kept = { ...saved, saved_login: 'saved' };
+	const form = { ...formOf(kept), remember: true };
+	assert.deepEqual(checkForm(form, kept), {});
+	for (const change of [{ username: 'other' }, { port: '3307' }])
+		assert.deepEqual(Object.keys(checkForm({ ...form, ...change }, kept)), ['password']);
+});
+
 test('only host, port or trust make a new destination', () => {
 	const form = formOf(saved);
 	assert.equal(destinationChanged({ ...form, name: 'Other', database: 'x', host: 'DB.example.test' }, saved), false);

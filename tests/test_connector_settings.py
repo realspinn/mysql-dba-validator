@@ -325,6 +325,31 @@ def test_a_login_whose_settings_cannot_be_written_is_not_kept(make, monkeypatch)
     assert not app.vault.entries
 
 
+def test_a_saved_login_is_filled_in_without_growing_non_ascii_sql(make):
+    app = make()
+    target = app.add()
+    app.save_login(target)
+    sql = "SELECT '" + "\u00e9" * 1000 + "'"
+    refused, sent = app.desktop._fill_saved_login(
+        "POST", f"/company/targets/{target}/validate",
+        {"origin": ORIGIN, "authorization": "Bearer " + app.token},
+        json.dumps({"saved_login": True, "sql": sql}, ensure_ascii=False).encode("utf-8"))
+    assert refused is None and sql.encode("utf-8") in sent and json.loads(sent)["password"] == PASSWORD
+
+
+def test_a_result_for_a_login_changed_during_the_test_is_not_kept(make, monkeypatch):
+    app = make()
+    target = app.add()
+
+    def probe(self, target_id, **login):
+        app.save_login(target_id, username="other")
+        return {"ok": True, "code": None, "tls_version": "TLSv1.3", "stages": []}
+
+    monkeypatch.setattr(server.ConnectorRuntime, "probe_company_target", probe)
+    answer = app.post("/desktop/test", {"target_id": target, "username": "analyst", "password": PASSWORD})
+    assert answer.status_code == 200 and app.connections()[target]["last_test"] is None
+
+
 def test_logins_left_by_a_console_removal_are_deleted_at_the_next_start(make):
     vault = Vault()
     app = make(vault)

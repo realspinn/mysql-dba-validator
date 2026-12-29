@@ -19,6 +19,7 @@ export function useConfirm(): [Confirm, React.ReactNode] {
 	const close = (yes: boolean) => {
 		answer.current(yes);
 		answer.current = () => undefined;
+		dialog.current?.close(); // puts the focus back where it was
 		setOpen(null);
 	};
 

@@ -268,6 +268,7 @@ function Form({ editing, data, confirm, guard, onClose, onDone }: {
 	const [saving, setSaving] = useState(false);
 	const [reveal, setReveal] = useState(false);
 	const alive = useRef(true);
+	const leftover = useRef(false); // the old saved password could not be deleted
 	useEffect(() => { alive.current = true; return () => { alive.current = false; guard.current.dirty = false; }; }, [guard]);
 
 	const set = (change: Partial<ConnectionForm>) => {
@@ -289,7 +290,10 @@ function Form({ editing, data, confirm, guard, onClose, onDone }: {
 			await new Promise(resolve => window.setTimeout(resolve, DECISION_POLL_MS));
 			const decision = await connector.desktopDecision(token, requestId);
 			if (decision.status === 'awaiting_approval') continue;
-			if (decision.status === 'approved') return String(decision.target_id);
+			if (decision.status === 'approved') {
+				leftover.current = decision.warning === 'secure_store_delete_failed';
+				return String(decision.target_id);
+			}
 			if (decision.status === 'declined') return null;
 			const code = typeof decision.error_code === 'string' ? decision.error_code : '';
 			throw new RequestError(CONNECTOR_ERROR_MESSAGES[code] ?? 'The request did not complete.');
@@ -327,14 +331,16 @@ function Form({ editing, data, confirm, guard, onClose, onDone }: {
 			const store = data.secureStore && form.remember && form.password !== '';
 			if (store) await connector.saveCredential(token, targetId, form);
 			const lost = !store && (loginDropped || (moved && existing?.saved_login === 'saved'));
-			await onDone(status('Connection saved.' + (lost ? ' The earlier saved password no longer applies and was deleted.' : ''), 'success'));
+			await onDone(leftover.current
+				? status('Connection saved, but the old saved password could not be deleted. Restart the application to delete it.', 'error')
+				: status('Connection saved.' + (lost ? ' The earlier saved password no longer applies and was deleted.' : ''), 'success'));
 		} catch (error) {
 			const text = errorText(error, 'The connection was not saved.');
 			if (moved) {
 				// The server is approved, the rest is not saved: keep editing that connection.
 				const list = await connector.listConnections(token).catch(() => null);
 				const now = list?.connections.find(c => c.target_id === targetId);
-				if (now) setExisting(now);
+				if (now) { setExisting(now); setForm(typed => ({ ...typed, caFile: null })); } // the bundle is stored already
 				setMessage(status('The server was approved, but not everything was saved. ' + text, 'error'));
 			} else setMessage(status(text, 'error'));
 		} finally {

@@ -63,8 +63,9 @@ The program folder is never written to. Per-user data lives in:
         logs\backend.log         the Console edition's log, replaced on each start
         webview\                 the window's saved settings (theme and layout)
 MySQL usernames and passwords typed for a review are used for that request
-only. A company login is kept only if you choose to save it, in Windows
-Credential Manager. It is never written to these files or the logs.
+only. A saved company connection keeps its username in company-profiles.json.
+Its password is kept only if you choose to save it, in Windows Credential
+Manager. Passwords are never written to these files or the logs.
 
 Update notice: once per start, the web app asks GitHub
 (api.github.com) for the latest official release, and the page shows a

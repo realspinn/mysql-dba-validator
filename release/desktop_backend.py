@@ -79,11 +79,16 @@ def run(token: str, app_data: Path, private_environment: Sequence[str] = ()) -> 
     os.environ["MDV_DESKTOP"] = "1"
 
     import uvicorn
+
+    from backend import update_check, update_download
     from backend.main import app
     from release.desktop_connector import DesktopConnector
 
     sock = listening_socket()
     guarded = DesktopConnector(app, origin=f"http://127.0.0.1:{sock.getsockname()[1]}")
+    # Local only. The update check does this too, but it can be switched off in Settings.
+    if update_check.in_app_download_supported():
+        update_download.remove_installed_downloads()
     server = uvicorn.Server(uvicorn.Config(TokenGuard(guarded, token), log_level="info", proxy_headers=False,
                                            timeout_graceful_shutdown=SHUTDOWN_TIMEOUT_SECONDS))
     # The window can install an update: the backend then stops so files can be replaced.

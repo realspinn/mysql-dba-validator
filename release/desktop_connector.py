@@ -151,6 +151,7 @@ class DesktopConnector:
         # is saved for a connection that is being removed.
         self._change = threading.RLock()
         self._testing = threading.Lock()
+        self._revisions: dict[str, int] = {}  # settings and login changes, per connection
         self._start()
 
     def _start(self) -> None:
@@ -169,7 +170,10 @@ class DesktopConnector:
                 company_tls_ca_path=ca_path, registry_store=TargetRegistryStore(path))
             runtime.load_registry()
             self.registry_path = Path(path)
-            self.profiles = ProfileStore(self.registry_path.with_name("company-profiles.json"))
+            # One settings file per registry, as each registry has its own lock.
+            self.profiles = ProfileStore(self.registry_path.with_name(
+                "company-profiles.json" if self.registry_path.name == "connector-targets.json"
+                else self.registry_path.stem + ".company-profiles.json"))
             for target_id in runtime.company_targets.targets:
                 runtime.connect_timeouts[target_id] = self.profiles.get(target_id)["connect_timeout"]
         except RegistryError as error:
@@ -275,13 +279,19 @@ class DesktopConnector:
     def _credential_name(self, target_id: str) -> str:
         return credential_name(self.registry_path, target_id)
 
-    def _forget(self, target_id: str, *, quietly: bool = False) -> None:
+    def _changed(self, target_id: str) -> None:
+        self._revisions[target_id] = self._revisions.get(target_id, 0) + 1
+
+    def _forget(self, target_id: str, *, quietly: bool = False) -> bool:
+        self._changed(target_id)
         try:
             self.credentials.delete(self._credential_name(target_id))
         except CredentialStoreError as error:
             if not quietly:
                 raise
             logger.warning("saved login not removed (%s)", error)
+            return False
+        return True
 
     def _saved_login(self, target_id: str) -> tuple[str, str]:
         """The login saved for exactly this approved destination, else an error."""
@@ -324,7 +334,11 @@ class DesktopConnector:
             return (409, str(error)), body
         except CompanyTargetOperationError as error:
             return (error.status_code, error.code), body
-        return None, json.dumps(data).encode("utf-8")
+        # Not ASCII-escaped, which could push accepted SQL over the request size limit.
+        try:
+            return None, json.dumps(data, ensure_ascii=False).encode("utf-8")
+        except UnicodeEncodeError:  # a lone surrogate: leave it escaped for the route to judge
+            return None, json.dumps(data).encode("utf-8")
 
     # ------------------------------------------------------------------ saved connections
 
@@ -387,6 +401,8 @@ class DesktopConnector:
                 if entry is not None and entry.get("username") != username:
                     self._forget(body.target_id)
                     login_dropped = True
+            if any(before[key] != value for key, value in changes.items()):
+                self._changed(body.target_id)
             self.profiles.update(body.target_id, **changes)
             self.runtime.connect_timeouts[body.target_id] = body.connect_timeout
         return {"status": "ok", "login_dropped": login_dropped}
@@ -400,6 +416,7 @@ class DesktopConnector:
             if not self.runtime.is_company_target_approved(body.target_id):
                 raise CompanyTargetOperationError("company_target_not_approved", 409)
             name = self._credential_name(body.target_id)
+            self._changed(body.target_id)
             self.credentials.set(name, {
                 "username": username, "password": password,
                 "host": target.host, "port": target.port, "tls_policy": target.tls_policy})
@@ -412,6 +429,7 @@ class DesktopConnector:
 
     def _test(self, data: dict) -> dict:
         target_id = str(data.get("target_id", ""))
+        revision = self._revisions.get(target_id, 0)
         if data.get("saved_login") is True and set(data) == {"target_id", "saved_login"}:
             username, password = self._saved_login(target_id)
         else:
@@ -432,7 +450,8 @@ class DesktopConnector:
             self._testing.release()
         record = {"at": int(time.time()), **outcome}
         with self._change:
-            if self.runtime.get_company_target(target_id) is not None:
+            # A result for settings or a login that have since changed is shown, not kept.
+            if self.runtime.get_company_target(target_id) is not None and self._revisions.get(target_id, 0) == revision:
                 try:
                     self.profiles.update(target_id, last_test=record)
                 except CredentialStoreError as error:
@@ -615,13 +634,16 @@ class DesktopConnector:
                 kept = self.profiles.get(replaces.target_id) if replaces else None
                 target_id = self.runtime.confirm_target_request(token, request.request_id, request.code).target_id
                 if request.reapproval:
+                    self._changed(target_id)
                     try:
                         self.profiles.update(target_id, last_test=None)  # it was about the old addresses
                     except CredentialStoreError as error:
                         logger.warning("old test result not cleared (%s)", error)
                 if replaces:
                     # The new destination is saved; the old login and settings go with the old one.
-                    self._forget(replaces.target_id, quietly=True)
+                    if not self._forget(replaces.target_id, quietly=True):
+                        # Tried again at the next start, which deletes logins of retired ids.
+                        self._decisions[request.request_id]["warning"] = "secure_store_delete_failed"
                     try:
                         self.profiles.update(target_id, **{**kept, "last_test": None})
                         self.profiles.remove(replaces.target_id)

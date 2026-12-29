@@ -41,10 +41,13 @@ export function useConnection() {
 		const target = s.targets.find(t => t.target_id === targetId) ?? null;
 		const login = s.target?.target_id !== target?.target_id ? { username: '', password: '' } : {};
 		// A saved login belongs to this target: its username is shown, its password stays in Windows.
-		const savedLogin = target?.saved_login === 'saved';
+		// A password typed for this same target stays in charge.
+		const typed = s.target?.target_id === target?.target_id && s.password !== '';
+		const savedLogin = target?.saved_login === 'saved' && !typed;
+		const stored = savedLogin && target?.username ? { username: target.username, password: '' } : {};
 		const username = s.target?.target_id !== target?.target_id && target?.username ? { username: target.username } : {};
 		update({
-			target, ...login, ...username, savedLogin, ...clearedDiscovery, busy: null, reapprovable: false,
+			target, ...login, ...username, ...stored, savedLogin, ...clearedDiscovery, busy: null, reapprovable: false,
 			connectionStatus: status(!target ? LOCAL_START : savedLogin ? 'A saved login is available. Discover databases to use it.'
 				: 'Enter your MySQL username and password, then discover databases.'),
 		});
@@ -109,7 +112,7 @@ export function useConnection() {
 			// Its settings may have changed. A saved login that is gone, or a username that
 			// changed with it, ends what was discovered with it.
 			if (s.savedLogin && (current.saved_login !== 'saved' || current.username !== s.username))
-				update({ target: current, savedLogin: false, username: '', password: '', ...clearedDiscovery, connectionStatus: status('The saved login changed. Enter your login again.') });
+				update({ target: current, savedLogin: false, username: '', password: '', busy: null, ...clearedDiscovery, connectionStatus: status('The saved login changed. Enter your login again.') });
 			else {
 				// Only a login saved since the last read is taken up, so Disconnect stays done.
 				const newlySaved = current.saved_login === 'saved' && s.target!.saved_login !== 'saved';

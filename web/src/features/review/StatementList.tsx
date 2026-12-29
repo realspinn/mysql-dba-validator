@@ -2,7 +2,6 @@
 // result, score reasoning, database evidence, plan and index assessment, and
 // optimization advice.
 import { useEffect, useState } from 'react';
-import { readPreferences } from '../../shared/preferences';
 import type { Factor, Statement } from '../../types/review';
 import {
 	checklistText, evidenceView, factorLabel, keyFinding, metadataSummary, OPTIMIZATION_RULES,
@@ -12,10 +11,10 @@ import {
 export interface FocusRequest { n: number; seq: number }
 let lastFocusSeq = 0;
 
-export function StatementList({ statements, focus, onMap }: { statements: Statement[]; focus: FocusRequest | null; onMap?: (statement: number) => void }) {
+export function StatementList({ statements, focus, expandAll, onMap }: { statements: Statement[]; focus: FocusRequest | null; expandAll: boolean; onMap?: (statement: number) => void }) {
 	// Several can be open at once, to compare statements; a single statement starts open.
 	const [open, setOpen] = useState<ReadonlySet<number>>(() => new Set(statements.length === 1 ? [1]
-		: readPreferences().expandStatements ? statements.map((_, i) => i + 1) : []));
+		: expandAll ? statements.map((_, i) => i + 1) : []));
 	const toggle = (n: number) => setOpen(now => {
 		const next = new Set(now);
 		if (!next.delete(n)) next.add(n);

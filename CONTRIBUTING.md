@@ -178,7 +178,8 @@ Some changes look small but remove a safety property:
   or approving targets over HTTP.
 - Storing credentials on disk, in the registry, in browser storage, logs, URLs,
   error messages or responses. The one exception is the Windows application's
-  opt-in entry in Windows Credential Manager (`release/company_profiles.py`).
+  opt-in entry in Windows Credential Manager (`release/company_profiles.py`);
+  the username of a saved connection is also kept in its settings file.
 - Reporting evidence that was not collected, or treating missing evidence as
   a sign that SQL is safe.
 

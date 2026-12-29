@@ -70,7 +70,7 @@ function Workspace() {
 		return true;
 	};
 	const go = (next: View) => { setView(next); window.scrollTo(0, 0); };
-	const show = (next: View) => { void leaving().then(yes => { if (yes) go(next); }); };
+	const show = (next: View) => { if (next !== view) void leaving().then(yes => { if (yes) go(next); }); };
 	const chooseSection = (next: Section) => { if (next !== section) void leaving().then(yes => { if (yes) setSection(next); }); };
 	const manageConnections = () => { setSection('connector'); show('settings'); };
 	const changePreferences = (change: Partial<Preferences>) => {
@@ -133,7 +133,7 @@ function Workspace() {
 					{view === 'dashboard' && <DashboardView review={review} onStart={startReview} onOpenReview={() => show('review')}
 						onOpenStatement={n => { show('review'); setFocus({ n, seq: Date.now() }); }} />}
 					{view === 'review' && <ReviewView review={review} editorRef={editor} settingsOpen={settingsOpen}
-						setSettingsOpen={setSettingsOpen} focus={focus} onManage={manageConnections} onClear={clearSql} onMap={PUBLIC_DEMO ? undefined : openMap} />}
+						setSettingsOpen={setSettingsOpen} focus={focus} expandStatements={preferences.expandStatements} onManage={manageConnections} onClear={clearSql} onMap={PUBLIC_DEMO ? undefined : openMap} />}
 						{view === 'map' && <ConsequenceMapView store={consequenceMap} onOpenSettings={openSettings}
 							onOpenReview={() => show('review')} />}
 					{view === 'performance' && <SnapshotView kind={PERFORMANCE} onOpenSettings={openSettings} />}
