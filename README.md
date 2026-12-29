@@ -20,7 +20,11 @@ It supports DBA judgement; it does **not** guarantee that SQL is safe.
 
 *Dashboard: the same review at a glance.*
 
-Both screenshots show made-up SQL reviewed with static analysis only, without a database login.
+![Settings, Company Connector: a made-up reporting server marked Production and in use, with the result of a passed connection test listing DNS, certificates, TCP, handshake, TLS and sign-in](docs/images/validator-settings.png)
+
+*Settings: a company connection and the result of its test.*
+
+The review and dashboard screenshots show made-up SQL reviewed with static analysis only, without a database login.
 
 ## What it does
 

@@ -123,6 +123,7 @@ nav { display: grid; gap: 2px; }
 
 .page-head h1 { margin: 0; font: 650 26px/1.15 var(--font-display); letter-spacing: -.02em; }
 .page-head p { margin: 5px 0 0; color: var(--text-2); }
+.page-head > :first-child { flex: 1 1 320px; min-width: 0; } /* the title wraps before the context bar does */
 
 .context {
 	display: flex;

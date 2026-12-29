@@ -89,6 +89,12 @@ function DesktopConnections({ confirm, guard }: { confirm: Confirm; guard: React
 		setMessage(outcome);
 	}, 'The connection was not removed.');
 
+	const reapprove = (c: Connection) => run('reapprove', async () => {
+		setMessage(status('Answer the Windows confirmation box. It may be behind this window.'));
+		await actions.reapproveTarget(c.target_id);
+		setMessage(actions.read().requestStatus);
+	}, 'The new addresses were not approved.');
+
 	const test = (c: Connection, login: { username: string; password: string; saved?: boolean }) => {
 		setTesting(null);
 		void run('test:' + c.target_id, async now => {
@@ -157,6 +163,9 @@ function DesktopConnections({ confirm, guard }: { confirm: Confirm; guard: React
 					const inUse = s.target?.target_id === c.target_id;
 					const approved = c.approval_state === 'approved';
 					const working = busy === 'test:' + c.target_id;
+					// The server's addresses no longer match the approved ones.
+					const moved = c.approval_state === 'needs_reapproval' || c.last_test?.code === 'dns_identity_mismatch'
+						|| (inUse && s.reapprovable);
 					return (
 						<li key={c.target_id}>
 							<div className="connection-head">
@@ -175,6 +184,8 @@ function DesktopConnections({ confirm, guard }: { confirm: Confirm; guard: React
 									onClick={() => { actions.selectTarget(c.target_id); setMessage(status('Reviews now use ' + targetName(c) + '.', 'success')); }}>Use</button>
 								<button type="button" className="btn btn-secondary btn-sm" disabled={!approved || busy !== null} aria-busy={working}
 									onClick={() => c.saved_login === 'saved' ? test(c, { username: '', password: '', saved: true }) : setTesting(testing === c.target_id ? null : c.target_id)}>Test</button>
+								{moved && <button type="button" className="btn btn-secondary btn-sm" disabled={busy !== null || s.requestBusy}
+									onClick={() => void reapprove(c)}>Approve new addresses</button>}
 								<button type="button" className="btn btn-quiet btn-sm" onClick={() => void open({ existing: c, start: formOf(c) })}>Edit</button>
 								<button type="button" className="btn btn-quiet btn-sm"
 									onClick={() => void open({ existing: null, start: { ...formOf(c), name: (targetName(c) + ' copy').slice(0, 64), username: c.username } })}>Duplicate</button>

@@ -110,7 +110,11 @@ export function useConnection() {
 			// changed with it, ends what was discovered with it.
 			if (s.savedLogin && (current.saved_login !== 'saved' || current.username !== s.username))
 				update({ target: current, savedLogin: false, username: '', password: '', ...clearedDiscovery, connectionStatus: status('The saved login changed. Enter your login again.') });
-			else update({ target: current, savedLogin: s.savedLogin || (s.password === '' && current.saved_login === 'saved' && current.username === (s.username || current.username)), username: s.username || (current.username ?? '') });
+			else {
+				// Only a login saved since the last read is taken up, so Disconnect stays done.
+				const newlySaved = current.saved_login === 'saved' && s.target!.saved_login !== 'saved';
+				update({ target: current, savedLogin: s.savedLogin || (newlySaved && s.password === '' && current.username === (s.username || current.username)), username: s.username || (current.username ?? '') });
+			}
 		} else if (!s.target && preferred && !s.username && !s.password && !s.rememberedTargetId) selectTarget(preferred.target_id);
 		else if (!s.target && s.rememberedTargetId) {
 			// After re-pairing: reselect the previous target only if still approved.
@@ -300,6 +304,18 @@ export function useConnection() {
 		}
 	}, [askDesktop, connectorFailed, update]);
 
+	// Desktop: approve the addresses a saved server has now, keeping its id, settings and login.
+	const reapproveTarget = useCallback(async (targetId: string) => {
+		update({ requestBusy: true });
+		try {
+			await askDesktop(requireSession(), 'add', { target_id: targetId });
+		} catch (error) {
+			update({ requestStatus: status(connectorFailed(error) || 'The new addresses were not approved.', 'error') });
+		} finally {
+			update({ requestBusy: false });
+		}
+	}, [askDesktop, connectorFailed, update]);
+
 	// The page only asks: the connector shows the exact request and a one-time code in
 	// its own window, and only that code approves it. No MySQL login is part of it.
 	const requestTarget = useCallback(async (details: NewTarget | 'reapprove') => {
@@ -376,10 +392,10 @@ export function useConnection() {
 
 	const actions = useMemo(() => ({
 		selectTarget: (id: string) => { update({ rememberedTargetId: null }); selectTarget(id); },
-		pair, unpair, reconnect, removeTarget, loadTargets, disconnect, setLogin, connect, selectDatabase, requestTarget, confirmTarget, withTarget,
+		pair, unpair, reconnect, removeTarget, reapproveTarget, loadTargets, disconnect, setLogin, connect, selectDatabase, requestTarget, confirmTarget, withTarget,
 		closeRequest: () => update({ targetRequest: null }),
 		read: () => ref.current,
-	}), [pair, unpair, reconnect, removeTarget, loadTargets, disconnect, setLogin, connect, selectDatabase, requestTarget, confirmTarget, withTarget, selectTarget, update]);
+	}), [pair, unpair, reconnect, removeTarget, reapproveTarget, loadTargets, disconnect, setLogin, connect, selectDatabase, requestTarget, confirmTarget, withTarget, selectTarget, update]);
 
 	return { state, actions };
 }

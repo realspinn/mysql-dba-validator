@@ -46,7 +46,7 @@ How the components and request flows fit together is described in
   saved for: editing the host, port or certificate trust discards it. Any other
   program running as your Windows user can read Credential Manager entries, so
   do not save a password on a shared or untrusted account. Uninstalling keeps
-  your data and saved logins; to remove a login, use **Forget saved login** or
+  your data and saved logins; to remove a login, use **Delete saved password** or
   **Remove** first, or delete the `MySQLDBAValidator/company/...` entries in
   Windows Credential Manager.
 - The optional historical schema workload routes (web app and connector) read

@@ -298,6 +298,33 @@ def test_a_login_saved_while_its_connection_is_being_removed_is_not_left_behind(
     assert saved == [404] and not app.vault.entries
 
 
+def test_new_addresses_can_be_approved_without_losing_settings_or_login(make, monkeypatch):
+    app = make()
+    target = app.add()
+    app.profile(target, environment="Production")
+    app.save_login(target)
+    monkeypatch.setattr(server.socket, "getaddrinfo",
+                        lambda *a, **k: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.20.30.41", 0))])
+    answer = app.decide("/desktop/add", {"target_id": target})
+    assert (answer["status"], answer["target_id"]) == ("approved", target)
+    row = app.connections()[target]
+    assert row["addresses"] == ["10.20.30.41"] and row["approval_state"] == "approved"
+    assert (row["environment"], row["username"], row["saved_login"]) == ("Production", "analyst", "saved")
+    assert "Approve the new addresses" in app.box.shown[-1]
+
+
+def test_a_login_whose_settings_cannot_be_written_is_not_kept(make, monkeypatch):
+    app = make()
+    target = app.add()
+
+    def refuse(*args, **kwargs):
+        raise CredentialStoreError("profiles_unreadable")
+
+    monkeypatch.setattr(app.desktop.profiles, "update", refuse)
+    assert app.save_login(target).status_code >= 400
+    assert not app.vault.entries
+
+
 def test_logins_left_by_a_console_removal_are_deleted_at_the_next_start(make):
     vault = Vault()
     app = make(vault)

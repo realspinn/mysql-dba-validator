@@ -399,10 +399,15 @@ class DesktopConnector:
             target = self._target(body.target_id)
             if not self.runtime.is_company_target_approved(body.target_id):
                 raise CompanyTargetOperationError("company_target_not_approved", 409)
-            self.credentials.set(self._credential_name(body.target_id), {
+            name = self._credential_name(body.target_id)
+            self.credentials.set(name, {
                 "username": username, "password": password,
                 "host": target.host, "port": target.port, "tls_policy": target.tls_policy})
-            self.profiles.update(body.target_id, username=username, last_test=None)
+            try:
+                self.profiles.update(body.target_id, username=username, last_test=None)
+            except CredentialStoreError:
+                self.credentials.delete(name)  # "not saved" must be true
+                raise
         return {"status": "ok"}
 
     def _test(self, data: dict) -> dict:
@@ -609,6 +614,11 @@ class DesktopConnector:
             with self._change:
                 kept = self.profiles.get(replaces.target_id) if replaces else None
                 target_id = self.runtime.confirm_target_request(token, request.request_id, request.code).target_id
+                if request.reapproval:
+                    try:
+                        self.profiles.update(target_id, last_test=None)  # it was about the old addresses
+                    except CredentialStoreError as error:
+                        logger.warning("old test result not cleared (%s)", error)
                 if replaces:
                     # The new destination is saved; the old login and settings go with the old one.
                     self._forget(replaces.target_id, quietly=True)

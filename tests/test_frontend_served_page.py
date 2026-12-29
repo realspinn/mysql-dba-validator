@@ -541,3 +541,9 @@ def test_the_online_demo_never_reaches_connection_or_diagnostics_code():
     assert "{PUBLIC_DEMO\n\t\t\t\t\t\t? <p className=\"panel demo-note\">" in review
     assert "const body: Json = PUBLIC_DEMO || !login ? { sql } : { sql, ...server(login) };" in LOCAL
     assert "if (!PUBLIC_DEMO && login && database) body.database = database;" in LOCAL
+
+
+def test_the_windows_application_offers_to_approve_new_addresses():
+    settings = source("features/settings/CompanyConnector.tsx")
+    assert "c.approval_state === 'needs_reapproval' || c.last_test?.code === 'dns_identity_mismatch'" in settings
+    assert settings.count("actions.reapproveTarget(c.target_id)") == 1 and "Approve new addresses" in settings

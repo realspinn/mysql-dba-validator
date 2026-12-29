@@ -382,7 +382,7 @@ is needed.
 
 | Failed at, or message | Check |
 |---|---|
-| DNS lookup | The name resolves on this network or VPN, and still to the approved addresses. If the server moved, edit the connection and approve the new addresses. |
+| DNS lookup | The name resolves on this network or VPN, and still to the approved addresses. If the server moved, choose **Approve new addresses** on the connection (test it first if the button is not shown). |
 | Trusted certificates | The CA bundle still exists and is unchanged. |
 | TCP connection | VPN, firewall, port, and that MySQL listens there. |
 | Server handshake | The port belongs to MySQL, and the server is not blocking this host. |
