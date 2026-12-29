@@ -528,6 +528,10 @@ class FakeMySQL:
                 self.after_login.append(payload)
 
     def close(self):
+        try:
+            self.listener.shutdown(socket.SHUT_RDWR)  # Linux: close alone leaves accept() listening
+        except OSError:
+            pass  # Windows and macOS refuse this on a listening socket
         self.listener.close()
         self.thread.join(10)
 
