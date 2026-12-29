@@ -267,7 +267,6 @@ def desktop_checks(app_dir: Path, exe: Path, env: dict, cwd: Path, data: Path, v
             "sql": "SELECT 1", "host": "127.0.0.1", "port": 3306, "username": "smoke_fake_user",
             "password": SECRET, "database": "smoke_fake_db"})
         check("desktop window: a request carrying a login is answered", status == 200, status)
-        company_connector_checks(window, engines, data)
         check("desktop window: the page's own requests are accepted (Origin reaches the backend)",
               window.fetch("POST", "/api/heartbeat")[0] == 204)
         pids = engines()
@@ -334,6 +333,22 @@ def desktop_checks(app_dir: Path, exe: Path, env: dict, cwd: Path, data: Path, v
 
 
 COLD_STARTS = 8
+
+
+def desktop_company_checks(app_dir: Path, exe: Path, env: dict, cwd: Path, work: Path) -> None:
+    """In its own data folder: it adds a target, and the other checks compare the registry."""
+    root = work / "Company Data"
+    root.mkdir()
+    window = desktop_probe.Window(exe, {**env, "LOCALAPPDATA": str(root)}, cwd)
+    try:
+        if check("desktop window starts for the company connector", window.wait_ready(), window.proc.poll()):
+            company_connector_checks(
+                window, lambda: desktop_probe.process_ids(app_dir, "MySQL-DBA-Validator Console.exe"),
+                root / "MySQLDBAValidator")
+        window.close()
+    finally:
+        window.kill()
+        wait_until(lambda: not desktop_probe.process_ids(app_dir, "MySQL-DBA-Validator Console.exe"), 20)
 
 
 def desktop_startup_checks(app_dir: Path, exe: Path, env: dict, cwd: Path, data: Path) -> None:
@@ -502,19 +517,13 @@ def desktop_outside_world(app_dir: Path, exe: Path, env: dict, cwd: Path) -> Non
         check("Console edition starts beside the desktop window's data", connector.wait_ready(), connector.output()[-800:])
         window = desktop_probe.Window(exe, env, cwd)
         check("desktop window starts while the Console edition runs", window.wait_ready(), window.proc.poll())
-        # The page's own cross-origin requests: CORS, the CSP and Chromium's rules for
-        # requests to this computer all apply, as when a user presses Pair.
-        try:
-            paired = window.evaluate(
-                f"fetch('{CONNECTOR}/pair', {{method: 'POST', headers: {{'Content-Type': 'application/json'}}, "
-                f"body: JSON.stringify({{pairing_token: {json.dumps(connector.pairing_code())}}})}})"
-                ".then(async r => { const answer = await r.json(); return fetch("
-                f"'{CONNECTOR}/company/targets', {{headers: {{Authorization: 'Bearer ' + answer.session_token}}}})"
-                ".then(async t => [r.status, t.status, await t.text()]) }).catch(e => ['blocked', String(e)])", 30)
-        except OSError as error:
-            paired = ["no answer", str(error)]
-        check("desktop window: pairs with the connector and lists the approved target",
-              paired[:2] == [200, 200] and "t-dns" in paired[2], str(paired)[:300])
+        # One connector per registry: the Console has it, so the window's stays off and
+        # the window cannot reach the Console's either.
+        status, answer = window.fetch("POST", "/api/connector/desktop/session", {})
+        check("desktop window: says the company connector is in use by the Console edition",
+              status == 503 and answer.get("error_code") == "connector_in_use", (status, answer))
+        reached = window.evaluate(f"fetch('{CONNECTOR}/health').then(r => 'reached', () => 'blocked')", 30)
+        check("desktop window: the page cannot call the Console's connector port", reached == "blocked", reached)
 
         before = desktop_probe.browser_process_ids()
         window.evaluate("window.open('https://example.com/'), 1")
@@ -754,6 +763,7 @@ def main() -> int:
 
     # ------------------------------------------------------------------ desktop window
     desktop_checks(app_dir, windowed_exe, env, cwd, data, version)
+    desktop_company_checks(app_dir, windowed_exe, env, cwd, work)
     desktop_startup_checks(app_dir, windowed_exe, env, cwd, data)
     database_evidence_checks(windowed_exe, env, cwd, work)
     desktop_outside_world(app_dir, windowed_exe, env, cwd)
@@ -766,7 +776,8 @@ def main() -> int:
     desktop_files = {"desktop-version.txt", "logs/desktop.log", "logs/window.log"}
     others = {f for f in files if f not in desktop_files and not f.startswith("webview/")}
     check("app data contains only the registry, the logs and the window's own files",
-          others <= {"connector-targets.json", "logs/backend.log"} and "logs/backend.log" in others, sorted(others))
+          others <= {"connector-targets.json", "connector-targets.json.lock", "logs/backend.log"}
+          and "logs/backend.log" in others, sorted(others))
     reg_text = registry.read_text(encoding="utf-8")
     check("registry is valid JSON with the target intact after kill",
           json.loads(reg_text)["kind"] and "t-dns" in reg_text and registry.read_bytes() == registry_before)

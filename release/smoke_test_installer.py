@@ -61,7 +61,7 @@ def user_files(data: Path) -> dict[str, str]:
     """The user's data, except the backend log, which every start of the app replaces."""
     # Not the program's own files: its logs, and the window's WebView2 profile, which the
     # engine rewrites and keeps locked while it runs.
-    own = {"logs/backend.log", "logs/desktop.log", "logs/window.log", "desktop-version.txt"}
+    own = {"logs/backend.log", "logs/desktop.log", "logs/window.log", "desktop-version.txt", "connector-targets.json.lock"}
     files = (p for p in sorted(data.rglob("*")) if p.is_file())
     return {name: sha256(p) for p in files
             if (name := p.relative_to(data).as_posix()) not in own and not name.startswith("webview/")}
