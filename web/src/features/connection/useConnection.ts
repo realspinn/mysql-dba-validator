@@ -26,6 +26,7 @@ export function useConnection() {
 	const [state, setState] = useState<ConnectionState>(initialConnection);
 	const ref = useRef(state);
 	const timers = useRef<number[]>([]);
+	const defaultApplied = useRef(false); // the default connection is chosen at start-up only
 	const update = useCallback((change: Partial<ConnectionState>) => {
 		ref.current = { ...ref.current, ...change };
 		setState(ref.current);
@@ -39,9 +40,16 @@ export function useConnection() {
 		const s = ref.current;
 		const target = s.targets.find(t => t.target_id === targetId) ?? null;
 		const login = s.target?.target_id !== target?.target_id ? { username: '', password: '' } : {};
+		// A saved login belongs to this target: its username is shown, its password stays in Windows.
+		// A password typed for this same target stays in charge.
+		const typed = s.target?.target_id === target?.target_id && s.password !== '';
+		const savedLogin = target?.saved_login === 'saved' && !typed;
+		const stored = savedLogin && target?.username ? { username: target.username, password: '' } : {};
+		const username = s.target?.target_id !== target?.target_id && target?.username ? { username: target.username } : {};
 		update({
-			target, ...login, ...clearedDiscovery, busy: null, reapprovable: false,
-			connectionStatus: status(target ? 'Enter your MySQL username and password, then discover databases.' : LOCAL_START),
+			target, ...login, ...username, ...stored, savedLogin, ...clearedDiscovery, busy: null, reapprovable: false,
+			connectionStatus: status(!target ? LOCAL_START : savedLogin ? 'A saved login is available. Discover databases to use it.'
+				: 'Enter your MySQL username and password, then discover databases.'),
 		});
 	}, [update]);
 
@@ -58,7 +66,7 @@ export function useConnection() {
 				targetRequest: null, reapprovable: false, targets: [], savedTargets: [], requestBusy: false,
 				rememberedTargetId: s.target ? s.target.target_id : s.rememberedTargetId,
 			});
-			if (s.target) Object.assign(change, { target: null, username: '', password: '', ...clearedDiscovery, connectionStatus: status(LOCAL_START) });
+			if (s.target) Object.assign(change, { target: null, username: '', password: '', savedLogin: false, ...clearedDiscovery, connectionStatus: status(LOCAL_START) });
 		}
 		update(change);
 	}, [update]);
@@ -95,8 +103,22 @@ export function useConnection() {
 		const targets = connector.usableTargets(saved);
 		update({ targets, savedTargets: saved });
 		const s = ref.current;
+		const current = s.target && targets.find(t => t.target_id === s.target!.target_id);
+		const preferred = defaultApplied.current ? undefined : targets.find(t => t.default);
+		if (DESKTOP && targets.length) defaultApplied.current = true;
 		// A selection that is no longer approved is dropped (and its discovery state).
-		if (s.target && !targets.some(t => t.target_id === s.target!.target_id)) selectTarget('');
+		if (s.target && !current) selectTarget('');
+		else if (current && current !== s.target) {
+			// Its settings may have changed. A saved login that is gone, or a username that
+			// changed with it, ends what was discovered with it.
+			if (s.savedLogin && (current.saved_login !== 'saved' || current.username !== s.username))
+				update({ target: current, savedLogin: false, username: '', password: '', busy: null, ...clearedDiscovery, connectionStatus: status('The saved login changed. Enter your login again.') });
+			else {
+				// Only a login saved since the last read is taken up, so Disconnect stays done.
+				const newlySaved = current.saved_login === 'saved' && s.target!.saved_login !== 'saved';
+				update({ target: current, savedLogin: s.savedLogin || (newlySaved && s.password === '' && current.username === (s.username || current.username)), username: s.username || (current.username ?? '') });
+			}
+		} else if (!s.target && preferred && !s.username && !s.password && !s.rememberedTargetId) selectTarget(preferred.target_id);
 		else if (!s.target && s.rememberedTargetId) {
 			// After re-pairing: reselect the previous target only if still approved.
 			const remembered = s.rememberedTargetId;
@@ -171,6 +193,7 @@ export function useConnection() {
 		if ((change.username ?? s.username) === s.username && (change.password ?? s.password) === s.password) return;
 		update({
 			...change, ...clearedDiscovery, busy: null, loginRevision: s.loginRevision + 1,
+			savedLogin: false, // a typed or cleared login replaces the saved one
 			rememberedTargetId: s.target ? s.rememberedTargetId : null,
 			connectionStatus: status(s.verified || s.databases ? 'Connection details changed; connect again.' : s.connectionStatus.text),
 		});
@@ -179,18 +202,18 @@ export function useConnection() {
 	// Local: test the login, then list databases. Remote: discovery is the login check.
 	const connect = useCallback(async () => {
 		const s = ref.current;
-		if (!s.username || !s.password) {
+		if (!s.savedLogin && (!s.username || !s.password)) {
 			update({ connectionStatus: status(s.target ? 'Enter your MySQL username and password for the remote target.'
 				: 'Enter your MySQL username and password.', 'error') });
 			return;
 		}
-		const binding = { target: s.target, username: s.username, password: s.password, token: s.sessionToken };
+		const binding = { target: s.target, username: s.username, password: s.password, token: s.sessionToken, saved: s.savedLogin };
 		// The connector session matters only for a company target; pairing during a Local
 		// check does not cancel it.
 		const same = () => {
 			const now = ref.current;
 			return now.target?.target_id === binding.target?.target_id && now.username === binding.username
-				&& now.password === binding.password && (!binding.target || now.sessionToken === binding.token);
+				&& now.password === binding.password && now.savedLogin === binding.saved && (!binding.target || now.sessionToken === binding.token);
 		};
 		const previous = s.database;
 		update({ ...clearedDiscovery, busy: binding.target ? 'discovering' : 'testing',
@@ -223,7 +246,7 @@ export function useConnection() {
 		if (!same()) return;
 		update({
 			busy: null, verified: true, databases: list.databases, listComplete: list.complete,
-			database: previous && list.databases.includes(previous) ? previous : null,
+			database: [previous, binding.target?.database].find(name => name && list.databases.includes(name)) ?? null,
 			discovery: binding.target && binding.token ? {
 				targetId: binding.target.target_id, username: binding.username, sessionToken: binding.token, databases: list.databases,
 			} : null,
@@ -279,6 +302,18 @@ export function useConnection() {
 			await askDesktop(requireSession(), 'remove', { target_id: targetId });
 		} catch (error) {
 			update({ requestStatus: status(connectorFailed(error) || 'The connection was not removed.', 'error') });
+		} finally {
+			update({ requestBusy: false });
+		}
+	}, [askDesktop, connectorFailed, update]);
+
+	// Desktop: approve the addresses a saved server has now, keeping its id, settings and login.
+	const reapproveTarget = useCallback(async (targetId: string) => {
+		update({ requestBusy: true });
+		try {
+			await askDesktop(requireSession(), 'add', { target_id: targetId });
+		} catch (error) {
+			update({ requestStatus: status(connectorFailed(error) || 'The new addresses were not approved.', 'error') });
 		} finally {
 			update({ requestBusy: false });
 		}
@@ -341,23 +376,29 @@ export function useConnection() {
 		database: string | null) => Promise<T>, needDatabase: boolean): Promise<T> => {
 		const s = ref.current;
 		if (!s.target) throw new RequestError(REMOTE_NOT_AVAILABLE + 'Select an approved connector target instead of typing a remote host.');
-		if (!s.username || !s.password) throw new RequestError('Enter your MySQL username and password for the remote target.');
+		if (!s.savedLogin && (!s.username || !s.password)) throw new RequestError('Enter your MySQL username and password for the remote target.');
 		if ((s.database || needDatabase) && !discoveryMatches(s))
 			throw new RequestError('The selected database was not discovered for this target, login and session. Discover again.');
 		const token = requireSession();
 		try {
-			return await run(token, s.target, { username: s.username, password: s.password }, s.database);
+			return await run(token, s.target, { username: s.username, password: s.password, saved: s.savedLogin }, s.database);
 		} catch (error) {
 			throw new RequestError(connectorFailed(error, false, { token, targetId: s.target.target_id }));
 		}
 	}, [connectorFailed]);
 
+	// Forget the login held by this page, typed or saved. What Windows holds is unchanged.
+	const disconnect = useCallback(() => {
+		setLogin({ password: '' });
+		update({ savedLogin: false, ...clearedDiscovery, connectionStatus: status('Disconnected.') });
+	}, [setLogin, update]);
+
 	const actions = useMemo(() => ({
 		selectTarget: (id: string) => { update({ rememberedTargetId: null }); selectTarget(id); },
-		pair, unpair, reconnect, removeTarget, loadTargets, setLogin, connect, selectDatabase, requestTarget, confirmTarget, withTarget,
+		pair, unpair, reconnect, removeTarget, reapproveTarget, loadTargets, disconnect, setLogin, connect, selectDatabase, requestTarget, confirmTarget, withTarget,
 		closeRequest: () => update({ targetRequest: null }),
 		read: () => ref.current,
-	}), [pair, unpair, reconnect, removeTarget, loadTargets, setLogin, connect, selectDatabase, requestTarget, confirmTarget, withTarget, selectTarget, update]);
+	}), [pair, unpair, reconnect, removeTarget, reapproveTarget, loadTargets, disconnect, setLogin, connect, selectDatabase, requestTarget, confirmTarget, withTarget, selectTarget, update]);
 
 	return { state, actions };
 }

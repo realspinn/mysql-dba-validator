@@ -1,6 +1,7 @@
 // SQL review: the SQL, the optional database evidence settings, and the result.
 import { useState } from 'react';
 import { targetName } from '../../api/connector';
+import { FitText } from '../../shared/FitText';
 import { LOCAL_HOST, LOCAL_PORT, PUBLIC_DEMO } from '../../shared/environment';
 import { readStored, writeStored } from '../../shared/storage';
 import { ConnectionPanel } from '../connection/ConnectionPanel';
@@ -17,13 +18,16 @@ const readSplit = () => {
 	return value >= 32 && value <= 64 ? value : 46;
 };
 
-export function ReviewView({ review, editorRef, settingsOpen, setSettingsOpen, focus, onMap }: {
+export function ReviewView({ review, editorRef, settingsOpen, setSettingsOpen, focus, expandStatements, onMap, onManage, onClear }: {
 	review: ReviewStore;
 	focus: FocusRequest | null;
+	expandStatements: boolean;
 	editorRef: React.Ref<HTMLTextAreaElement>;
 	settingsOpen: boolean;
 	setSettingsOpen: (open: boolean) => void;
 	onMap?: (statement: number) => void;
+	onManage: () => void;
+	onClear: () => void;
 }) {
 	const { state } = useConnectionContext();
 	const [split, setSplit] = useState(readSplit);
@@ -49,15 +53,15 @@ export function ReviewView({ review, editorRef, settingsOpen, setSettingsOpen, f
 			<div className="split" style={{ ['--left' as string]: `${split}%` }}>
 				<div className="pane pane-input">
 					<SqlEditor value={review.sql} onChange={review.setSql} onRun={run} running={review.run.status === 'running'}
-						note={note} textareaRef={editorRef} />
+						note={note} textareaRef={editorRef} onClear={onClear} />
 					{PUBLIC_DEMO
 						? <p className="panel demo-note">Paste up to 16 MySQL statements, up to 64 KiB. Database evidence is
 							available in the downloaded application.</p>
-						: <ConnectionPanel open={settingsOpen} onToggle={setSettingsOpen} />}
+						: <ConnectionPanel open={settingsOpen} onToggle={setSettingsOpen} onManage={onManage} />}
 				</div>
 				<Separator value={split} onChange={value => { setSplit(value); writeStored(SPLIT_KEY, String(value)); }} />
 				<div className="pane pane-result">
-					<Results run={review.run} reviewed={review.reviewed} stale={stale} onRetry={run} focus={focus} onMap={onMap} />
+					<Results run={review.run} reviewed={review.reviewed} stale={stale} onRetry={run} focus={focus} expandStatements={expandStatements} onMap={onMap} />
 				</div>
 			</div>
 		</section>
@@ -71,17 +75,17 @@ export function ContextBar({ state }: { state: ConnectionState }) {
 	if (PUBLIC_DEMO) {
 		return (
 			<dl className="context" aria-label="Review context">
-				<div><dt>Mode</dt><dd>Online demo</dd></div>
+				<div className="cell-mode-demo"><dt>Mode</dt><dd><FitText text="Online demo" /></dd></div>
 				<div><dt>Evidence</dt><dd className="muted">Static analysis only</dd></div>
 			</dl>
 		);
 	}
 	return (
 		<dl className="context" aria-label="Review context">
-			<div><dt>Mode</dt><dd>{state.target ? 'Company' : 'Local'}</dd></div>
-			<div><dt>Server</dt><dd className="mono">{state.target ? targetName(state.target) : `${LOCAL_HOST}:${LOCAL_PORT}`}</dd></div>
-			<div><dt>Login</dt><dd data-state={state.verified ? 'verified' : state.connectionStatus.kind === 'error' ? 'failed' : ''}>{login}</dd></div>
-			<div><dt>Database</dt><dd className={database ? 'mono' : 'muted'}>{database ?? 'None'}</dd></div>
+			<div className="cell-mode"><dt>Mode</dt><dd><FitText text={state.target ? 'Company' : 'Local'} /></dd></div>
+			<div className="cell-server"><dt>Server</dt><dd className="mono"><FitText text={state.target ? targetName(state.target) : `${LOCAL_HOST}:${LOCAL_PORT}`} /></dd></div>
+			<div className="cell-login"><dt>Login</dt><dd data-state={state.verified ? 'verified' : state.connectionStatus.kind === 'error' ? 'failed' : ''}>{login}</dd></div>
+			<div className="cell-database"><dt>Database</dt><dd className={database ? 'mono' : 'muted'}><FitText text={database ?? 'None'} /></dd></div>
 		</dl>
 	);
 }

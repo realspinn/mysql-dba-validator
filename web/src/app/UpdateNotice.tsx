@@ -3,6 +3,8 @@
 // chooses Install and confirms.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { postUpdate } from '../api/local';
+import { appVersion } from '../shared/appInfo';
+import { readPreferences } from '../shared/preferences';
 import type { Json } from '../api/http';
 import { Icon } from '../shared/Icon';
 import {
@@ -179,6 +181,16 @@ export function UpdateNotice({ checkRequest }: { checkRequest: number }) {
 
 	useEffect(() => {
 		let active = true;
+		if (!readPreferences().checkUpdates) { // a change of the choice applies at the next start
+			// No request that could reach GitHub: an installed update is confirmed from this page's version.
+			const current = appVersion();
+			if (confirmUpdated(current)) {
+				setOffer({ version: current, current, download: null, installed: false, canApply: false, summary: [] });
+				setStage({ stage: 'updated', title: 'Update complete', text: 'MySQL DBA Validator ' + current + ' is running.', detail: '', progress: 1 });
+				setHidden(false);
+			}
+			return () => { window.clearTimeout(timer.current); };
+		}
 		void postUpdate('status').then(data => {
 			if (!active || !data) return;
 			const current = typeof data.current === 'string' && UPDATE_VERSION.test(data.current) ? data.current : '';

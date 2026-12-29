@@ -53,7 +53,8 @@ def test_remote_snapshot_goes_only_to_the_connector_with_a_discovered_database()
     remote = function_body(source("api/connector.ts"), "remoteSnapshot")
     assert "'/api/" not in remote
     # The body carries the login and the database only, never SQL or a session ID.
-    assert "{ username: login.username.trim(), password: login.password, database }" in remote
+    assert "{ ...loginBody(login), database }" in remote
+    assert ": { username: login.username.trim(), password: login.password };" in source("api/connector.ts")
 
 
 def test_a_read_is_discarded_after_any_context_change():

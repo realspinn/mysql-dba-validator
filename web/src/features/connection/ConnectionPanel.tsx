@@ -9,7 +9,7 @@ import { StatusLine } from '../../shared/StatusLine';
 
 const LOCAL_OPTION: SelectProps.Option = { label: 'Local (this machine)', value: '', description: `${LOCAL_HOST}:${LOCAL_PORT}` };
 
-export function ConnectionPanel({ open, onToggle }: { open: boolean; onToggle: (open: boolean) => void }) {
+export function ConnectionPanel({ open, onToggle, onManage }: { open: boolean; onToggle: (open: boolean) => void; onManage: () => void }) {
 	const { state: s, actions } = useConnectionContext();
 	const busy = s.busy !== null;
 	const targetOptions: SelectProps.Option[] = [LOCAL_OPTION, ...s.targets.map(t => ({
@@ -46,16 +46,17 @@ export function ConnectionPanel({ open, onToggle }: { open: boolean; onToggle: (
 					<label className="field">
 						<span>Password</span>
 						<input type="password" value={s.password} autoComplete="new-password"
+							placeholder={s.savedLogin ? 'Saved on this computer' : undefined}
 							onChange={e => actions.setLogin({ password: e.target.value })} />
 					</label>
 				</div>
 				<div className="row">
 					<button type="button" className="btn btn-secondary" onClick={() => void actions.connect()}
-						disabled={!s.username || !s.password || busy} aria-busy={busy}>
+						disabled={(!s.savedLogin && (!s.username || !s.password)) || busy} aria-busy={busy}>
 						{busy ? (s.busy === 'testing' ? 'Testing…' : 'Discovering…') : s.target ? 'Discover databases' : s.verified ? 'Reconnect' : 'Connect'}
 					</button>
-					{(s.verified || s.password !== '') && <button type="button" className="btn btn-quiet" disabled={busy}
-						onClick={() => actions.setLogin({ password: '' })}>Disconnect</button>}
+					{(s.verified || s.password !== '' || s.savedLogin) && <button type="button" className="btn btn-quiet" disabled={busy}
+						onClick={actions.disconnect}>Disconnect</button>}
 					<StatusLine value={s.connectionStatus} />
 				</div>
 				<div className="field">
@@ -73,9 +74,10 @@ export function ConnectionPanel({ open, onToggle }: { open: boolean; onToggle: (
 						<p className="warning-line" role="alert">Database list is limited. Not all visible databases are shown.</p>
 					)}
 					<p className="hint-text">Needed only for EXPLAIN and metadata evidence. Each validation uses a fresh database
-						connection; the login is sent with each request and never saved.</p>
+						connection; the login is sent with each request{DESKTOP ? ' and is saved only if you choose that in Settings.' : ' and never saved.'}</p>
 				</div>
-				<ConnectorPanel />
+				{DESKTOP ? <p className="hint-text"><button type="button" className="btn btn-quiet btn-sm" onClick={onManage}>Manage company connections in Settings</button></p>
+					: <ConnectorPanel />}
 			</div>
 		</details>
 	);

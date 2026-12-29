@@ -318,7 +318,11 @@ def test_served_page_sends_login_per_request_to_connector_only():
     assert "/credentials" not in page
     assert "provisionConnectorCredentials" not in page
     remote = function_body(source("api/connector.ts"), "validateRemote")
-    assert "username: login.username.trim(), password: login.password" in remote
+    # Either the typed login, or (desktop application) the flag asking for the saved one.
+    assert "const body: Json = { sql, ...loginBody(login) };" in remote
+    client = source("api/connector.ts")
+    assert ": { username: login.username.trim(), password: login.password };" in client
+    assert "login.saved ? { saved_login: true }" in client
     assert "targetPath(targetId, 'validate')" in remote
     assert "/api/" not in remote
     for forbidden in ("sessionStorage", "document.cookie", "URLSearchParams"):

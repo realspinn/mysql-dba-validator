@@ -47,6 +47,17 @@ export const CONNECTOR_ERROR_MESSAGES: Readonly<Record<string, string>> = {
 	dns_result_invalid: 'The target host name did not resolve to a usable address. Ask the connector operator to review the target.',
 	unsafe_destination: 'The target host resolved to an address the connector does not allow. Ask the connector operator to review the target.',
 	// Company connection failures. No evidence is collected for any of them.
+	// Desktop application: saved connections and logins.
+	saved_login_unavailable: 'There is no usable saved login for this connection. Enter the login, or save it again in Settings.',
+	saved_login_too_long: 'This username and password are too long for Windows Credential Manager. Nothing was saved.',
+	secure_store_unavailable: 'This computer has no supported secure store, so passwords cannot be saved.',
+	secure_store_write_failed: 'Windows Credential Manager did not save the login. Nothing was saved.',
+	secure_store_delete_failed: 'Windows Credential Manager did not delete the saved login, so nothing was removed.',
+	profiles_unreadable: 'The file of connection settings cannot be read, so settings are not saved over it. See the documentation on troubleshooting.',
+	profiles_write_failed: 'The connection settings could not be written to disk.',
+	invalid_profile: 'One of the values is not valid.',
+	company_target_unchanged: 'The host, port and certificate trust are unchanged.',
+	test_already_running: 'A connection test is already running.',
 	database_connection_failed: 'The connector could not complete a connection to this target. No evidence was collected.',
 	database_validation_failed: 'The connector could not complete the validation for this target. No result was produced.',
 	tls_verification_failed: 'The server certificate could not be verified for this host name with the trusted certificates chosen for this target. Ask your administrator to check that trust choice and the server certificate.',

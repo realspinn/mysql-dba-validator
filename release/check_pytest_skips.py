@@ -20,6 +20,8 @@ from pathlib import Path
 # that skips is a failure.
 EXPECTED_SKIPS = {
     "macos": {
+        "tests.test_connector_settings::test_windows_credential_manager_round_trip":
+            "Windows Credential Manager; only the Windows application saves logins",
         "tests.test_release_packaging::test_job_object_kills_child_when_launcher_handle_closes":
             "Windows Job Object; macOS uses the parent pipe (tests/test_release_macos.py)",
         "tests.test_update_download::test_the_mark_of_the_web_is_written_and_read_back":
@@ -34,6 +36,8 @@ EXPECTED_SKIPS = {
             "POSIX probe; Windows keeps the plain bind",
     },
     "linux": {
+        "tests.test_connector_settings::test_windows_credential_manager_round_trip":
+            "Windows Credential Manager; only the Windows application saves logins",
         "tests.test_release_packaging::test_job_object_kills_child_when_launcher_handle_closes":
             "Windows Job Object; not used on Linux",
         "tests.test_update_download::test_the_mark_of_the_web_is_written_and_read_back":

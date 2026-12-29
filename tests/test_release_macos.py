@@ -822,9 +822,13 @@ def test_skip_guard_fails_without_a_report_or_without_tests(tmp_path):
 
 def test_only_windows_only_tests_may_skip_on_macos():
     assert list(MACOS_SKIPS) == [
+        "tests.test_connector_settings::test_windows_credential_manager_round_trip",
         "tests.test_release_packaging::test_job_object_kills_child_when_launcher_handle_closes",
         "tests.test_update_download::test_the_mark_of_the_web_is_written_and_read_back"]
     # Those tests exist and really are Windows-only.
+    source = (ROOT / "tests" / "test_connector_settings.py").read_text(encoding="utf-8")
+    assert re.search(r'@pytest\.mark\.skipif\(os\.name != "nt", reason="Windows Credential Manager"\)\s+'
+                     r"def test_windows_credential_manager_round_trip\(", source)
     source = (ROOT / "tests" / "test_release_packaging.py").read_text(encoding="utf-8")
     assert re.search(r'@pytest\.mark\.skipif\(os\.name != "nt", reason="Windows Job Object"\)\s+'
                      r"def test_job_object_kills_child_when_launcher_handle_closes\(", source)

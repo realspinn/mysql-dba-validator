@@ -10,8 +10,9 @@ import { copySummaryFor } from './copySummary';
 import { StatementList, type FocusRequest } from './StatementList';
 import type { Reviewed, Run } from './useReview';
 
-export function Results({ run, reviewed, stale, onRetry, focus, onMap }: {
+export function Results({ run, reviewed, stale, onRetry, focus, expandStatements, onMap }: {
 	run: Run; reviewed: Reviewed | null; stale: boolean; onRetry: () => void; focus: FocusRequest | null;
+	expandStatements: boolean;
 	onMap?: (statement: number) => void;
 }) {
 	if (run.status === 'running') return <Loading />;
@@ -25,7 +26,7 @@ export function Results({ run, reviewed, stale, onRetry, focus, onMap }: {
 		);
 	}
 	if (!reviewed) return <Initial />;
-	return <Assessment data={reviewed.result} at={reviewed.at} stale={stale} focus={focus} summary={copySummaryFor(run, reviewed, stale)} onMap={onMap} />;
+	return <Assessment data={reviewed.result} at={reviewed.at} stale={stale} focus={focus} summary={copySummaryFor(run, reviewed, stale)} expandStatements={expandStatements} onMap={onMap} />;
 }
 
 function Initial() {
@@ -55,7 +56,7 @@ function Loading() {
 	);
 }
 
-function Assessment({ data, at, stale, focus, summary, onMap }: { data: ReviewResponse; at: Date; stale: boolean; focus: FocusRequest | null; summary: string | null; onMap?: (statement: number) => void }) {
+function Assessment({ data, at, stale, focus, summary, expandStatements, onMap }: { data: ReviewResponse; at: Date; stale: boolean; focus: FocusRequest | null; summary: string | null; expandStatements: boolean; onMap?: (statement: number) => void }) {
 	const model = reviewModel(data);
 	const top = model.findings[0];
 	const leader = model.top;
@@ -117,7 +118,7 @@ function Assessment({ data, at, stale, focus, summary, onMap }: { data: ReviewRe
 				</AssessRow>
 			</section>
 
-			<StatementList statements={model.statements} focus={focus} onMap={onMap} />
+			<StatementList statements={model.statements} focus={focus} expandAll={expandStatements} onMap={onMap} />
 		</div>
 	);
 }

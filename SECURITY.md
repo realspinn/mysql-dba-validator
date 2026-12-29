@@ -36,8 +36,19 @@ How the components and request flows fit together is described in
   page whose DNS name is rebound to `127.0.0.1` from using the validation,
   connection-test and discovery endpoints. *(Since v0.8.0. In v0.7.0 and
   earlier only the heartbeat and update-check routes checked `Host`.)*
-- Company MySQL credentials are supplied per request, used for that operation
-  and not persisted. There is no credential store.
+- Company MySQL credentials are supplied per request and used for that
+  operation. The connector never persists them, and neither does the browser.
+  The one exception is opt-in and only in the Windows application: if you choose
+  **Save the password on this computer** in Settings, the username and password
+  are written to Windows Credential Manager as a generic credential for your
+  Windows user. The saved password is never sent back to the page and is not put
+  in any file, log or report. It is used only for the approved connection it was
+  saved for: editing the host, port or certificate trust discards it. Any other
+  program running as your Windows user can read Credential Manager entries, so
+  do not save a password on a shared or untrusted account. Uninstalling keeps
+  your data and saved logins; to remove a login, use **Delete saved password** or
+  **Remove** first, or delete the `MySQLDBAValidator/company/...` entries in
+  Windows Credential Manager.
 - The optional historical schema workload routes (web app and connector) read
   only fixed Performance Schema columns, never `QUERY_SAMPLE_TEXT`, and accept
   no SQL. The public demo does not serve them. The digest-table privilege they

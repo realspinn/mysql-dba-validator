@@ -67,7 +67,7 @@ nav { display: grid; gap: 2px; }
 
 .icon { width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 
-.sidebar-foot { display: grid; gap: 8px; margin-top: auto; }
+.sidebar-foot { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: auto; }
 
 /* The snowfall button joins the theme control in season (snow.css). */
 .appearance { display: flex; gap: 6px; }
@@ -123,6 +123,7 @@ nav { display: grid; gap: 2px; }
 
 .page-head h1 { margin: 0; font: 650 26px/1.15 var(--font-display); letter-spacing: -.02em; }
 .page-head p { margin: 5px 0 0; color: var(--text-2); }
+.page-head > :first-child { flex: 1 1 320px; min-width: 0; } /* the title wraps before the context bar does */
 
 .context {
 	display: flex;
@@ -134,7 +135,17 @@ nav { display: grid; gap: 2px; }
 	box-shadow: var(--shadow);
 }
 
-.context div { padding: 7px 14px; border-left: 1px solid var(--line); }
+/* Each cell keeps its width whatever its value says (FitText fits or cuts the value). */
+.context div { box-sizing: border-box; padding: 7px 14px; border-left: 1px solid var(--line); }
+.context .cell-mode { width: 104px; }
+.context .cell-mode-demo { width: 128px; }
+.context .cell-server { width: 180px; }
+.context .cell-login { width: 132px; }
+.context .cell-database { width: 156px; }
+.fit { display: block; min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.5; }
+.fit:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.context-chip .fit { height: 1.5em; }
+.context:not(.plain-context) dd { height: 20px; }
 .context div:first-child { border-left: 0; }
 .context dt { color: var(--text-3); font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
 .context dd { margin: 1px 0 0; font-size: 13px; font-weight: 600; }
@@ -211,5 +222,6 @@ nav { display: grid; gap: 2px; }
 
 @media (max-width: 520px) {
 	.context { width: 100%; }
+	.context div { flex: 1 0 50%; }
 	nav { grid-template-columns: minmax(0, 1fr); }
 }

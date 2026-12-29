@@ -46,8 +46,8 @@ are the same in both, and the console used on macOS, from source and by older co
   login needs no write privilege. The operator-only `/explain` route runs a
   bounded `EXPLAIN SELECT` built from validated identifiers and refuses
   `EXPLAIN_UPDATE`/`EXPLAIN_DELETE` with `plan_not_collected_read_only`.
-- Company MySQL credentials are supplied per request and never stored (see
-  [Company MySQL credentials](#company-mysql-credentials-per-request-never-stored)).
+- The connector takes company MySQL credentials per request and never stores
+  them (see [Company MySQL credentials](#company-mysql-credentials)).
 
 ### Localhost connection test (`/db/test`)
 
@@ -277,10 +277,13 @@ Each command prints one line with the outcome or a stable error code, and is
 persisted atomically before it reports success. Approve, reapprove, revoke and
 delete invalidate every session's discovered database list for that target.
 
-## Company MySQL credentials (per request, never stored)
+## Company MySQL credentials
 
 The browser supplies company MySQL credentials to the local connector per
 operation. The connector uses them for that operation and does not persist them.
+The Windows application can save a login if you ask it to; see
+[Saved connections in the Windows application](#saved-connections-in-the-windows-application).
+The rest of this section describes the connector itself.
 
 - Remote validate, database discovery, connect and explain each take `username`
   and `password` in the JSON request body (never in URLs or query strings).
@@ -311,6 +314,82 @@ Request-size limits: remote validate accepts bodies up to 128 KiB with SQL up to
 64 KiB of UTF-8 (the same SQL limit as the public API); every other connector
 route keeps the 4 KiB limit. Limits are enforced with or without a
 `Content-Length` header.
+
+## Saved connections in the Windows application
+
+**Settings > Company Connector** adds, edits, duplicates, removes, tests and
+selects connections. It is part of the Windows application only. The browser and
+Console editions keep the flow described above, and the public demo has none of
+it.
+
+There is one saved connection for each host and port. Adding one, removing one,
+or changing its host, port or certificate trust is confirmed in a Windows box.
+Duplicate opens a new form filled from an existing connection; it needs a
+different host or port.
+
+| What | Where it is kept |
+|---|---|
+| Name, host, port, certificate trust, approved addresses | `connector-targets.json` |
+| Environment label, username, default database, timeout, default connection, last test result | `company-profiles.json` beside it |
+| Password (only when you ask) | Windows Credential Manager |
+| CA bundle chosen in the form | `trust\` in the same folder |
+
+All files are in `%LOCALAPPDATA%\MySQLDBAValidator\` and stay on this computer.
+Nothing is synchronised. Settings export is not offered.
+
+A saved login fills only the database list, review, consequence map, observed
+performance and lock wait requests, for the signed-in window, when the request
+names the approved connection with the same host, port and certificate trust.
+The page asks for it with a flag and never receives the password back. **Show**
+reveals only what you have just typed.
+
+The timeout (3 to 30 seconds) applies to connecting and to each read.
+Authentication is by MySQL username and password. TLS is always on, with chain
+and host name verification (the equivalent of `VERIFY_IDENTITY`); there is no
+option to weaken it.
+
+### What Test connection does
+
+The test resolves the host and compares it with the approved addresses, loads
+the trusted certificates, opens TCP, reads the server greeting, completes TLS
+with certificate and host name checks, and signs in. Then it closes the
+connection. It submits no SQL statement: not `SELECT 1`, not `SET`, nothing.
+The result names the stage that failed.
+
+A passing test shows only that the sign-in works. It says nothing about
+databases, privileges or read-only access. Use **Discover databases** in the
+review to check what the login can see.
+
+### Privileges to grant
+
+Use a dedicated account that requires TLS. Database discovery and table
+metadata need only `SELECT` on the schemas to be reviewed; an `EXPLAIN` of a
+view also needs `SHOW VIEW`:
+
+```sql
+CREATE USER 'dba_validator'@'10.0.0.%' IDENTIFIED BY '...' REQUIRE SSL;
+GRANT SELECT, SHOW VIEW ON reporting.* TO 'dba_validator'@'10.0.0.%';
+```
+
+Observed performance, lock diagnostics and parts of the consequence map need
+more, and some of those privileges are server-wide. See
+[historical schema workload](../docs/historical-schema-workload.md),
+[InnoDB lock waits](../docs/innodb-lock-waits.md) and
+[consequence map](../docs/change-consequence-map.md). No administrative account
+is needed.
+
+### Troubleshooting
+
+| Failed at, or message | Check |
+|---|---|
+| DNS lookup | The name resolves on this network or VPN, and still to the approved addresses. If the server moved, choose **Approve new addresses** on the connection (test it first if the button is not shown). |
+| Trusted certificates | The CA bundle still exists and is unchanged. |
+| TCP connection | VPN, firewall, port, and that MySQL listens there. |
+| Server handshake | The port belongs to MySQL, and the server is not blocking this host. |
+| TLS and certificate | The server offers TLS, the CA signed its certificate, and the certificate names the host you entered. |
+| Sign-in | Username, password, the account's allowed host and its authentication plugin. |
+| Saved login not available | Type the login and save it again. Editing the destination discards it. |
+| Settings file cannot be read | Close the application and move `company-profiles.json` aside. Connections remain approved; environment labels, usernames, default databases, timeouts and test results are lost. |
 
 ## Target registry
 

@@ -302,12 +302,23 @@ for an empty batch).
 
 - MySQL logins are typed in the page and sent in the body of each operation.
   They are used for that operation only and are not written to disk, the
-  target registry, logs, URLs or browser storage. There is no credential
-  vault. (Python cannot guarantee that memory is wiped.)
+  target registry, logs, URLs or browser storage. (Python cannot guarantee that
+  memory is wiped.)
+- The Windows application can also save a company login in Windows Credential
+  Manager when the user asks. `release/company_profiles.py` holds the store and
+  the other connection settings (`company-profiles.json`);
+  `release/desktop_connector.py` puts the saved login into the requests that
+  need it, so the connector still receives a login per request and the page
+  never receives the password back. See
+  [connector/README.md](connector/README.md#saved-connections-in-the-windows-application).
+- Settings are a view in the same page. Preferences are kept in browser storage
+  (`mdv-preferences`), as is a short list of error codes for diagnostics
+  (`mdv-error-history`); neither holds SQL, names, hosts or logins.
 - Company logins go only to the connector; the web app refuses them.
-- The page stores only its theme choice, update version numbers (a dismissed
-  release, and a release being installed) and the two seasonal choices (snowfall
-  off, and the year whose New Year greeting was dismissed) in browser storage.
+- Besides those two, the page stores only layout and appearance choices, update
+  version numbers (a dismissed release, and a release being installed) and the
+  two seasonal choices (snowfall off, and the year whose New Year greeting was
+  dismissed) in browser storage.
 - Per-user data lives in `%LOCALAPPDATA%\MySQLDBAValidator\`: the connector's
   target registry (destinations and approval state, never credentials) and
   `logs\backend.log`. The program folder is never written to.
@@ -364,7 +375,8 @@ Build, audit and release steps are in [RELEASING.md](RELEASING.md).
 - No endpoint that executes submitted SQL, and no generic query endpoint.
 - No automatic update: the update notice only links to the release page.
 - No writable local evidence connection and no switch to enable one.
-- No credential storage of any kind.
+- No credential storage other than the opt-in Windows Credential Manager entry
+  above, and no synchronisation of connections between computers.
 - No path from the browser to a company database that bypasses the connector.
 - No user authentication: the tool is for one user on their own machine, or a
   trusted self-hosted setup (see "Running beyond one machine" in the

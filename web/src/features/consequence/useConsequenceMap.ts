@@ -5,6 +5,7 @@ import * as connector from '../../api/connector';
 import { localConsequenceMap } from '../../api/local';
 import { RequestError, errorText, type Json } from '../../api/http';
 import type { ConsequenceMap } from '../../types/consequence';
+import { readPreferences } from '../../shared/preferences';
 import { contextKey, discoveryMatches, usableDatabase, type ConnectionState } from '../connection/connectionState';
 import type { ConnectionActions } from '../connection/useConnection';
 
@@ -24,7 +25,7 @@ export function mapDatabase(s: ConnectionState): string | null {
 export function useConsequenceMap(actions: ConnectionActions) {
 	const [subject, setSubject] = useState<MapSubject | null>(null);
 	const [run, setRun] = useState<MapRun>({ status: 'idle' });
-	const [workload, setWorkload] = useState(false);
+	const [workload, setWorkload] = useState(() => readPreferences().mapWorkload);
 	const generation = useRef(0);
 
 	const build = async (next: MapSubject, withWorkload = workload) => {
