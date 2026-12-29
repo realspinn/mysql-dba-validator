@@ -59,3 +59,27 @@ pipeline and artefacts, and the availability of the free public demo.
 
 STRIDE was used as a checklist for each boundary; the table above records only the cases that
 had a real code path.
+
+## Company connector in the desktop window (0.14.0)
+
+The connector runs inside the desktop window's engine, under `/api/connector/`, behind the
+same per-run token. It opens no port. Its origin check, Host check, browser session scope,
+approved targets, DNS pinning, verified TLS and read-only session are unchanged.
+
+The Console's second channel (a code shown only in its terminal) is replaced by a Windows
+confirmation box raised by the engine. The page can ask to add or remove a target; only a
+click in that box does it. Cancel has the focus, one box can be open at a time, and refused
+boxes count towards the rate limit.
+
+| # | Scenario | Result (automated test) |
+|---|---|---|
+| 12 | Page approves its own target | No route takes an approval; the Console's `/pair` and `/target-requests` routes answer 404 |
+| 13 | Request from another origin or Host | 401 and 400 |
+| 14 | Page asks for operator powers | Sessions are browser scope; operator routes answer 403 |
+| 15 | Two connectors overwrite the registry | An exclusive lock; the second one is refused |
+| 16 | Damaged registry or CA setting | Company connector off, file untouched, rest of the app works |
+| 17 | Oversized request body | 413 |
+
+Not covered: other programs running as the same user (they can read the engine's memory or
+click its boxes), portable Consoles from 0.12.4 and earlier (they do not take the lock), and
+a live company MySQL server, which has not been tested.
