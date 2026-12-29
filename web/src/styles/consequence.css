@@ -7,7 +7,7 @@
 .cmap h4 { margin: 0; font: 650 14px/1.45 var(--font); overflow-wrap: anywhere; }
 .cmap ul, .cmap ol { margin: 0; padding: 0; list-style: none; }
 .cmap p { margin: 4px 0 0; }
-.cmap .panel { min-width: 0; padding: 16px; background: var(--panel-solid); box-shadow: none; backdrop-filter: none; }
+.cmap .panel { min-width: 0; padding: 16px; background: var(--panel-solid); box-shadow: none; }
 .cmap .mono { overflow-wrap: anywhere; }
 .cmap small, .cmap-meta { color: var(--text-3); font-size: 12.5px; }
 .cmap-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
@@ -19,7 +19,7 @@
 .cmap-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .cmap-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; }
 .cmap-bar .row { margin-left: auto; }
-.cmap-bar .context { border: 0; background: none; box-shadow: none; backdrop-filter: none; }
+.cmap-bar .context { border: 0; background: none; box-shadow: none; }
 .cmap-bar .context div:first-child { padding-left: 0; }
 .cmap-bar .context dt { font-weight: 500; letter-spacing: 0; text-transform: none; }
 .cmap-check { display: flex; align-items: center; gap: 8px; min-height: 24px; }

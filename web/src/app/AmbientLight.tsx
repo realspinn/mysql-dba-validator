@@ -1,4 +1,5 @@
-// The atmospheric top light: three soft glows (styles/ambient.css). Decorative only.
+// The application background: three colour washes that crossfade (styles/ambient.css).
+// Decorative only.
 export function AmbientLight() {
 	return (
 		<div className="ambient" aria-hidden="true">

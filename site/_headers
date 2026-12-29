@@ -1,0 +1,15 @@
+# Response headers on Cloudflare Pages. The security headers match the application's
+# (backend/main.py); the page calls no server, so connect-src is 'none'.
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: no-referrer
+  Content-Security-Policy: default-src 'self'; script-src 'self' __SCRIPT_HASHES__; style-src 'self' 'unsafe-inline'; connect-src 'none'; img-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'
+
+# Built file names carry a content hash, so they never change under the same name.
+/static/app/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Preview deployments stay out of search results.
+https://:preview.mysql-dba-validator.pages.dev/*
+  X-Robots-Tag: noindex

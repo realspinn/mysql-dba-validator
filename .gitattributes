@@ -3,3 +3,6 @@
 web/** text eol=lf
 web/package-lock.json text eol=lf -diff
 frontend/app/** text eol=lf
+# Published as they are to the website; their bytes must not depend on the checkout.
+site/** text eol=lf
+site/social.png binary

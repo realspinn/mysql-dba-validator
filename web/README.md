@@ -43,6 +43,20 @@ cd web; npx vite   # http://127.0.0.1:5173/static/app/ , /api proxied to 8422
 
 Then build and commit `frontend/app/` before opening a pull request.
 
+## Background colour
+
+`app/AmbientLight.tsx` with `styles/ambient.css`: three full-window colour washes (warm,
+violet, teal; the colours are `--glow-a` to `--glow-c` in `styles/tokens.css`) that
+crossfade over 60 seconds.
+
+- Only `opacity` is animated, so each wash is painted once and the compositor does the
+  rest. Do not add `backdrop-filter` to a surface: it would be redone on every frame.
+- **Pause background motion** in the sidebar stops it, and the choice is remembered.
+  Under `prefers-reduced-motion` there is no animation, only a still blend. It is hidden
+  in print and in forced-colour modes.
+- `web/tests/ambient.test.mjs` checks these rules and that page text keeps a 4.5:1
+  contrast on the strongest tint of each colour. Run it after changing a colour.
+
 ## Source layout
 
 ```text

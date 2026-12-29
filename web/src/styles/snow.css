@@ -7,8 +7,9 @@
    results. While snow falls they take their solid colour. */
 :root:has(> body > .snow) { --panel: var(--panel-solid); }
 /* The dashboard's highest-risk line is the one piece of result text that sits on the page
-   itself, not on a panel: give it the page's own colour so no flake shows through it. */
-.headline { background: var(--bg); }
+   itself, not on a panel: while snow falls, give it the panel colour so no flake shows
+   through it. Otherwise it stays on the page, where the background colour shows. */
+:root:has(> body > .snow) .headline { padding: 6px 10px; border-radius: var(--r-md); background: var(--panel-solid); }
 @media (prefers-reduced-motion: reduce) { .snow { display: none; } }
 @media print { .snow { display: none; } }
 

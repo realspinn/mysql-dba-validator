@@ -132,7 +132,8 @@ def test_homepage_links_lead_somewhere(preview):
     links = _home_links()
     internal = {"/", "/demo", "/#how-it-works", "#main"}
     external = {REPO, f"{REPO}/releases", f"{REPO}#readme", f"{REPO}/blob/main/SECURITY.md",
-                f"{REPO}/blob/main/VERIFICATION.md", f"{REPO}/blob/main/LICENSE", LINKEDIN, LATEST}
+                f"{REPO}/blob/main/VERIFICATION.md", f"{REPO}/blob/main/LICENSE", LINKEDIN, LATEST,
+                "https://mysql-dba-validator.pages.dev/"}
     for href in links.hrefs:
         if href.startswith("/static/"):
             assert client.get(href).status_code == 200, href

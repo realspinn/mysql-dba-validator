@@ -1,35 +1,43 @@
-/* ------------------------------------------------------------------ ambient light
-   Three soft radial glows at the top of the app, blended where they overlap and
-   faded into the background by a mask. Two drift very slowly using transform only;
-   paused by the sidebar control or by reduced motion. Decorative, never data. */
+/* ------------------------------------------------------------------ ambient colour
+   The application background: three full-window colour washes (warm, violet, teal),
+   each painted once and crossfaded through opacity alone, so the compositor does the
+   work and nothing is laid out or repainted. The three opacities always add up to 1:
+   a third of the cycle apart, one fades out exactly as the next fades in. Paused by
+   the sidebar control; a still blend under reduced motion. Decorative, never data. */
 .ambient {
 	position: fixed;
-	inset: 0 0 auto 0;
-	height: 560px;
-	pointer-events: none;
+	inset: 0;
 	z-index: 0;
 	overflow: hidden;
-	-webkit-mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, .55) 45%, transparent 100%);
-	mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, .55) 45%, transparent 100%);
+	pointer-events: none;
 }
 
 .glow {
 	position: absolute;
-	top: -320px;
-	width: 900px;
-	height: 620px;
-	border-radius: 50%;
+	inset: 0;
+	--soft: color-mix(in srgb, var(--wash) 40%, transparent);
+	background:
+		radial-gradient(80% 75% at var(--from), var(--wash), transparent),
+		radial-gradient(80% 75% at var(--to), var(--wash), transparent),
+		linear-gradient(var(--soft), var(--soft));
 }
 
-.glow-a { left: -6%; background: radial-gradient(closest-side, var(--glow-a), transparent); }
-.glow-b { left: 32%; top: -380px; width: 1000px; background: radial-gradient(closest-side, var(--glow-b), transparent); }
-.glow-c { right: -10%; background: radial-gradient(closest-side, var(--glow-c), transparent); }
+/* The resting opacities are what reduced motion shows: a little of each colour. */
+.glow-a { --wash: var(--glow-a); --from: 8% 0%; --to: 100% 90%; opacity: .5; }
+.glow-b { --wash: var(--glow-b); --from: 100% 5%; --to: 0% 100%; opacity: .3; }
+.glow-c { --wash: var(--glow-c); --from: 55% 0%; --to: 40% 100%; opacity: .2; }
 
 @media (prefers-reduced-motion: no-preference) {
-	.glow-a { animation: drift-a 38s ease-in-out infinite alternate; }
-	.glow-c { animation: drift-c 46s ease-in-out infinite alternate; }
+	.glow { animation: wash 60s linear infinite; }
+	.glow-b { animation-delay: -40s; }
+	.glow-c { animation-delay: -20s; }
 	.ambient-paused .glow { animation-play-state: paused; }
 }
 
-@keyframes drift-a { to { transform: translate3d(14%, 30px, 0) scale(1.06); } }
-@keyframes drift-c { to { transform: translate3d(-12%, 40px, 0) scale(.94); } }
+@keyframes wash {
+	0%, 100% { opacity: 1; }
+	33.333%, 66.667% { opacity: 0; }
+}
+
+@media print { .ambient { display: none; } }
+@media (forced-colors: active) { .ambient { display: none; } }
