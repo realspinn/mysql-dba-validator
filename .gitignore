@@ -28,6 +28,9 @@ share/python-wheels/
 *.egg
 MANIFEST
 
+# The website built by site/build.py
+site/dist/
+
 # Virtual environments
 .venv
 env/

@@ -1,4 +1,60 @@
-# Hosted online demo
+# Public website and hosted online demo
+
+Two services, kept apart:
+
+| What | Where | Address |
+|---|---|---|
+| The product homepage, static files only | Cloudflare Pages (Free) | `https://mysql-dba-validator.pages.dev` |
+| The online demo: validator and API (and its own copy of the homepage) | Render (Free) | `https://mysql-dba-validator-demo.onrender.com` |
+| Desktop downloads | GitHub Releases | `releases/latest` |
+
+## Public website (Cloudflare Pages)
+
+`python site/build.py` writes the website to `site/dist/`: the homepage already built
+from `web/` (`frontend/app/home.html`), the files it asks for, and the files in `site/`
+(headers, redirects, 404 page, `robots.txt`, `sitemap.xml`, social image). It needs
+Python 3 only; no packages and no Node, because CI already checks that the built
+homepage matches its source. `/demo` redirects to the demo on Render. The workspace and
+the API are not published here, and there are no Pages Functions, so every request is a
+static asset request, which Cloudflare does not charge for. The Free plan allows 500
+builds a month.
+
+Pages was chosen over Workers Static Assets for the `pages.dev` address. Cloudflare
+recommends Workers for new projects (checked December 2026), so revisit this if Pages
+loses something the site needs.
+
+### Set up once, in the Cloudflare dashboard
+
+Use **Connect to Git**, not Direct Upload: a Direct Upload project cannot be connected
+to Git later.
+
+1. Workers & Pages, create, Pages, connect to Git. Give the Cloudflare GitHub App access
+   to this repository only.
+2. Project name `mysql-dba-validator`, production branch `main`.
+3. Framework preset: none. Build command `python site/build.py`. Build output directory
+   `site/dist`. Root directory: leave empty.
+4. Environment variable `SKIP_DEPENDENCY_INSTALL` = `1` (production and preview), so the
+   application's `requirements.txt` is not installed.
+5. Deploy. If Cloudflare gives the project another address because the name is taken,
+   change the address in `web/home.html`, `site/robots.txt`, `site/sitemap.xml`,
+   `site/_headers` and `tests/test_public_site.py`, and rebuild `web/`.
+
+Then check over HTTPS: `/` loads with its images, `/demo` lands on the Render demo,
+`/nope` shows the 404 page, `/robots.txt` and `/sitemap.xml` answer.
+
+### Deployments and rollback
+
+A push to `main` deploys production. Other branches and pull requests from this
+repository get preview addresses, which are sent with `X-Robots-Tag: noindex`. To roll
+back, open the project's **Deployments**, choose an earlier successful production
+deployment and roll back to it; then revert the commit on `main`, or the next push
+deploys it again. To stop using the site altogether, share the Render address again:
+the demo service and its homepage are unaffected by anything done here.
+
+A custom domain is optional and not set up. Adding one later means adding it to the
+Pages project and changing the address in the files listed above.
+
+## Hosted online demo
 
 `MDV_PUBLIC_DEMO=1` runs the server as the public online demo: the homepage at `/` and
 the validator at `/demo`, for static analysis of SQL text only. The downloaded
