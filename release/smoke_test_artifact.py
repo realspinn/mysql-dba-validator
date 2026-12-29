@@ -204,7 +204,7 @@ def company_connector_checks(window: desktop_probe.Window, engines, data: Path) 
         status, asked = call("/desktop/add", {"display_name": "Smoke", "host": "example.com", "port": 3306,
                                               "trust": "system"}, token)
         pid = engines()[0]
-        shown = wait_until(lambda: "example.com" in desktop_probe.message_box_text(pid), 30)
+        shown = wait_until(lambda: re.search(r"^Host:\s+example\.com\s*$", desktop_probe.message_box_text(pid), re.M), 30)
         if not check("adding a company target raises a Windows confirmation box", status == 200 and shown, (status, asked)):
             return
         check("no listener is opened for the connector", not smoke.port_open(8765))
@@ -219,7 +219,8 @@ def company_connector_checks(window: desktop_probe.Window, engines, data: Path) 
         listed = call("/desktop/targets", {}, token)[1].get("targets", [])
         check(f"the box's answer is followed ({expected})",
               decision.get("status") == expected and len(listed) == saved, (decision, listed))
-    check("the approved target is in the registry file", "example.com" in (data / "connector-targets.json").read_text("utf-8"))
+    saved_hosts = [t["host"] for t in json.loads((data / "connector-targets.json").read_text("utf-8"))["targets"]]
+    check("the approved target is in the registry file", saved_hosts == ["example.com"], saved_hosts)
 
 
 def desktop_checks(app_dir: Path, exe: Path, env: dict, cwd: Path, data: Path, version: str) -> None:
