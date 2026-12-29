@@ -39,6 +39,7 @@ PREFIX = "/api/connector"
 REFUSED = frozenset({"/pair", "/company/target-requests", "/company/target-requests/confirm"})
 MAX_SHOWN_ADDRESSES = 8
 MAX_SHOWN_LINE = 100
+SHOWN_WIDTH = 60
 MAX_SHOWN_TRUST_LINES = 7
 MAX_KEPT_DECISIONS = 20
 
@@ -60,6 +61,13 @@ def native_confirm(title: str, text: str) -> bool:
 def _shown(value: object) -> str:
     text = console_text(value)
     return text if len(text) <= MAX_SHOWN_LINE else text[:MAX_SHOWN_LINE - 3] + "..."
+
+
+def _whole(label: str, value: object) -> str:
+    """All of a value the user decides on, wrapped and never cut: the end of a host
+    name says whose server it is."""
+    text = console_text(value)
+    return label + "\n    ".join(text[i:i + SHOWN_WIDTH] for i in range(0, len(text), SHOWN_WIDTH))
 
 
 class DesktopConnector:
@@ -112,7 +120,11 @@ class DesktopConnector:
 
     def close(self) -> None:
         if self.runtime is not None:
-            self.runtime.shutdown()
+            # A confirmation can still be running on its thread. Shutting down empties the
+            # targets in memory, so nothing may be saved over the file from here on.
+            with self.runtime.lock:
+                self.runtime.registry_store = None
+                self.runtime.shutdown()
         if self._lock_file is not None:
             self._lock_file.close()
             self._lock_file = None
@@ -276,14 +288,21 @@ class DesktopConnector:
             if len(request.addresses) > MAX_SHOWN_ADDRESSES:
                 self.runtime.target_requests.pop(request.request_id, None)
                 raise CompanyTargetOperationError("too_many_addresses_to_confirm", 409)
+            previous = []
+            if request.reapproval:
+                current = self.runtime.get_company_target(request.target_id)
+                previous = list((current.dns_identity_snapshot or {}).get("addresses") or [])
             trust = self.runtime._trust_description(request.tls_policy, request.bundle).splitlines()
             lines = [
                 "Allow the company connector to use this server?" if not request.reapproval
                 else "Approve the new addresses of this server?",
                 "",
-                "Host:  " + _shown(request.host),
+                _whole("Host:  ", request.host),
                 "Port:  " + _shown(request.port),
                 "Addresses:", *("    " + _shown(address) for address in request.addresses),
+                *(["Approved before:", *("    " + _shown(a) for a in previous[:MAX_SHOWN_ADDRESSES])]
+                  + (["    and %d more" % (len(previous) - MAX_SHOWN_ADDRESSES)] if len(previous) > MAX_SHOWN_ADDRESSES else [])
+                  if request.reapproval else []),
                 "Name:  " + _shown(request.display_name),
                 "",
                 "Certificates trusted:", *("    " + _shown(line.strip()) for line in trust[:MAX_SHOWN_TRUST_LINES]),
@@ -306,7 +325,7 @@ class DesktopConnector:
         text = "\n".join([
             "Remove this saved company connection?", "",
             "Name:  " + _shown(target.display_name),
-            "Host:  " + _shown(target.host),
+            _whole("Host:  ", target.host),
             "Port:  " + _shown(target.port),
         ])
 

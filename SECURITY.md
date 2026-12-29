@@ -22,6 +22,14 @@ How the components and request flows fit together is described in
 
 - The web app (`127.0.0.1:8420`) and the local connector (`127.0.0.1:8765`)
   bind to loopback only.
+- In the Windows application the connector has no port of its own. It runs
+  inside the application's engine, which answers only requests carrying a
+  random token made for that run. There is no pairing code or console: the
+  window gets a browser-scoped session, and a native Windows confirmation box,
+  not the page, approves adding or removing a target. The box shows the whole
+  host name, the port, the resolved addresses (and those approved before) and
+  the certificate trust. The console rules below apply to the Console program
+  and to running from source.
 - The web app answers only requests whose `Host` is `127.0.0.1` or
   `localhost` (plus exact names in `MDV_ALLOWED_HOSTS`, for a self-hosted
   setup); any other `Host` gets HTTP 400 before a route runs. This stops a web
@@ -48,7 +56,7 @@ How the components and request flows fit together is described in
   in other schemas that the login can see. Stored definitions and grant text are
   not returned. The public demo does not serve them. See
   [docs/change-consequence-map.md](docs/change-consequence-map.md). *(Unreleased.)*
-- The browser can use only connector targets approved at the connector
+- In the Console program, the browser can use only connector targets approved at the
   console. The page may request a target, but the request is approved only
   with a one-time code that the console prints next to the exact host, port,
   resolved addresses and TLS trust (single use, 5 minutes, bound to the paired
@@ -65,7 +73,7 @@ How the components and request flows fit together is described in
 - Host names must be ASCII (no look-alike Unicode names) and console output
   escapes every value, so a page-supplied name cannot rewrite the approval
   display. The connector's HTTP access log is off.
-- Browser sessions require a single-use pairing code shown only in the
+- Console browser sessions require a single-use pairing code shown only in the
   connector console. Sessions are held in memory and cannot manage targets.
 - Evidence queries are fixed or bounded: `SELECT 1`, `EXPLAIN` and fixed
   metadata queries. There is no generic SQL endpoint, and the submitted SQL is
@@ -173,8 +181,9 @@ How the components and request flows fit together is described in
 - End-to-end use against real company infrastructure has not been verified.
   That includes a hosted HTTPS frontend, company MySQL, VPN/LAN and company TLS.
 - Software running as the same Windows user can read the connector console
-  and change the target registry and trust files. Target approval from the
-  page does not protect against that.
+  and change the target registry and trust files, or read the application's
+  engine and click its confirmation box. Target approval does not protect
+  against that.
 - There is no user authentication. The tool is for a single user on their own
   machine, or a trusted self-hosted setup. It is not an internet-facing
   service, except in the static-only public demo mode (`MDV_PUBLIC_DEMO=1`),

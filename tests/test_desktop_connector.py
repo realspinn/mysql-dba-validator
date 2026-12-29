@@ -210,3 +210,44 @@ def test_an_oversized_body_is_refused(make):
     answer = client.post("/api/connector/desktop/add", content=b"x" * (server.MAX_TARGET_REQUEST_PAYLOAD_BYTES + 1),
                          headers={"Origin": ORIGIN, "Content-Type": "application/json"})
     assert answer.status_code == 413
+
+
+def test_closing_while_a_box_is_open_keeps_the_saved_connections(make, tmp_path):
+    box = Box()
+    app, client = make(box)
+    token = session(client)
+    decided(client, token, post(client, "/desktop/add", ADD, token).json()["request_id"])
+    path = default_registry_path({"LOCALAPPDATA": str(tmp_path)})
+    saved = path.read_bytes()
+    box.gate = threading.Event()
+    post(client, "/desktop/add", dict(ADD, host="other.example.test"), token)
+    runtime = app.runtime
+    request = next(iter(runtime.target_requests.values()))
+    app.close()
+    # The click arrives after the engine began to stop.
+    with pytest.raises(server.CompanyTargetOperationError):
+        runtime.confirm_target_request(token, request.request_id, request.code)
+    box.gate.set()
+    time.sleep(0.2)
+    assert path.read_bytes() == saved
+
+
+def test_a_long_host_name_is_shown_to_its_end(make):
+    box = Box(answer=False)
+    _, client = make(box)
+    token = session(client)
+    host = "db1.corp.example.test." + ".".join(["a" * 60] * 3) + ".attacker.test"
+    decided(client, token, post(client, "/desktop/add", dict(ADD, host=host), token).json()["request_id"])
+    assert host in box.shown[0].replace("\n    ", "")
+
+
+def test_reapproval_shows_the_addresses_approved_before(make, monkeypatch):
+    box = Box()
+    _, client = make(box)
+    token = session(client)
+    decided(client, token, post(client, "/desktop/add", ADD, token).json()["request_id"])
+    target_id = targets(client, token)[0]["target_id"]
+    monkeypatch.setattr(server.socket, "getaddrinfo",
+                        lambda *a, **k: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.99.99.99", 0))])
+    decided(client, token, post(client, "/desktop/add", {"target_id": target_id}, token).json()["request_id"])
+    assert "10.99.99.99" in box.shown[-1] and "Approved before:\n    10.20.30.40" in box.shown[-1]
