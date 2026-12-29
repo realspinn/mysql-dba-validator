@@ -223,8 +223,20 @@ consequence map and validation evidence read from a disposable MySQL on the
 runner (the submitted `DROP TABLE` was not executed), work with outbound traffic
 blocked, connector pairing from the window, and loopback plus token checks.
 
-A maintainer run on Windows 10 (not as administrator) of the same window code
-started it, analysed a statement and closed it, leaving no process behind.
+A run on the maintainer's Windows 10 computer (not as administrator) of an
+earlier build of the window started it, analysed a statement and closed it,
+leaving no process behind.
+
+Release: tag run
+[52406755236](https://github.com/realspinn/mysql-dba-validator/actions/runs/52406755236)
+on `869a6d0` passed every gate (3090 passed, 3 skipped; 97 of 97; 46 of 46). Its
+draft step failed on an extra checksum file in the artifact, so the draft was
+created from that artifact by hand. The published setup file (23,606,352 bytes,
+SHA-256 `25afc97cfed6736532c1c40efe647ea902ad3e8f0ae7d80ba9cf65e5ab08344c`) was
+downloaded again and matched. After publishing,
+[run 52410420736](https://github.com/realspinn/mysql-dba-validator/actions/runs/52410420736)
+updated the published 0.12.4 installation to it from GitHub, with the setup
+wizard closed and the downloaded file then run silently.
 
 One early build once never requested its application page. The cause was not
 found; the window now asks again and writes `logs\window.log` when it does.
