@@ -55,8 +55,11 @@ def test_it_installs_for_the_current_user_only_and_for_x64():
 
 def test_it_adds_no_service_task_startup_path_firewall_or_registry_entry():
     sections = _sections()
-    assert set(sections) == {"Setup", "Files", "Tasks", "Icons", "Run", "Code"}
-    for forbidden in ("[Registry]", "[UninstallDelete]", "[InstallDelete]", "[Dirs]", "schtasks", "netsh", "sc.exe",
+    assert set(sections) == {"Setup", "Files", "Tasks", "Icons", "Run", "Code", "InstallDelete"}
+    # One exact file is removed on upgrade: the shortcut of the former Console edition.
+    removed = [line for line in sections["InstallDelete"].splitlines() if line.startswith("Type:")]
+    assert removed == ['Type: files; Name: "{group}\\{#AppName} Console (company connector).lnk"']
+    for forbidden in ("[Registry]", "[UninstallDelete]", "[Dirs]", "schtasks", "netsh", "sc.exe",
                       "ChangesEnvironment=yes", "{userstartup}", "{commonstartup}", "{startup}", "RunOnce"):
         assert forbidden not in ISS, forbidden
     run = sections["Run"].strip().splitlines()
@@ -110,10 +113,10 @@ def test_it_installs_the_built_folder_and_the_marker_and_has_no_version_of_its_o
     assert "{#AppVersion}" in _sections()["Setup"]
 
 
-def test_shortcuts_point_at_both_executables_and_the_desktop_one_is_optional():
+def test_shortcuts_point_at_the_application_only_and_the_desktop_one_is_optional():
     assert 'Name: "desktopicon"; Description: "Create a &desktop shortcut"; Flags: unchecked' in _sections()["Tasks"]
     icons = _sections()["Icons"]
-    assert 'Filename: "{app}\\{#AppExe}"' in icons and 'Filename: "{app}\\{#ConsoleExe}"' in icons
+    assert 'Filename: "{app}\\{#AppExe}"' in icons and "{#ConsoleExe}" not in icons
     assert '#define AppExe "MySQL-DBA-Validator.exe"' in ISS and '#define ConsoleExe "MySQL-DBA-Validator Console.exe"' in ISS
     assert audit_artifact.EXE_NAME == "MySQL-DBA-Validator.exe" and audit_artifact.CONSOLE_EXE_NAME == "MySQL-DBA-Validator Console.exe"
     desktop = [line for line in icons.splitlines() if "{autodesktop}" in line]

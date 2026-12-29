@@ -1,0 +1,336 @@
+"""The company connector inside the Windows desktop window's engine.
+
+The window already sends every request to this process with the run's token, so the
+connector needs no port, process or pairing code of its own here: requests under
+/api/connector/ go to the same connector application the Console runs, with the same
+origin check, session scope, approved targets, DNS pinning, TLS and read-only session.
+
+What the Console's window did, a native Windows confirmation box does: the page can
+only ask to add or remove a target, and only a click in that box does it. The page
+never receives an approval code and cannot click the box.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+import secrets
+import threading
+from typing import Callable
+
+from fastapi.concurrency import run_in_threadpool
+from pydantic import ValidationError
+
+from connector.launcher import MAX_BROWSER_SESSION_TTL_SECONDS, TLS_CA_ENV_VAR, resolve_registry_path, validate_tls_ca
+from connector.policy import console_text
+from connector.registry_store import RegistryError, TargetRegistryStore, lock_registry
+from connector.server import (
+    MAX_TARGET_REQUEST_PAYLOAD_BYTES,
+    CompanyTargetOperationError,
+    ConnectorRuntime,
+    TargetRequestBody,
+    create_app,
+)
+
+PREFIX = "/api/connector"
+# Console-only ways in: here the confirmation box replaces both codes.
+REFUSED = frozenset({"/pair", "/company/target-requests", "/company/target-requests/confirm"})
+MAX_SHOWN_ADDRESSES = 8
+MAX_SHOWN_LINE = 100
+SHOWN_WIDTH = 60
+MAX_SHOWN_TRUST_LINES = 7
+MAX_KEPT_DECISIONS = 20
+
+logger = logging.getLogger("connector.desktop")
+
+
+def native_confirm(title: str, text: str) -> bool:
+    """True only when the user clicks OK. Cancel has the focus, so a key pressed while
+    typing in the app when the box appears does not approve anything."""
+    if os.name != "nt":
+        return False
+    import ctypes
+
+    # MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2 | MB_SETFOREGROUND | MB_TOPMOST
+    flags = 0x1 | 0x30 | 0x100 | 0x10000 | 0x40000
+    return ctypes.windll.user32.MessageBoxW(None, text, title, flags) == 1  # IDOK
+
+
+def _shown(value: object) -> str:
+    text = console_text(value)
+    return text if len(text) <= MAX_SHOWN_LINE else text[:MAX_SHOWN_LINE - 3] + "..."
+
+
+def _whole(label: str, value: object) -> str:
+    """All of a value the user decides on, wrapped and never cut: the end of a host
+    name says whose server it is."""
+    text = console_text(value)
+    return label + "\n    ".join(text[i:i + SHOWN_WIDTH] for i in range(0, len(text), SHOWN_WIDTH))
+
+
+class DesktopConnector:
+    """ASGI application: the connector under PREFIX, everything else to the web app."""
+
+    def __init__(self, web_app, *, origin: str, environ=None,
+                 confirm: Callable[[str, str], bool] = native_confirm):
+        self.web_app = web_app
+        self.origin = origin
+        self.confirm = confirm
+        self.environ = os.environ if environ is None else environ
+        self.runtime: ConnectorRuntime | None = None
+        self.app = None
+        self.unavailable = ""
+        self._lock_file = None
+        self._session: str | None = None
+        self._dialog = threading.Lock()  # one confirmation box at a time
+        self._decisions: dict[str, dict] = {}
+        self._start()
+
+    def _start(self) -> None:
+        """A problem disables the company connector only, and leaves the registry as it
+        is: the rest of the app works and nothing is ever saved over it."""
+        try:
+            path = resolve_registry_path(None, self.environ)
+            self._lock_file = lock_registry(path)
+            if self._lock_file is None:
+                self.unavailable = "connector_in_use"
+                return
+            raw_ca = self.environ.get(TLS_CA_ENV_VAR)
+            ca_path = validate_tls_ca(raw_ca) if raw_ca else None
+            runtime = ConnectorRuntime(
+                allowed_origins=[self.origin], session_ttl_seconds=MAX_BROWSER_SESSION_TTL_SECONDS,
+                company_tls_ca_path=ca_path, registry_store=TargetRegistryStore(path))
+            runtime.load_registry()
+        except RegistryError as error:
+            logger.error("company connector disabled: target registry (%s)", error)
+            self.unavailable = "target_registry_unavailable"
+        except ValueError as error:
+            logger.error("company connector disabled: %s (%s)", TLS_CA_ENV_VAR, error)
+            self.unavailable = "tls_ca_invalid"
+        except OSError as error:
+            logger.error("company connector disabled: data folder (%s)", type(error).__name__)
+            self.unavailable = "target_registry_unavailable"
+        else:
+            # The connector asks its operator through this; here the box asks instead.
+            runtime.approval_notifier = lambda _text: None
+            self.runtime = runtime
+            self.app = create_app(runtime=runtime)
+
+    def close(self) -> None:
+        if self.runtime is not None:
+            # A confirmation can still be running on its thread. Shutting down empties the
+            # targets in memory, so nothing may be saved over the file from here on.
+            with self.runtime.lock:
+                self.runtime.registry_store = None
+                self.runtime.shutdown()
+        if self._lock_file is not None:
+            self._lock_file.close()
+            self._lock_file = None
+
+    async def __call__(self, scope, receive, send):
+        path = scope.get("path", "")
+        if scope["type"] != "http" or not path.startswith(PREFIX + "/"):
+            await self.web_app(scope, receive, send)
+            return
+        path = path[len(PREFIX):]
+        body = bytearray()
+        while True:
+            message = await receive()
+            if message["type"] != "http.request":
+                return
+            body += message.get("body", b"")
+            if len(body) > MAX_TARGET_REQUEST_PAYLOAD_BYTES:
+                await self._answer(send, 413, {"status": "error", "error_code": "request_too_large"})
+                return
+            if not message.get("more_body"):
+                break
+
+        if self.runtime is None:
+            await self._answer(send, 503, {"status": "error", "error_code": self.unavailable})
+        elif path in REFUSED:
+            await self._answer(send, 404, {"status": "error", "error_code": "not_found"})
+        elif path.startswith("/desktop/"):
+            headers = {name.decode("latin-1"): value.decode("latin-1") for name, value in scope["headers"]}
+            status, payload = await run_in_threadpool(
+                self._desktop, scope["method"], path, headers, bytes(body))
+            await self._answer(send, status, payload)
+        else:
+            await self._forward(dict(scope, path=path, raw_path=path.encode("utf-8")), bytes(body), send)
+
+    async def _forward(self, scope, body: bytes, send) -> None:
+        """Run the connector on a worker thread: its handlers do DNS and MySQL work
+        directly, which must not stall the engine's event loop."""
+        messages: list[dict] = []
+
+        async def run():
+            pending = [{"type": "http.request", "body": body, "more_body": False}]
+
+            async def buffered_receive():
+                return pending.pop() if pending else {"type": "http.disconnect"}
+
+            async def collect(message):
+                messages.append(message)
+
+            await self.app(scope, buffered_receive, collect)
+
+        await run_in_threadpool(asyncio.run, run())
+        for message in messages:
+            if message["type"] == "http.response.start":
+                message = dict(message, headers=[*message.get("headers", []), (b"cache-control", b"no-store")])
+            await send(message)
+
+    @staticmethod
+    async def _answer(send, status: int, payload: dict) -> None:
+        data = json.dumps(payload).encode("utf-8")
+        await send({"type": "http.response.start", "status": status, "headers": [
+            (b"content-type", b"application/json"), (b"content-length", str(len(data)).encode("ascii")),
+            (b"cache-control", b"no-store")]})
+        await send({"type": "http.response.body", "body": data})
+
+    # ------------------------------------------------------------------ desktop routes
+
+    def _desktop(self, method: str, path: str, headers: dict, body: bytes) -> tuple[int, dict]:
+        def refuse(status: int, code: str) -> tuple[int, dict]:
+            return status, {"status": "error", "error_code": code}
+
+        if method != "POST" or headers.get("origin") != self.origin:
+            return refuse(401, "invalid_origin")
+        if "application/json" not in headers.get("content-type", "").lower():
+            return refuse(415, "unsupported_media_type")
+        try:
+            data = json.loads(body)
+        except ValueError:
+            return refuse(400, "invalid_request")
+        if not isinstance(data, dict):
+            return refuse(400, "invalid_request")
+
+        if path == "/desktop/session":
+            return self._new_session()
+
+        token = headers.get("authorization", "").replace("Bearer ", "", 1).strip()
+        valid, reason = self.runtime.validate_session(token, self.origin)
+        if not valid:
+            return refuse(401, reason or "invalid_session")
+        try:
+            if path == "/desktop/targets":
+                return 200, {"status": "ok", "targets": self.runtime.list_company_targets(approved_only=False)}
+            if path == "/desktop/decision":
+                decision = self._decisions.get(str(data.get("request_id", "")))
+                if decision is None or decision["session"] != token:
+                    return refuse(404, "target_request_not_found")
+                return 200, {key: value for key, value in decision.items() if key != "session"}
+            if path == "/desktop/add":
+                return self._ask_to_add(token, TargetRequestBody.model_validate(data))
+            if path == "/desktop/remove":
+                return self._ask_to_remove(token, str(data.get("target_id", "")))
+        except ValidationError:
+            return refuse(400, "invalid_target_request")
+        except CompanyTargetOperationError as error:
+            return refuse(error.status_code, error.code)
+        return refuse(404, "not_found")
+
+    def _new_session(self) -> tuple[int, dict]:
+        """One browser-scoped session at a time. No route issues an operator session."""
+        if self._session:
+            self.runtime.unpair_session(self._session)
+        code = self.runtime.issue_browser_pairing_token()
+        self._session = self.runtime.create_session_for_pairing_token(code, self.origin)
+        return 200, {
+            "status": "paired", "session_token": self._session,
+            "expires_in_seconds": self.runtime.session_ttl_seconds,
+            "configured_ca": bool(self.runtime.company_tls_ca_path),
+        }
+
+    def _take_dialog(self) -> None:
+        if self.runtime.is_approval_rate_limited():
+            raise CompanyTargetOperationError("approval_rate_limited", 429)
+        if not self._dialog.acquire(blocking=False):
+            raise CompanyTargetOperationError("confirmation_already_open", 409)
+
+    def _ask(self, token: str, request_id: str, title: str, text: str, act: Callable[[], str]) -> tuple[int, dict]:
+        """Show the box on its own thread and record what came of it. Holds the slot."""
+        while len(self._decisions) >= MAX_KEPT_DECISIONS:
+            del self._decisions[next(iter(self._decisions))]
+        decision = {"session": token, "status": "awaiting_approval", "request_id": request_id}
+        self._decisions[request_id] = decision
+
+        def run():
+            try:
+                if self.confirm(title, text):
+                    target_id = act()
+                    decision.update(status="approved", target_id=target_id)
+                else:
+                    with self.runtime.lock:
+                        self.runtime.target_requests.pop(request_id, None)
+                        # Counted like a wrong code, so a page cannot keep raising the box.
+                        self.runtime.failed_approval_attempts.append(self.runtime._now())
+                    decision.update(status="declined")
+            except CompanyTargetOperationError as error:
+                decision.update(status="failed", error_code=error.code)
+            except RegistryError:
+                decision.update(status="failed", error_code="target_registry_unavailable")
+            except Exception as error:  # never leave the page waiting
+                logger.error("confirmation failed: %s", type(error).__name__)
+                decision.update(status="failed", error_code="request_failed")
+            finally:
+                self._dialog.release()
+
+        threading.Thread(target=run, name="target-confirmation", daemon=True).start()
+        return 200, {"status": "awaiting_approval", "request_id": request_id}
+
+    def _ask_to_add(self, token: str, body: TargetRequestBody) -> tuple[int, dict]:
+        # The slot first: a new request replaces the session's previous one.
+        self._take_dialog()
+        try:
+            request = self.runtime.create_target_request(token, body)
+            if len(request.addresses) > MAX_SHOWN_ADDRESSES:
+                self.runtime.target_requests.pop(request.request_id, None)
+                raise CompanyTargetOperationError("too_many_addresses_to_confirm", 409)
+            previous = []
+            if request.reapproval:
+                current = self.runtime.get_company_target(request.target_id)
+                previous = list((current.dns_identity_snapshot or {}).get("addresses") or [])
+            trust = self.runtime._trust_description(request.tls_policy, request.bundle).splitlines()
+            lines = [
+                "Allow the company connector to use this server?" if not request.reapproval
+                else "Approve the new addresses of this server?",
+                "",
+                _whole("Host:  ", request.host),
+                "Port:  " + _shown(request.port),
+                "Addresses:", *("    " + _shown(address) for address in request.addresses),
+                *(["Approved before:", *("    " + _shown(a) for a in previous[:MAX_SHOWN_ADDRESSES])]
+                  + (["    and %d more" % (len(previous) - MAX_SHOWN_ADDRESSES)] if len(previous) > MAX_SHOWN_ADDRESSES else [])
+                  if request.reapproval else []),
+                "Name:  " + _shown(request.display_name),
+                "",
+                "Certificates trusted:", *("    " + _shown(line.strip()) for line in trust[:MAX_SHOWN_TRUST_LINES]),
+                "",
+                "Click OK only if you asked for this and every line is what you expect.",
+            ]
+        except BaseException:
+            self._dialog.release()
+            raise
+        return self._ask(
+            token, request.request_id, "Approve company connection", "\n".join(lines),
+            lambda: self.runtime.confirm_target_request(token, request.request_id, request.code).target_id)
+
+    def _ask_to_remove(self, token: str, target_id: str) -> tuple[int, dict]:
+        self._take_dialog()
+        target = self.runtime.get_company_target(target_id)
+        if target is None:
+            self._dialog.release()
+            raise CompanyTargetOperationError("unknown_company_target", 404)
+        text = "\n".join([
+            "Remove this saved company connection?", "",
+            "Name:  " + _shown(target.display_name),
+            _whole("Host:  ", target.host),
+            "Port:  " + _shown(target.port),
+        ])
+
+        def remove() -> str:
+            self.runtime.delete_company_target(target_id)
+            return target_id
+
+        return self._ask(token, secrets.token_urlsafe(16), "Remove company connection", text, remove)

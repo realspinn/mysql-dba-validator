@@ -75,17 +75,24 @@ def run(token: str, app_data: Path, private_environment: Sequence[str] = ()) -> 
     for name in NOT_FOR_DESKTOP:
         os.environ.pop(name, None)
     window = redirect_output(app_data / "logs" / "desktop.log")
+    # Read by backend.main at import: this page has no separate connector port to call.
+    os.environ["MDV_DESKTOP"] = "1"
 
     import uvicorn
     from backend.main import app
+    from release.desktop_connector import DesktopConnector
 
     sock = listening_socket()
-    server = uvicorn.Server(uvicorn.Config(TokenGuard(app, token), log_level="info", proxy_headers=False,
+    guarded = DesktopConnector(app, origin=f"http://127.0.0.1:{sock.getsockname()[1]}")
+    server = uvicorn.Server(uvicorn.Config(TokenGuard(guarded, token), log_level="info", proxy_headers=False,
                                            timeout_graceful_shutdown=SHUTDOWN_TIMEOUT_SECONDS))
     # The window can install an update: the backend then stops so files can be replaced.
     app.state.private_environment = tuple(private_environment)
     app.state.request_shutdown = lambda: setattr(server, "should_exit", True)
     window.write(f"MDV_PORT={sock.getsockname()[1]}\n")
     window.close()
-    server.run(sockets=[sock])
+    try:
+        server.run(sockets=[sock])
+    finally:
+        guarded.close()
     return 0

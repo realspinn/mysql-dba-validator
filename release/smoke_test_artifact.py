@@ -184,6 +184,45 @@ def tree(folder: Path) -> dict[str, int]:
     return {p.relative_to(folder).as_posix(): p.stat().st_size for p in folder.rglob("*") if p.is_file()}
 
 
+def company_connector_checks(window: desktop_probe.Window, engines, data: Path) -> None:
+    """The company connector inside the window: no code, and the Windows box decides.
+
+    The target is a public name that is only resolved, never connected to."""
+    window.evaluate(
+        "window.mdvCall = (path, body, token) => fetch('/api/connector' + path, {method: 'POST', cache: 'no-store',"
+        " headers: Object.assign({'Content-Type': 'application/json'}, token ? {Authorization: 'Bearer ' + token} : {}),"
+        " body: JSON.stringify(body || {})}).then(async r => JSON.stringify([r.status, await r.json()])); true")
+
+    def call(path, body=None, token=None):
+        return json.loads(window.evaluate(f"window.mdvCall({json.dumps(path)}, {json.dumps(body)}, {json.dumps(token)})"))
+
+    status, session = call("/desktop/session")
+    token = session.get("session_token")
+    if not check("desktop window: the company connector connects with no code", status == 200 and bool(token), (status, session)):
+        return
+    for button, expected, saved in ((2, "declined", 0), (1, "approved", 1)):
+        status, asked = call("/desktop/add", {"display_name": "Smoke", "host": "one.one.one.one", "port": 3306,
+                                              "trust": "system"}, token)
+        pid = engines()[0]
+        shown = wait_until(lambda: re.search(r"^Host:\s+one\.one\.one\.one\s*$", desktop_probe.message_box_text(pid), re.M), 30)
+        if not check("adding a company target raises a Windows confirmation box", status == 200 and shown, (status, asked)):
+            return
+        check("no listener is opened for the connector", not port_open(8765))
+        desktop_probe.answer_message_box(pid, button)
+        decision = {}
+
+        def decided() -> bool:
+            decision.update(call("/desktop/decision", {"request_id": asked.get("request_id")}, token)[1])
+            return decision.get("status") != "awaiting_approval"
+
+        wait_until(decided, 30)
+        listed = call("/desktop/targets", {}, token)[1].get("targets", [])
+        check(f"the box's answer is followed ({expected})",
+              decision.get("status") == expected and len(listed) == saved, (decision, listed))
+    saved_hosts = [t["host"] for t in json.loads((data / "connector-targets.json").read_text("utf-8"))["targets"]]
+    check("the approved target is in the registry file", saved_hosts == ["one.one.one.one"], saved_hosts)
+
+
 def desktop_checks(app_dir: Path, exe: Path, env: dict, cwd: Path, data: Path, version: str) -> None:
     """The desktop window: its own page, its own backend, and nothing left behind."""
     engine = "MySQL-DBA-Validator Console.exe"
@@ -294,6 +333,22 @@ def desktop_checks(app_dir: Path, exe: Path, env: dict, cwd: Path, data: Path, v
 
 
 COLD_STARTS = 8
+
+
+def desktop_company_checks(app_dir: Path, exe: Path, env: dict, cwd: Path, work: Path) -> None:
+    """In its own data folder: it adds a target, and the other checks compare the registry."""
+    root = work / "Company Data"
+    root.mkdir()
+    window = desktop_probe.Window(exe, {**env, "LOCALAPPDATA": str(root)}, cwd)
+    try:
+        if check("desktop window starts for the company connector", window.wait_ready(), window.proc.poll()):
+            company_connector_checks(
+                window, lambda: desktop_probe.process_ids(app_dir, "MySQL-DBA-Validator Console.exe"),
+                root / "MySQLDBAValidator")
+        window.close()
+    finally:
+        window.kill()
+        wait_until(lambda: not desktop_probe.process_ids(app_dir, "MySQL-DBA-Validator Console.exe"), 20)
 
 
 def desktop_startup_checks(app_dir: Path, exe: Path, env: dict, cwd: Path, data: Path) -> None:
@@ -462,19 +517,13 @@ def desktop_outside_world(app_dir: Path, exe: Path, env: dict, cwd: Path) -> Non
         check("Console edition starts beside the desktop window's data", connector.wait_ready(), connector.output()[-800:])
         window = desktop_probe.Window(exe, env, cwd)
         check("desktop window starts while the Console edition runs", window.wait_ready(), window.proc.poll())
-        # The page's own cross-origin requests: CORS, the CSP and Chromium's rules for
-        # requests to this computer all apply, as when a user presses Pair.
-        try:
-            paired = window.evaluate(
-                f"fetch('{CONNECTOR}/pair', {{method: 'POST', headers: {{'Content-Type': 'application/json'}}, "
-                f"body: JSON.stringify({{pairing_token: {json.dumps(connector.pairing_code())}}})}})"
-                ".then(async r => { const answer = await r.json(); return fetch("
-                f"'{CONNECTOR}/company/targets', {{headers: {{Authorization: 'Bearer ' + answer.session_token}}}})"
-                ".then(async t => [r.status, t.status, await t.text()]) }).catch(e => ['blocked', String(e)])", 30)
-        except OSError as error:
-            paired = ["no answer", str(error)]
-        check("desktop window: pairs with the connector and lists the approved target",
-              paired[:2] == [200, 200] and "t-dns" in paired[2], str(paired)[:300])
+        # One connector per registry: the Console has it, so the window's stays off and
+        # the window cannot reach the Console's either.
+        status, answer = window.fetch("POST", "/api/connector/desktop/session", {})
+        check("desktop window: says the company connector is in use by the Console edition",
+              status == 503 and answer.get("error_code") == "connector_in_use", (status, answer))
+        reached = window.evaluate(f"fetch('{CONNECTOR}/health').then(r => 'reached', () => 'blocked')", 30)
+        check("desktop window: the page cannot call the Console's connector port", reached == "blocked", reached)
 
         before = desktop_probe.browser_process_ids()
         window.evaluate("window.open('https://example.com/'), 1")
@@ -714,6 +763,7 @@ def main() -> int:
 
     # ------------------------------------------------------------------ desktop window
     desktop_checks(app_dir, windowed_exe, env, cwd, data, version)
+    desktop_company_checks(app_dir, windowed_exe, env, cwd, work)
     desktop_startup_checks(app_dir, windowed_exe, env, cwd, data)
     database_evidence_checks(windowed_exe, env, cwd, work)
     desktop_outside_world(app_dir, windowed_exe, env, cwd)
@@ -726,7 +776,8 @@ def main() -> int:
     desktop_files = {"desktop-version.txt", "logs/desktop.log", "logs/window.log"}
     others = {f for f in files if f not in desktop_files and not f.startswith("webview/")}
     check("app data contains only the registry, the logs and the window's own files",
-          others <= {"connector-targets.json", "logs/backend.log"} and "logs/backend.log" in others, sorted(others))
+          others <= {"connector-targets.json", "connector-targets.json.lock", "logs/backend.log"}
+          and "logs/backend.log" in others, sorted(others))
     reg_text = registry.read_text(encoding="utf-8")
     check("registry is valid JSON with the target intact after kill",
           json.loads(reg_text)["kind"] and "t-dns" in reg_text and registry.read_bytes() == registry_before)

@@ -5,8 +5,9 @@
 // from explicit pairing and is held in memory by the caller, never stored.
 import { CONNECTOR_ERROR_MESSAGES } from './messages';
 import { RequestError, requestJson, type Json } from './http';
+import { DESKTOP } from '../shared/environment';
 
-export const CONNECTOR_URL = 'http://127.0.0.1:8765';
+export const CONNECTOR_URL = DESKTOP ? '/api/connector' : 'http://127.0.0.1:8765';
 
 export interface Target {
 	target_id: string;
@@ -33,7 +34,8 @@ async function connectorRequest(path: string, method: 'GET' | 'POST', token: str
 	if (!url.startsWith(CONNECTOR_URL + '/')) throw new RequestError('Refusing a non-connector request.');
 	try {
 		return await requestJson(url, { method, headers: token ? auth(token) : {}, body }, CONNECTOR_ERROR_MESSAGES,
-			'The local connector is not reachable at ' + CONNECTOR_URL + '. Is it running?');
+			DESKTOP ? 'The company connector did not answer. Close the app and open it again.'
+				: 'The local connector is not reachable at ' + CONNECTOR_URL + '. Is it running?');
 	} catch (error) {
 		if (!(error instanceof RequestError) || error.status === null) throw error;
 		const friendly = error.code !== null && Object.hasOwn(CONNECTOR_ERROR_MESSAGES, error.code) ? CONNECTOR_ERROR_MESSAGES[error.code] : undefined;
@@ -56,13 +58,39 @@ export async function unpair(token: string): Promise<void> {
 	await connectorRequest('/unpair', 'POST', token);
 }
 
-// Approved targets only, and only those that really are remote.
-export async function approvedTargets(token: string): Promise<Target[]> {
-	const data = await connectorRequest('/company/targets', 'GET', token);
-	const targets: unknown[] = Array.isArray(data.targets) ? data.targets : [];
-	return targets.filter((t): t is Target => typeof t === 'object' && t !== null
-		&& (t as Target).approval_state === 'approved' && typeof (t as Target).target_id === 'string'
-		&& (t as Target).target_id !== '' && isRemoteHost(String((t as Target).host || '')));
+const asTargets = (data: Json): Target[] => (Array.isArray(data.targets) ? data.targets as unknown[] : [])
+	.filter((t): t is Target => typeof t === 'object' && t !== null
+		&& typeof (t as Target).target_id === 'string' && (t as Target).target_id !== '');
+
+// Only an approved target that really is remote can be used.
+export const usableTargets = (targets: Target[]) => targets.filter(t =>
+	t.approval_state === 'approved' && isRemoteHost(String(t.host || '')));
+
+// The browser is given approved targets only. The desktop window also lists saved
+// connections in other states, so that they can be seen, re-added or removed.
+export async function listTargets(token: string): Promise<Target[]> {
+	return asTargets(DESKTOP ? await connectorRequest('/desktop/targets', 'POST', token, {})
+		: await connectorRequest('/company/targets', 'GET', token));
+}
+
+// ---- Desktop window only: no codes. A Windows confirmation box approves or refuses.
+
+export async function openSession(): Promise<Pairing & { configuredCa: boolean }> {
+	const data = await connectorRequest('/desktop/session', 'POST', null, {});
+	if (data.status !== 'paired' || typeof data.session_token !== 'string' || !data.session_token)
+		throw new RequestError('The company connector returned an unexpected response.');
+	return { token: data.session_token, expiresInSeconds: Number(data.expires_in_seconds) || 0, configuredCa: data.configured_ca === true };
+}
+
+export async function askDesktop(token: string, action: 'add' | 'remove', body: TargetRequestBody): Promise<string> {
+	const data = await connectorRequest('/desktop/' + action, 'POST', token, body);
+	if (data.status !== 'awaiting_approval' || typeof data.request_id !== 'string')
+		throw new RequestError('The company connector returned an unexpected response.');
+	return data.request_id;
+}
+
+export async function desktopDecision(token: string, requestId: string): Promise<Json> {
+	return connectorRequest('/desktop/decision', 'POST', token, { request_id: requestId });
 }
 
 export type TargetRequestBody =

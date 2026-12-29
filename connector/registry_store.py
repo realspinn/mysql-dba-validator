@@ -126,6 +126,30 @@ def _target_from_record(record: Any, index: int) -> CompanyTarget:
     return target
 
 
+def lock_registry(path: str | os.PathLike[str]):
+    """Take the one-connector-per-registry lock, or return None if another process has it.
+
+    Each connector holds the whole registry in memory and saves all of it, so a second
+    one could bring back a target the first had removed. The returned file must stay
+    open; the operating system releases the lock when this process ends, however it ends.
+    """
+    lock_path = Path(str(path) + ".lock")
+    lock_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    handle = open(lock_path, "a+b")
+    try:
+        if os.name == "nt":
+            import msvcrt
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        handle.close()
+        return None
+    return handle
+
+
 class TargetRegistryStore:
     """Load/save the registry file. Not thread-safe by itself; the runtime locks."""
 

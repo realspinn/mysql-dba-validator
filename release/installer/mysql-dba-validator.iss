@@ -76,8 +76,13 @@ Name: "desktopicon"; Description: "Create a &desktop shortcut"; Flags: unchecked
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{%USERPROFILE}"
-Name: "{group}\{#AppName} Console (company connector)"; Filename: "{app}\{#ConsoleExe}"; Parameters: "--no-browser"; WorkingDir: "{%USERPROFILE}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{%USERPROFILE}"; Tasks: desktopicon
+
+[InstallDelete]
+; Up to 0.13.0 the company connector had its own shortcut to the Console program. It is now
+; inside the application, so an upgrade removes exactly that shortcut. The program file stays:
+; it is the application's engine.
+Type: files; Name: "{group}\{#AppName} Console (company connector).lnk"
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "Open {#AppName}"; WorkingDir: "{%USERPROFILE}"; Flags: nowait postinstall skipifsilent
@@ -152,7 +157,7 @@ end;
 
 function RunningHelp(): String;
 begin
-  Result := 'Close it first: close the application window and the Console window. ' +
+  Result := 'Close it first: close the application window, and any Console window left from an earlier version. ' +
     'Setup does not close it for you, because it may hold a company connector session.';
 end;
 

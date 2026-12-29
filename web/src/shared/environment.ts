@@ -4,6 +4,10 @@
 // the page does.
 export const PUBLIC_DEMO = document.documentElement.hasAttribute('data-public-demo');
 
+// The Windows desktop window. It serves this page from its own origin and reaches the
+// company connector through it, so no pairing code or second port is involved.
+export const DESKTOP = window.location.hostname === 'mdv.localhost';
+
 // MySQL on this computer: the only server Local Mode reaches (the backend accepts
 // nothing else).
 export const LOCAL_HOST = '127.0.0.1';

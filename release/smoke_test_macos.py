@@ -393,7 +393,7 @@ def main() -> int:
           sorted(set(after) ^ set(before)) or "sizes changed")
     files = sorted(tree(data))
     check("data folder contains only the registry and the backend log",
-          set(files) <= {"connector-targets.json", "logs/backend.log"} and "logs/backend.log" in files, files)
+          set(files) <= {"connector-targets.json", "connector-targets.json.lock", "logs/backend.log"} and "logs/backend.log" in files, files)
     reg_text = registry.read_text(encoding="utf-8")
     check("registry is valid JSON with the target intact", json.loads(reg_text)["kind"] and
           registry.read_bytes() == registry_before)

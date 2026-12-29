@@ -6,6 +6,7 @@ import * as connector from '../../api/connector';
 import { asDatabaseList, discoverLocalDatabases, testLocalConnection, type DatabaseList } from '../../api/local';
 import { RequestError, errorText } from '../../api/http';
 import { CONNECTOR_ERROR_MESSAGES, PAIR_AGAIN_GUIDANCE, REMOTE_NOT_AVAILABLE } from '../../api/messages';
+import { DESKTOP, PUBLIC_DEMO } from '../../shared/environment';
 import {
 	clearedDiscovery, discoveryMatches, initialConnection, LOCAL_START, NOT_PAIRED, status,
 	type ConnectionState, type Status,
@@ -16,6 +17,8 @@ const REAPPROVAL_CODES = ['dns_identity_mismatch', 'target_needs_reapproval'];
 const CLOSES_REQUEST = ['target_request_not_found', 'target_request_cancelled', 'dns_changed_since_request',
 	'company_target_changed', 'company_target_exists'];
 export const MAX_CA_BUNDLE_BYTES = 256 * 1024;
+const AGAIN = DESKTOP ? 'Press Reconnect.' : PAIR_AGAIN_GUIDANCE;
+const DECISION_POLL_MS = 700;
 
 export interface NewTarget { name: string; host: string; port: number; trust: string; caFile: File | null }
 
@@ -52,7 +55,7 @@ export function useConnection() {
 			// Targets, discovered databases and an open target request belong to one
 			// connector session. Only the selected target_id is remembered for the next.
 			Object.assign(change, {
-				targetRequest: null, reapprovable: false, targets: [],
+				targetRequest: null, reapprovable: false, targets: [], savedTargets: [], requestBusy: false,
 				rememberedTargetId: s.target ? s.target.target_id : s.rememberedTargetId,
 			});
 			if (s.target) Object.assign(change, { target: null, username: '', password: '', ...clearedDiscovery, connectionStatus: status(LOCAL_START) });
@@ -70,7 +73,7 @@ export function useConnection() {
 		const current = !sent || sent.token === now.sessionToken;
 		const sameTarget = !sent || sent.targetId === (now.target?.target_id ?? null);
 		if (error instanceof RequestError && current) {
-			if (error.status === 401 && !pairing) setPaired(null, 'Connector session ended. ' + PAIR_AGAIN_GUIDANCE, 'error');
+			if (error.status === 401 && !pairing) setPaired(null, 'Connector session ended. ' + AGAIN, 'error');
 			if (sameTarget && ref.current.target && error.code && REAPPROVAL_CODES.includes(error.code)) update({ reapprovable: true });
 		}
 		return errorText(error, 'The request did not complete.');
@@ -78,18 +81,19 @@ export function useConnection() {
 
 	const requireSession = () => {
 		const token = ref.current.sessionToken;
-		if (!token) throw new RequestError(REMOTE_NOT_AVAILABLE + 'Pair with the local connector first using the pairing code it printed.');
+		if (!token) throw new RequestError(REMOTE_NOT_AVAILABLE + (DESKTOP ? 'The company connector is not connected. Press Reconnect.' : 'Pair with the local connector first using the pairing code it printed.'));
 		return token;
 	};
 
 	const loadTargets = useCallback(async () => {
-		let targets: connector.Target[] = [];
+		let saved: connector.Target[] = [];
 		try {
-			targets = await connector.approvedTargets(requireSession());
+			saved = await connector.listTargets(requireSession());
 		} catch (error) {
 			update({ sessionStatus: status(connectorFailed(error) || 'Could not load approved targets.', 'error') });
 		}
-		update({ targets });
+		const targets = connector.usableTargets(saved);
+		update({ targets, savedTargets: saved });
 		const s = ref.current;
 		// A selection that is no longer approved is dropped (and its discovery state).
 		if (s.target && !targets.some(t => t.target_id === s.target!.target_id)) selectTarget('');
@@ -101,6 +105,21 @@ export function useConnection() {
 		}
 	}, [connectorFailed, selectTarget, update]);
 
+	// Session timing comes only from the connector: warn before expiry, end at expiry.
+	const startSession = useCallback(async (session: connector.Pairing, message: string) => {
+		setPaired(session.token, message, 'success');
+		const seconds = session.expiresInSeconds;
+		if (seconds > 0) {
+			const notice = Math.min(SESSION_EXPIRY_NOTICE_SECONDS, Math.floor(seconds / 2));
+			const remaining = notice < 60 ? 'less than a minute' : 'about ' + Math.round(notice / 60) + ' minute(s)';
+			timers.current.push(window.setTimeout(() => update({
+				sessionStatus: status('Connector session ends in ' + remaining + '. ' + AGAIN),
+			}), (seconds - notice) * 1000));
+			timers.current.push(window.setTimeout(() => setPaired(null, CONNECTOR_ERROR_MESSAGES.session_expired!, 'error'), seconds * 1000));
+		}
+		await loadTargets();
+	}, [loadTargets, setPaired, update]);
+
 	const pair = useCallback(async (code: string) => {
 		if (!code.trim()) {
 			update({ sessionStatus: status('Paste the pairing code printed by the local connector.', 'error') });
@@ -110,24 +129,31 @@ export function useConnection() {
 		try {
 			const session = await connector.pair(code.trim());
 			const minutes = Math.max(1, Math.round(session.expiresInSeconds / 60));
-			setPaired(session.token, 'Paired with the local connector. Session expires in about ' + minutes + ' minute(s).', 'success');
-			// Session timing comes only from the connector: warn before expiry, end at expiry.
-			const seconds = session.expiresInSeconds;
-			if (seconds > 0) {
-				const notice = Math.min(SESSION_EXPIRY_NOTICE_SECONDS, Math.floor(seconds / 2));
-				const remaining = notice < 60 ? 'less than a minute' : 'about ' + Math.round(notice / 60) + ' minute(s)';
-				timers.current.push(window.setTimeout(() => update({
-					sessionStatus: status('Connector session ends in ' + remaining + '. ' + PAIR_AGAIN_GUIDANCE),
-				}), (seconds - notice) * 1000));
-				timers.current.push(window.setTimeout(() => setPaired(null, CONNECTOR_ERROR_MESSAGES.session_expired!, 'error'), seconds * 1000));
-			}
-			await loadTargets();
+			await startSession(session, 'Paired with the local connector. Session expires in about ' + minutes + ' minute(s).');
 		} catch (error) {
 			setPaired(null, connectorFailed(error, true) || 'Pairing failed.', 'error');
 		} finally {
 			update({ pairing: false });
 		}
-	}, [connectorFailed, loadTargets, setPaired, update]);
+	}, [connectorFailed, setPaired, startSession, update]);
+
+	// The desktop window connects by itself: nothing to start and no code to type.
+	const reconnect = useCallback(async () => {
+		update({ pairing: true, sessionStatus: status('Connecting…') });
+		try {
+			const session = await connector.openSession();
+			update({ configuredCa: session.configuredCa });
+			await startSession(session, 'Company connector ready.');
+		} catch (error) {
+			setPaired(null, connectorFailed(error, true) || 'The company connector did not start.', 'error');
+		} finally {
+			update({ pairing: false });
+		}
+	}, [connectorFailed, setPaired, startSession, update]);
+
+	useEffect(() => {
+		if (DESKTOP && !PUBLIC_DEMO) void reconnect();
+	}, [reconnect]);
 
 	const unpair = useCallback(async () => {
 		const token = ref.current.sessionToken;
@@ -211,6 +237,53 @@ export function useConnection() {
 		update({ database: name && s.databases?.includes(name) ? name : null });
 	}, [update]);
 
+	// After an approval: select the new target.
+	const adopt = useCallback(async (approvedId: string) => {
+		update({ targetRequest: null, reapprovable: false });
+		await loadTargets();
+		if (ref.current.targets.some(t => t.target_id === approvedId)) {
+			// Entering company mode: a login typed for Local is not sent to the new target.
+			if (!ref.current.target) update({ username: '', password: '' });
+			update({ rememberedTargetId: null });
+			selectTarget(approvedId);
+		}
+		update({ requestStatus: status('Approved. Enter your MySQL username and password, then use Discover databases to test the connection.', 'success') });
+	}, [loadTargets, selectTarget, update]);
+
+	// Desktop: a Windows box asks the person at the computer; wait for the answer.
+	const askDesktop = useCallback(async (token: string, action: 'add' | 'remove', body: connector.TargetRequestBody) => {
+		const requestId = await connector.askDesktop(token, action, body);
+		update({ requestStatus: status('Answer the Windows confirmation box. It may be behind this window.') });
+		for (;;) {
+			await new Promise(resolve => window.setTimeout(resolve, DECISION_POLL_MS));
+			if (ref.current.sessionToken !== token) return;
+			const decision = await connector.desktopDecision(token, requestId);
+			if (decision.status === 'awaiting_approval') continue;
+			if (decision.status === 'approved') {
+				if (action === 'add') return adopt(String(decision.target_id));
+				await loadTargets();
+				update({ requestStatus: status('Connection removed.', 'success') });
+				return;
+			}
+			const code = typeof decision.error_code === 'string' ? decision.error_code : '';
+			await loadTargets();
+			update({ requestStatus: status(decision.status === 'declined' ? 'Cancelled. Nothing was changed.'
+				: CONNECTOR_ERROR_MESSAGES[code] ?? 'The request did not complete.', decision.status === 'declined' ? '' : 'error') });
+			return;
+		}
+	}, [adopt, loadTargets, update]);
+
+	const removeTarget = useCallback(async (targetId: string) => {
+		update({ requestBusy: true });
+		try {
+			await askDesktop(requireSession(), 'remove', { target_id: targetId });
+		} catch (error) {
+			update({ requestStatus: status(connectorFailed(error) || 'The connection was not removed.', 'error') });
+		} finally {
+			update({ requestBusy: false });
+		}
+	}, [askDesktop, connectorFailed, update]);
+
 	// The page only asks: the connector shows the exact request and a one-time code in
 	// its own window, and only that code approves it. No MySQL login is part of it.
 	const requestTarget = useCallback(async (details: NewTarget | 'reapprove') => {
@@ -230,6 +303,10 @@ export function useConnection() {
 					body.ca_pem = await details.caFile.text();
 				}
 			}
+			if (DESKTOP) {
+				await askDesktop(token, 'add', body);
+				return;
+			}
 			const requestId = await connector.requestTarget(token, body);
 			update({ targetRequest: { requestId, sessionToken: token },
 				requestStatus: status('Check the request in the connector window. If every line is what you asked for, enter its approval code here.') });
@@ -238,7 +315,7 @@ export function useConnection() {
 		} finally {
 			update({ requestBusy: false });
 		}
-	}, [connectorFailed, update]);
+	}, [askDesktop, connectorFailed, update]);
 
 	const confirmTarget = useCallback(async (code: string) => {
 		const pending = ref.current.targetRequest;
@@ -249,22 +326,14 @@ export function useConnection() {
 		update({ requestBusy: true });
 		try {
 			const approvedId = await connector.confirmTarget(pending.sessionToken, pending.requestId, code.trim());
-			update({ targetRequest: null, reapprovable: false });
-			await loadTargets();
-			if (ref.current.targets.some(t => t.target_id === approvedId)) {
-				// Entering company mode: a login typed for Local is not sent to the new target.
-				if (!ref.current.target) update({ username: '', password: '' });
-				update({ rememberedTargetId: null });
-				selectTarget(approvedId);
-			}
-			update({ requestStatus: status('Approved. Enter your MySQL username and password, then use Discover databases to test the connection.', 'success') });
+			await adopt(approvedId);
 		} catch (error) {
 			if (error instanceof RequestError && error.code && CLOSES_REQUEST.includes(error.code)) update({ targetRequest: null });
 			update({ requestStatus: status(connectorFailed(error) || 'The approval was not accepted.', 'error') });
 		} finally {
 			update({ requestBusy: false });
 		}
-	}, [connectorFailed, loadTargets, selectTarget, update]);
+	}, [adopt, connectorFailed, update]);
 
 	// A company operation (validate, snapshot) with the selected target, the login and
 	// the session; refused here, before anything is sent, when one of them is missing.
@@ -285,10 +354,10 @@ export function useConnection() {
 
 	const actions = useMemo(() => ({
 		selectTarget: (id: string) => { update({ rememberedTargetId: null }); selectTarget(id); },
-		pair, unpair, loadTargets, setLogin, connect, selectDatabase, requestTarget, confirmTarget, withTarget,
+		pair, unpair, reconnect, removeTarget, loadTargets, setLogin, connect, selectDatabase, requestTarget, confirmTarget, withTarget,
 		closeRequest: () => update({ targetRequest: null }),
 		read: () => ref.current,
-	}), [pair, unpair, loadTargets, setLogin, connect, selectDatabase, requestTarget, confirmTarget, withTarget, selectTarget, update]);
+	}), [pair, unpair, reconnect, removeTarget, loadTargets, setLogin, connect, selectDatabase, requestTarget, confirmTarget, withTarget, selectTarget, update]);
 
 	return { state, actions };
 }

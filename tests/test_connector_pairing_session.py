@@ -579,7 +579,7 @@ def test_public_api_still_refuses_company_credentials():
 
 def test_remote_browser_flow_never_falls_back_to_public_api():
     connector, connection = source("api/connector.ts"), source("features/connection/useConnection.ts")
-    for name in ("connectorRequest", "pair", "unpair", "approvedTargets", "requestTarget", "confirmTarget",
+    for name in ("connectorRequest", "pair", "unpair", "listTargets", "askDesktop", "openSession", "requestTarget", "confirmTarget",
                  "discoverRemote", "validateRemote", "remoteSnapshot"):
         body = function_body(connector, name)
         assert "/api/" not in body and "validateLocal" not in body, name

@@ -290,11 +290,11 @@ def test_screenshot_motion_is_optional():
     assert ".frame img, .fish, .fish i { transition: none; }" in reduced
 
 
-def test_the_consequence_map_is_not_offered_as_available(preview):
+def test_the_consequence_map_is_offered_for_the_application_only(preview):
     text = " ".join(HOME_SOURCE.split())
     start = text.index('id="consequence-map"')
     section = text[start:text.index("</section>", start)]
-    assert "Not yet in a published release, and not in the online demo." in section
+    assert "In the Windows application. Not in the online demo." in section
     assert 'href="/demo"' not in section and "releases" not in section
     response = client.get("/static/assets/consequence-map.webp")
     assert response.status_code == 200 and len(response.content) < 150_000

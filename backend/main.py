@@ -243,7 +243,9 @@ app.add_middleware(
 
 # The page may call its own server and, in the local application, the local connector.
 # The public demo has no connector, so only its own server.
-CONNECT_SRC = "'self'" if PUBLIC_DEMO else "'self' http://127.0.0.1:8765 http://localhost:8765"
+# The desktop window reaches the connector through its own origin (release/desktop_connector.py).
+CONNECT_SRC = ("'self'" if PUBLIC_DEMO or os.environ.get("MDV_DESKTOP") == "1"
+               else "'self' http://127.0.0.1:8765 http://localhost:8765")
 
 
 @app.middleware("http")
