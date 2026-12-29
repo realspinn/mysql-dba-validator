@@ -37,7 +37,7 @@ to Git later.
    application's `requirements.txt` is not installed.
 5. Deploy. If Cloudflare gives the project another address because the name is taken,
    change the address in `web/home.html`, `site/robots.txt`, `site/sitemap.xml`,
-   `site/_headers` and `tests/test_public_site.py`, and rebuild `web/`.
+   `site/_headers`, `tests/test_public_site.py` and `tests/test_homepage.py`, and rebuild `web/`.
 
 Then check over HTTPS: `/` loads with its images, `/demo` lands on the Render demo,
 `/nope` shows the 404 page, `/robots.txt` and `/sitemap.xml` answer.
