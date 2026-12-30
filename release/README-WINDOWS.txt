@@ -86,16 +86,11 @@ downloads.
 Going back after a Setup update: uninstall, then run the previous setup file.
 Your saved settings in the folder above are not removed.
 
-Updating from a version that opened in the browser: targets and the .env file
-are kept. The theme and layout choices were stored by your browser, so choose
-them once again in the window.
-
-
 LOCAL MYSQL EVIDENCE
 --------------------
 For EXPLAIN/metadata evidence against MySQL on this machine (127.0.0.1:3306),
 enter your MySQL login in the page, choose "Discover databases", select a
-database and validate. Evidence uses that login, on one connection to the
+database and choose "Review SQL". Evidence uses that login, on one connection to the
 selected database that is closed when the validation ends. No configuration
 file is needed and the login is not saved.
 
@@ -110,9 +105,6 @@ was found), whether an execution plan was collected, and if not, why.
 
 If evidence is missing, the result says why (for example, no login entered,
 login rejected, database not found, or missing privileges).
-
-Earlier versions (v0.2.0) read a local evidence account from a .env file in
-the data folder. That file is no longer used for validation evidence.
 
 
 OPTIONAL: COMPANY TARGETS

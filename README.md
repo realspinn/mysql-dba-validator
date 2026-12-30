@@ -8,23 +8,23 @@ It supports DBA judgement; it does **not** guarantee that SQL is safe.
 
 **Current release: [v0.16.0](https://github.com/realspinn/mysql-dba-validator/releases/tag/v0.16.0)** · Pre-1.0 · A desktop application for Windows x64.
 
-![The consequence map for an ALTER TABLE on a made-up shop database: counts of what can stop or break the change, a diagram of the tables, views, trigger, index and procedure connected to the changed table, and a list of what to check first](docs/images/validator-consequence-map.png)
+![The SQL review screen: a status band reading overall risk CRITICAL 100/100 with confidence LIMITED, above the SQL editor holding four made-up statements, a row of what was checked and the top finding, with the database evidence settings on the right](docs/images/validator-sql-review.png)
 
-*Consequence map: what a change can reach, the evidence for it and what is still unknown. Made-up data on a local test server. See [the map's documentation](docs/change-consequence-map.md).*
+*SQL review: the verdict, the SQL, what was checked, the findings and then each statement.*
 
-![The SQL review screen: four made-up statements in the editor and the result beside them, with overall risk CRITICAL 100/100 from statement 2 (a DELETE with no WHERE clause), confidence LIMITED, static analysis, and the execution plan, filter, limitation and unknown rows](docs/images/validator-sql-review.png)
+![The consequence map for an ALTER TABLE on a made-up shop database: what can break the change, a diagram of the tables, views, trigger, index and procedure connected to the changed table, and a list of what to check first](docs/images/validator-consequence-map.png)
 
-*SQL review: paste the SQL, review it, and read the result next to it.*
+*Consequence map: what a change can reach, the evidence for it and what is still unknown. See [the map's documentation](docs/change-consequence-map.md).*
 
-![The dashboard for the same review: overall risk, confidence, statement count and review status, a priority findings table, the DBA actions and the evidence list, where table metadata and the execution plan are marked not collected](docs/images/validator-dashboard.png)
+![The dashboard for the four-statement review: overall risk, confidence, statement count and review status, a priority findings table with a severity filter, the DBA actions and the evidence list](docs/images/validator-dashboard.png)
 
-*Dashboard: the same review at a glance.*
+*Dashboard: the current review at a glance, with recent reviews below.*
 
-![Settings, Company Connector: a made-up reporting server marked Production and in use, with the result of a passed connection test listing DNS, certificates, TCP, handshake, TLS and sign-in](docs/images/validator-settings.png)
+![History: a table of four reviews with time, risk, score, statements, confidence, analysis and target, with a risk filter and a search box](docs/images/validator-history.png)
 
-*Settings: a company connection and the result of its test.*
+*History: the reviews made in this window. Held in memory only.*
 
-The review and dashboard screenshots show made-up SQL reviewed with static analysis only, without a database login.
+The SQL and data in the screenshots are made up. The review, dashboard and history pictures use static analysis without a database login; the consequence map read a throwaway MySQL server.
 
 ## What it does
 
@@ -36,6 +36,7 @@ The review and dashboard screenshots show made-up SQL reviewed with static analy
 - **Observed performance (optional):** on request, reads the statement families MySQL has already recorded for one schema in Performance Schema. It does not measure the SQL in your review and never changes a result. See [docs/historical-schema-workload.md](docs/historical-schema-workload.md).
 - **Lock diagnostics (optional):** on request, shows current InnoDB row lock waits in one schema: the waiting and blocking sessions, table, index and lock modes. Nothing is killed, committed or rolled back. See [docs/innodb-lock-waits.md](docs/innodb-lock-waits.md).
 - **Consequence map (optional):** from a reviewed statement, shows what the change could affect (foreign keys, views, triggers, documented DDL behaviour), the evidence for each point and what stays unknown. See [docs/change-consequence-map.md](docs/change-consequence-map.md).
+- **History:** the last 25 reviews of the open window, with a risk filter and search; opening one brings back its SQL and result. It is kept in memory only and is gone when the window is closed or reloaded.
 - **Settings:** company connections, startup and confirmation choices, theme and background motion, and a redacted diagnostic report you can read before copying.
 - **No submitted SQL execution:** the validator never executes the SQL being reviewed. Risk decisions are deterministic; no AI or LLM makes them.
 
@@ -45,7 +46,7 @@ The review and dashboard screenshots show made-up SQL reviewed with static analy
 - SQL the parser cannot fully read is reported as **not analysed**, not treated as low risk. Some valid MySQL syntax is unsupported; see the [evidence contract](docs/v2-database-evidence-contract.md).
 - A `SELECT` can still have effects, for example through locking clauses or functions. The validator applies restrictions, but cannot establish what an arbitrary stored function does.
 - Optimization advice identifies patterns in SQL text. It cannot see the data, indexes or column types, and does not prove that a suggested change is equivalent or faster.
-- **Live validation is limited.** The v0.8.0 adviser rules and `FROM DUAL` handling have not been checked against a real MySQL server. The Host check is covered by automated tests. Observed performance and lock diagnostics were checked against a disposable MySQL 8.4 server in CI only. Company infrastructure, VPN and company TLS are not verified. See [VERIFICATION.md](VERIFICATION.md).
+- **Live validation is limited.** The optimization adviser rules and `FROM DUAL` handling have not been checked against a real MySQL server. The Host check is covered by automated tests. Observed performance and lock diagnostics were checked against a disposable MySQL 8.4 server in CI only. Company infrastructure, VPN and company TLS are not verified. See [VERIFICATION.md](VERIFICATION.md).
 - The Windows installer is not code-signed, so SmartScreen may warn. New releases have no macOS build.
 - The in-app update (Windows) is covered by automated tests and by a packaged end-to-end run on a GitHub-hosted runner against a stand-in release. Clicking through the setup wizard and the Windows security prompts has not been tested by hand.
 - The app is designed for one user on one machine; it has no user authentication.
@@ -86,16 +87,9 @@ Company servers must offer TLS. The application refuses addresses on this comput
 
 The application checks GitHub for a newer release at startup, and **Check for updates** in the sidebar checks again. **Update** downloads the new setup file and verifies its size and the SHA-256 digest from GitHub; **Install** asks you to confirm, closes the application and opens the setup window. Nothing runs without that confirmation. GitHub receives your IP address and the installed version; no SQL, login or connection details are sent. Set `MDV_UPDATE_CHECK=off` to disable the check. Details: [SECURITY.md](SECURITY.md#security-model-in-brief).
 
-**Coming from 0.13.0**
+**Copies from earlier versions**
 
-Choose **Update**, then **Install**, or run the new setup file. The separate Console shortcut is removed and saved company targets appear in the application. Close any Console window first.
-
-**Coming from 0.12.4 or earlier**
-
-- Installed with Setup (0.12.3 or 0.12.4): choose **Update**, then **Install**. Older installed versions: download the setup file, close the app and run it.
-- Portable ZIP copy: close it, then run the setup file once. There is no new ZIP. Saved company targets and your `.env` file are kept.
-- Theme and layout choices were stored by your browser; choose them once again in the application.
-- macOS: no new builds are published. The [v0.12.4](https://github.com/realspinn/mysql-dba-validator/releases/tag/v0.12.4) build remains available.
+Run the current setup file (an installed copy can also use **Update**, then **Install**). Saved company targets and your `.env` file are kept. New releases have no macOS build.
 
 To uninstall, use Windows **Settings > Apps > Installed apps**. Your data in `%LOCALAPPDATA%\MySQLDBAValidator` is kept; delete that folder yourself if you want it gone.
 
@@ -106,7 +100,7 @@ The [online demo](https://mysql-dba-validator-demo.onrender.com/) runs static an
 ## Quick start
 
 1. Open the app and paste the SQL from the ticket.
-2. Choose **Validate SQL**.
+2. Choose **Review SQL** (or press Ctrl+Enter).
 3. Review the risk and confidence, then inspect each statement's findings, evidence and checklist.
 4. Verify the change independently before running it.
 

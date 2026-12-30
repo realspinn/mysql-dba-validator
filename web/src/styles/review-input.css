@@ -85,7 +85,7 @@
 .field-action .btn { width: 100%; }
 
 .status-line { margin: 0; color: var(--text-3); font-size: 12.5px; }
-.status-line.ok { color: var(--low); }
+.status-line.success { color: var(--low); }
 .status-line.error { color: var(--critical); }
 
 

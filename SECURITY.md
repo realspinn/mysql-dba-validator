@@ -34,8 +34,7 @@ How the components and request flows fit together is described in
   `localhost` (plus exact names in `MDV_ALLOWED_HOSTS`, for a self-hosted
   setup); any other `Host` gets HTTP 400 before a route runs. This stops a web
   page whose DNS name is rebound to `127.0.0.1` from using the validation,
-  connection-test and discovery endpoints. *(Since v0.8.0. In v0.7.0 and
-  earlier only the heartbeat and update-check routes checked `Host`.)*
+  connection-test and discovery endpoints.
 - Company MySQL credentials are supplied per request and used for that
   operation. The connector never persists them, and neither does the browser.
   The one exception is opt-in and only in the Windows application: if you choose
@@ -99,9 +98,6 @@ How the components and request flows fit together is described in
   reads back as 1) before any evidence query, and again on the same cursor
   immediately before each plan request. Without that confirmation nothing is
   sent, the connection is closed and no further evidence is collected on it.
-  *(Main branch, after v0.4.1. In v0.4.1 and earlier only the local
-  connection was set read-only, without the read-back, and company
-  connections were not.)*
 - The read-only transaction is a second control, not a guarantee about
   functions. The MySQL manual says a read-only transaction prohibits changes
   to tables, but temporary tables stay writable, and it does not stop a
@@ -137,10 +133,11 @@ How the components and request flows fit together is described in
   connector.
 - API responses, including request-validation errors, do not include submitted
   credential values.
+- Submitted SQL is not stored. The page keeps the SQL, its result and the History
+  list in memory only, and they are gone when the window is closed or reloaded.
 - Submitted SQL is not logged. The SQL parser's own warnings quote the whole
-  statement (including any password in `ALTER USER ... IDENTIFIED BY`); in
-  v0.6.0 and earlier they reached `backend.log` and the connector console.
-  They are silenced since v0.7.0. The log is replaced each time the app starts
+  statement (including any password in `ALTER USER ... IDENTIFIED BY`), so
+  they are silenced. The log is replaced each time the app starts
   and can be deleted: `%LOCALAPPDATA%\MySQLDBAValidator\logs\backend.log` on
   Windows, `~/.local/state/MySQLDBAValidator/logs/backend.log` on macOS.
 - **Update check and update download (the only requests to the internet).** When the page opens,
@@ -201,8 +198,7 @@ How the components and request flows fit together is described in
   where the server refuses every database and connector operation; see
   [docs/public-demo.md](docs/public-demo.md).
 - Local evidence runs with the privileges of the login you enter, so prefer
-  the least-privileged account that can review the SQL. (v0.2.0 instead used a
-  plain-text `.env` account for local evidence.)
+  the least-privileged account that can review the SQL.
 - `UPDATE`/`DELETE` statements get no execution-plan evidence, locally or
   through the connector, because evidence connections are read-only and MySQL
   refuses `EXPLAIN` of writes there. Static analysis and table metadata still

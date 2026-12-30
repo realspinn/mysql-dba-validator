@@ -5,7 +5,7 @@ in `frontend/app/`:
 
 | Page | Entry | Built | Served at |
 | --- | --- | --- | --- |
-| The validator (dashboard, SQL review, observed performance, lock diagnostics) | `index.html` → `src/app/main.tsx` (React) | `frontend/app/index.html` | `/`, and `/demo` |
+| The validator (dashboard, SQL review, consequence map, history, observed performance, lock diagnostics, settings) | `index.html` → `src/app/main.tsx` (React) | `frontend/app/index.html` | `/`, and `/demo` |
 | The homepage (online demo only, or `MDV_HOMEPAGE_PREVIEW=1`) | `home.html` → `src/home/home.ts` (no framework) | `frontend/app/home.html` | `/` in the demo |
 
 Their scripts and stylesheets are hashed files in `frontend/app/assets/`
@@ -61,16 +61,17 @@ crossfade over 60 seconds.
 
 ```text
 src/
-  app/           shell: App, Sidebar, AmbientLight, UpdateNotice, heartbeat, update rules
+  app/           shell: App, Sidebar, TopBar, AmbientLight, UpdateNotice, heartbeat, update rules
   api/           requests: http.ts (JSON + errors), local.ts (/api/*, Local Mode only),
                  connector.ts (127.0.0.1:8765, company targets only), messages.ts
   types/         response shapes from the server (review, diagnostics)
   features/
     connection/  Local login, connector pairing, approved targets, database discovery
     review/      SQL editor, result, statement detail; reviewText.ts holds every sentence
-    dashboard/   the current review at a glance
+    dashboard/   the current review at a glance, with recent reviews
+    history/     the reviews made in this window (memory only)
     diagnostics/ observed performance and lock waits (one shared snapshot mechanism)
-  shared/        environment (demo flag, local server), storage, theme, icons
+  shared/        environment (demo flag, local server), storage, theme, icons, SQL colouring
   styles/        tokens, base, ambient light, controls, shell, one file per view
   home/          the homepage's script and stylesheet (shares the tokens)
 ```
@@ -81,8 +82,8 @@ Rules the tests hold this code to (`tests/test_frontend_*.py`, `test_homepage.py
 - Company (remote) work goes only to the connector, by approved `target_id`; the public
   `/api/*` routes are called only from `api/local.ts`, for MySQL on this computer.
 - The connector session comes only from explicit pairing and lives in memory.
-- Browser storage holds only per-viewer conveniences (theme, ambient light, editor
-  split, update versions, this season's snowfall choice, dismissed New Year, the Settings preferences and a
+- Browser storage holds only per-viewer conveniences (theme, ambient light,
+  update versions, this season's snowfall choice, dismissed New Year, the Settings preferences and a
   short list of error codes), through `shared/storage.ts`. Never a login, token, SQL or
   database name.
 - A database is used only if it came from discovery for this target, login and session.
