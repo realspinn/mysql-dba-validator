@@ -264,8 +264,9 @@ release workflows test and build again, and the maintainer publishes the draft b
 hand ([RELEASING.md](RELEASING.md)). Opening or merging a pull request releases
 nothing.
 
-CodeQL also analyses the Python code, except on pull requests that change only
-documentation or frontend files.
+CodeQL also analyses the Python code. It does not run on pull requests from
+forks, which cannot upload its results, or on pull requests that change only
+documentation or frontend files. It still runs on every push to `main` and weekly.
 
 ## Workflow and pull requests
 

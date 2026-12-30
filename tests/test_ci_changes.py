@@ -158,6 +158,15 @@ def test_a_push_never_builds_packages():
     assert _plan("unknown", pull_request=False)[0] == ALL - {"windows", "macos"}
 
 
+@pytest.mark.parametrize("name", ci_changes.MUST_EXIST)
+def test_removing_a_file_that_must_exist_runs_the_test_that_checks_it(name, tmp_path, monkeypatch):
+    assert (ROOT / name).is_file()
+    monkeypatch.chdir(tmp_path)  # a checkout in which the file is gone
+    assert "tests/test_homepage.py" in _plan(name)[1]
+    (tmp_path / name).write_text("x", encoding="utf-8")
+    assert _plan(name)[1] == []
+
+
 # ----------------------------------------------------------------------------- the lists are complete
 
 def test_every_listed_test_exists():
@@ -175,7 +184,7 @@ def test_every_test_that_reads_the_pages_is_listed():
 
 def test_every_document_a_test_opens_by_name_is_listed():
     # Named only to check that they exist (tests/test_homepage.py).
-    existence_only = {"README.md", "SECURITY.md", "VERIFICATION.md"}
+    existence_only = set(ci_changes.MUST_EXIST)
     for path in sorted((ROOT / "tests").glob("test_*.py")):
         if path.name == "test_ci_changes.py":
             continue

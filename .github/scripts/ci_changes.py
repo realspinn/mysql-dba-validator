@@ -52,6 +52,10 @@ FILE_TESTS: dict[str, tuple[str, ...]] = {
     "site/*": ("tests/test_public_site.py",),
 }
 
+# Tests only check that these exist (tests/test_homepage.py), so editing one runs
+# nothing, and removing or renaming one runs that test.
+MUST_EXIST = ("README.md", "SECURITY.md", "VERIFICATION.md", "LICENSE")
+
 # (pattern, needs). "*" matches across "/". First match wins.
 RULES: tuple[tuple[str, frozenset], ...] = tuple((pattern, frozenset(needs)) for pattern, needs in (
     # CI itself and anything that changes how tests or checkouts behave.
@@ -129,6 +133,9 @@ def plan(paths, *, pull_request: bool) -> dict:
     else:
         needed = set().union(*(needs_of(path) for path in paths))
         tests = set().union(*(file_tests_of(path) for path in paths))
+        # The working directory is the checkout with the change applied.
+        if any(path in MUST_EXIST and not os.path.exists(path) for path in paths):
+            tests.add("tests/test_homepage.py")
     if FRONTEND in needed:
         tests.update(PAGE_TESTS)
     if BACKEND in needed:
