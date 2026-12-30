@@ -203,6 +203,62 @@ infrastructure, VPN and TLS.
 6. The zip and its `.sha256` are attached to a **draft** release, which a
    maintainer verifies and publishes by hand ([RELEASING.md](RELEASING.md)).
 
+## Windows installer and first launch
+
+Use this blank record for a **manual** check of the [Windows installer](RELEASING.md#the-windows-installer).
+Start with a clean Windows 10 or 11 x64 image and a standard user. Follow the
+[installation instructions](README.md#download-and-run-windows) for the release under test.
+Use a fresh copy of the record and a restored image for each scenario:
+
+- **Clean install.** Run steps 1–6, then 9.
+- **Upgrade.** Download and verify both installers before going offline.
+  Run steps 1–6 with the previous release, then 7 and 9 with the release
+  under test. Keep the same user and installation folder.
+- **Missing WebView2.** Only on a separate clean image that already lacks
+  the runtime, run steps 1–3, 8 and 9. Leave an installed runtime in place.
+
+### Run record
+
+Keep this header with every table. Record the version used in each row,
+including both versions for an upgrade. Add rows for repeated steps.
+
+- Run ID, date and scenario:
+- Windows edition, version and full OS build (`winver`), architecture:
+- WebView2 Runtime version or absent:
+- Release tag and release page URL (also the previous tag and URL for upgrades):
+- For each setup file: filename, published SHA-256 and measured SHA-256:
+
+For step 1, run this in PowerShell in the download folder, replacing
+`<version>` with the release number:
+
+```powershell
+Get-FileHash -LiteralPath '.\MySQL-DBA-Validator-v<version>-windows-x64-setup.exe' -Algorithm SHA256
+```
+
+| Step | Release | Action and expected behaviour | Result | Observed behaviour, evidence or reason |
+| --- | --- | --- | --- | --- |
+| 1. Download | | Get the x64 setup file from the release page. **Before opening it**, compare the full hash from the command above with the release notes. Stop if it differs or cannot be verified. | Not run | |
+| 2. Prompts | | Open the verified file. The installer is unsigned. SmartScreen may warn about an unrecognised app. Record the prompt and action, or that no prompt appeared. Keep Windows protections enabled. Stop if policy blocks the file or Setup asks for administrator rights. | Not run | |
+| 3. Setup | | Accept the default folder. Clear **Open MySQL DBA Validator** at the end so the first launch is from Start. Check for `MySQL-DBA-Validator.exe` in `%LOCALAPPDATA%\Programs\MySQL DBA Validator` and the current user's Start menu shortcut. | Not run | |
+| 4. Launch | | Open **MySQL DBA Validator** from Start. A start-up screen gives way to the application in its own window, without a separate browser or console. | Not run | |
+| 5. Offline review | | Take the test machine offline. Without entering a database login, paste `SELECT 1;` and choose **Validate SQL**. Check for a SELECT result with risk and confidence based on SQL text alone. | Not run | |
+| 6. Close | | Close the window. In Task Manager > Details, check that both `MySQL-DBA-Validator.exe` and `MySQL-DBA-Validator Console.exe` have exited. | Not run | |
+| 7. Upgrade | | With the older version closed, create the test file below. Repeat 2–3 with the verified new installer. Check the new version in Settings > Apps, a single installation entry and the unchanged test file. Repeat 4–6. | Not run | |
+| 8. Missing runtime | | Launch from Start. Expect a message that MySQL DBA Validator needs the Microsoft Edge WebView2 Runtime, with Microsoft's download address. Record the text and dismiss the message. | Not run | |
+| 9. Uninstall | | With the app closed, uninstall from Windows Settings > Apps. The app entry, installed executables and Setup shortcuts disappear. Any existing per-user data below remains, including the test file if created. | Not run | |
+
+For step 7, use a new `.env` containing only `MDV_UPDATE_CHECK=off` in
+`%LOCALAPPDATA%\MySQLDBAValidator`, the per-user data folder. Check the
+contents after upgrade and uninstall. Never overwrite an existing file.
+
+Record **Pass** or **Fail** from what you observed. For **Blocked** or
+**Not run**, say why (including when a suitable image is unavailable).
+For a failure, capture the exact message or a redacted log location before
+restarting. The engine replaces `%LOCALAPPDATA%\MySQLDBAValidator\logs\desktop.log`
+at startup. The window writes `logs\window.log` under the same data folder.
+Keep credentials, real database details and personal data out of all records.
+Redact any such values in messages and paths. Report defects separately.
+
 ## v0.15.0: Settings and saved company connections
 
 Checked on Windows 10, 2026-12-29, against stand-in servers only.

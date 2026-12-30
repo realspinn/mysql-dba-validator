@@ -42,6 +42,10 @@ the existing connector launcher in the foreground of the console.
 same, already audited folder as the zip. It is built by Inno Setup from
 `release/installer/mysql-dba-validator.iss`; it does not build the application again.
 
+For a manual pass through the wizard, Windows prompts and first launch, use the
+[Windows installer checklist](VERIFICATION.md#windows-installer-and-first-launch)
+and keep the results with the release's verification record.
+
 - Current user only (`PrivilegesRequired=lowest`): no administrator prompt. Default folder
   `%LOCALAPPDATA%\Programs\MySQL DBA Validator`. The application's data stays in
   `%LOCALAPPDATA%\MySQLDBAValidator`; Setup and the uninstaller never touch it.
