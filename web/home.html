@@ -3,20 +3,20 @@
 
 <head>
 	<meta charset="utf-8" />
-	<meta name="viewport" content="width=device-width, initial-scale=1" />
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 	<meta name="color-scheme" content="light dark" />
 	<title>MySQL DBA Validator: understand SQL risk before execution</title>
 	<meta name="description"
 		content="Review MySQL scripts before they run: a risk score for each statement, how confident that assessment is, and the checks a DBA should make first." />
 	<link rel="icon" type="image/svg+xml" href="/static/assets/favicon.svg" />
-	<!-- The public address of this page (site/build.py publishes it on Cloudflare Pages). -->
-	<link rel="canonical" href="https://mysql-dba-validator.pages.dev/" />
+	<!-- The public address of this page: the hosted demo, which serves it (render.yaml). -->
+	<link rel="canonical" href="https://mysql-dba-validator-demo.onrender.com/" />
 	<meta property="og:type" content="website" />
 	<meta property="og:site_name" content="MySQL DBA Validator" />
-	<meta property="og:url" content="https://mysql-dba-validator.pages.dev/" />
+	<meta property="og:url" content="https://mysql-dba-validator-demo.onrender.com/" />
 	<meta property="og:title" content="MySQL DBA Validator: understand SQL risk before execution" />
 	<meta property="og:description" content="Review MySQL scripts before they run: a risk score for each statement, how confident that assessment is, and the checks a DBA should make first." />
-	<meta property="og:image" content="https://mysql-dba-validator.pages.dev/social.png" />
+	<meta property="og:image" content="https://mysql-dba-validator-demo.onrender.com/static/assets/social.png" />
 	<meta property="og:image:width" content="1200" />
 	<meta property="og:image:height" content="630" />
 	<meta name="twitter:card" content="summary_large_image" />
@@ -156,12 +156,18 @@
 					<div class="window">
 						<div class="window-bar"><img src="/static/assets/logo-mark.svg" width="32" height="32" alt="" /> MySQL DBA Validator</div>
 						<div class="frame">
+								<picture>
+								<source media="(max-width: 56.25em)" srcset="/static/assets/validator-phone-light.webp" width="752" height="910" />
 								<img class="only-light" src="/static/assets/validator-review.webp" width="1440" height="762"
 									loading="lazy" fetchpriority="high" decoding="async"
-									alt="The validator's dashboard after reviewing a four-statement batch: overall risk CRITICAL, 100 out of 100; confidence LIMITED; a findings table led by a DELETE with no WHERE clause; a list of DBA actions; and an evidence list where table metadata and the execution plan are marked not collected." />
+									alt="The validator's dashboard after reviewing a four-statement batch: overall risk CRITICAL, 100 out of 100, confidence LIMITED, review complete with limitations." />
+							</picture>
+								<picture>
+								<source media="(max-width: 56.25em)" srcset="/static/assets/validator-phone-dark.webp" width="752" height="910" />
 								<img class="only-dark" src="/static/assets/validator-review-dark.webp" width="1440" height="762"
 									loading="lazy" fetchpriority="high" decoding="async"
-									alt="The validator's dashboard after reviewing a four-statement batch: overall risk CRITICAL, 100 out of 100; confidence LIMITED; a findings table led by a DELETE with no WHERE clause; a list of DBA actions; and an evidence list where table metadata and the execution plan are marked not collected." />
+									alt="The validator's dashboard after reviewing a four-statement batch: overall risk CRITICAL, 100 out of 100, confidence LIMITED, review complete with limitations." />
+							</picture>
 							</div>
 					</div>
 					<figcaption><span>A four-statement batch reviewed without a database login. Table metadata and
@@ -226,8 +232,11 @@
 				</div>
 				<figure>
 					<div class="map-scroll">
-					<img src="/static/assets/consequence-map.webp" width="1336" height="719" loading="lazy" decoding="async"
-						alt="The consequence map for an ALTER TABLE on a made-up shop database: three things that can break, nine points not established, a diagram linking the changed table to other tables, views, a trigger, an index and a procedure, and a list of what to check first." />
+					<picture>
+						<source media="(max-width: 56.25em)" srcset="/static/assets/consequence-map-phone.webp" width="442" height="684" />
+						<img src="/static/assets/consequence-map.webp" width="1336" height="719" loading="lazy" decoding="async"
+							alt="The consequence map for an ALTER TABLE on a made-up shop database, listing what to check first: a view, a trigger and a procedure the change can break." />
+					</picture>
 				</div>
 					<figcaption><span>Made-up data on a local test server. A listed consequence does not mean it will happen,
 							and none listed does not mean the change is safe.</span>

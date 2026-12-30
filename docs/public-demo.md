@@ -1,58 +1,24 @@
 # Public website and hosted online demo
 
-Two services, kept apart:
-
 | What | Where | Address |
 |---|---|---|
-| The product homepage, static files only | Cloudflare Pages (Free) | `https://mysql-dba-validator.pages.dev` |
-| The online demo: validator and API (and its own copy of the homepage) | Render (Free) | `https://mysql-dba-validator-demo.onrender.com` |
+| The product homepage (`/`) and the online demo (`/demo`) | One Render web service (Free) | `https://mysql-dba-validator-demo.onrender.com` |
 | Desktop downloads | GitHub Releases | `releases/latest` |
 
-## Public website (Cloudflare Pages)
+## Public website
 
-`python site/build.py` writes the website to `site/dist/`: the homepage already built
-from `web/` (`frontend/app/home.html`), the files it asks for, and the files in `site/`
-(headers, redirects, 404 page, `robots.txt`, `sitemap.xml`, social image). It needs
-Python 3 only; no packages and no Node, because CI already checks that the built
-homepage matches its source. `/demo` redirects to the demo on Render. The workspace and
-the API are not published here, and there are no Pages Functions, so every request is a
-static asset request, which Cloudflare does not charge for. The Free plan allows 500
-builds a month.
+The homepage is `web/home.html` with `web/src/home/`, built into `frontend/app/` by
+`npm run build` in `web/` and committed. The server that runs the demo serves it at `/`,
+so there is no separate website build or host: publishing the website is deploying the
+Render service (see below). Built files with a content hash in their name are served
+with a one-year `Cache-Control`. The page's canonical and social-preview addresses are
+in `web/home.html`; change them there if the site moves.
 
-Pages was chosen over Workers Static Assets for the `pages.dev` address. Cloudflare
-recommends Workers for new projects (checked December 2026), so revisit this if Pages
-loses something the site needs.
-
-### Set up once, in the Cloudflare dashboard
-
-Use **Connect to Git**, not Direct Upload: a Direct Upload project cannot be connected
-to Git later.
-
-1. Workers & Pages, create, Pages, connect to Git. Give the Cloudflare GitHub App access
-   to this repository only.
-2. Project name `mysql-dba-validator`, production branch `main`.
-3. Framework preset: none. Build command `python site/build.py`. Build output directory
-   `site/dist`. Root directory: leave empty.
-4. Environment variable `SKIP_DEPENDENCY_INSTALL` = `1` (production and preview), so the
-   application's `requirements.txt` is not installed.
-5. Deploy. If Cloudflare gives the project another address because the name is taken,
-   change the address in `web/home.html`, `site/robots.txt`, `site/sitemap.xml`,
-   `site/_headers`, `tests/test_public_site.py` and `tests/test_homepage.py`, and rebuild `web/`.
-
-Then check over HTTPS: `/` loads with its images, `/demo` lands on the Render demo,
-`/nope` shows the 404 page, `/robots.txt` and `/sitemap.xml` answer.
-
-### Deployments and rollback
-
-A push to `main` deploys production. Other branches and pull requests from this
-repository get preview addresses, which are sent with `X-Robots-Tag: noindex`. To roll
-back, open the project's **Deployments**, choose an earlier successful production
-deployment and roll back to it; then revert the commit on `main`, or the next push
-deploys it again. To stop using the site altogether, share the Render address again:
-the demo service and its homepage are unaffected by anything done here.
-
-A custom domain is optional and not set up. Adding one later means adding it to the
-Pages project and changing the address in the files listed above.
+Below 900px (`56.25em`) the homepage shows a capture taken at phone width
+(`validator-phone-*.webp`) and a crop of the consequence map
+(`consequence-map-phone.webp`) instead of the desktop screenshots. When the interface
+changes, retake them together with the desktop ones: the dashboard at 400px wide and 2x
+scale, cropped from the risk card to the highest-risk note.
 
 ## Hosted online demo
 
