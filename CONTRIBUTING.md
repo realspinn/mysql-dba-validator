@@ -96,17 +96,11 @@ from a short, fixed list. That is a design decision, not a missing feature.
 
 ## What to work on
 
-### Current open issues
+### Finding something to work on
 
-These issues are open and unassigned (checked 2026-10-27). Neither is a
-beginner task. Comment on the issue before you start.
+Start with the [open issues](https://github.com/realspinn/mysql-dba-validator/issues?q=is%3Aissue+is%3Aopen). The list changes, so check the issue on GitHub immediately before you start: it must still be open and must not already be assigned. An issue being labelled `good first issue` is an invitation for a first contribution, not a promise that the work is still available. If someone is already discussing or working on it, leave a comment before starting so work is not duplicated.
 
-- [#16](https://github.com/realspinn/mysql-dba-validator/issues/16): an
-  offline regression corpus. One new test file that pins today's risk,
-  confidence and scope results. No change under `backend/`.
-- [#17](https://github.com/realspinn/mysql-dba-validator/issues/17): a
-  hands-on acceptance pass of the packaged macOS release on a real Apple
-  Silicon Mac. No code change; post the results on the issue.
+For a small first contribution, look for the `good first issue` label. Read the full description, acceptance criteria and out-of-scope notes before changing anything. If the issue is unclear, ask a question on it first. For larger or design-sensitive work, discuss the approach with a maintainer before writing code. Do not assume that an issue label overrides the review requirements in this guide.
 
 ### Good first contributions
 
