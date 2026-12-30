@@ -63,7 +63,7 @@ img { display: block; max-width: 100%; }
 figure { margin: 0; }
 code { font: 400 .9em var(--mono); }
 h1, h2, h3, p { margin: 0; }
-h2 { font-size: 36px; font-weight: 700; line-height: 40px; letter-spacing: -.025em; text-wrap: balance; }
+h2 { font-size: 36px; font-weight: 700; line-height: 40px; letter-spacing: -.05em; text-wrap: balance; }
 h3 { font-size: 18px; font-weight: 600; line-height: 28px; letter-spacing: -.01em; }
 
 .wrap { width: min(1232px, 100% - 120px); margin: 0 auto; }
@@ -85,6 +85,7 @@ h3 { font-size: 18px; font-weight: 600; line-height: 28px; letter-spacing: -.01e
 
 /* ------------------------------------------------------------ header */
 header { position: sticky; top: 0; z-index: 10; background: var(--bg); }
+:root[data-theme="dark"] header { border-bottom: 1px solid var(--line); }
 :root[data-theme="light"] header { box-shadow: 0 4px 24px rgba(15, 23, 42, .06); }
 .bar { display: grid; grid-template-columns: 1fr auto 1fr; gap: 16px; align-items: center; height: 76px; }
 .brand { display: inline-flex; gap: 10px; align-items: center; justify-self: start; padding-left: 8px; font-size: 19px; font-weight: 700; letter-spacing: -.02em; text-decoration: none; white-space: nowrap; }
@@ -94,7 +95,7 @@ nav a:hover, .resources > summary:hover { background: var(--btn-2); }
 .bar-end { display: flex; grid-column: 3; gap: 12px; align-items: center; justify-self: end; }
 .github { display: inline-flex; gap: 6px; align-items: center; height: 24px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--btn-2); font-size: 12px; font-weight: 600; text-decoration: none; }
 .github .mark-icon { width: 14px; height: 14px; }
-.header-download { margin-left: 16px; height: 42px; }
+.bar .header-download { height: 42px; margin-left: 16px; padding: 0 24px; font-size: 14px; }
 
 /* ------------------------------------------------------------ buttons and menus */
 .button { display: inline-flex; gap: 8px; align-items: center; justify-content: center; height: 52px; padding: 0 30px; border: 1px solid transparent; border-radius: 999px; font: 600 16px var(--font); text-decoration: none; white-space: nowrap; cursor: pointer; transition: background-color var(--fast) var(--ease), border-color var(--fast) var(--ease); }
@@ -141,7 +142,7 @@ main { position: relative; z-index: 1; }
 
 /* A layer above what follows, so the open Download menu paints over it. */
 .hero { position: relative; z-index: 2; padding: 80px 0; text-align: center; }
-h1 { max-width: 860px; margin: 0 auto; font-size: clamp(36px, 4.5vw, 60px); font-weight: 700; line-height: 1; letter-spacing: -.025em; text-wrap: balance; }
+h1 { max-width: 860px; margin: 0 auto; font-size: clamp(36px, 4.5vw, 60px); font-weight: 700; line-height: 1; letter-spacing: -.05em; text-wrap: balance; }
 .lede { max-width: 740px; margin: 16px auto 0; color: var(--text-2); font-size: 20px; line-height: 28px; }
 .actions { display: flex; flex-wrap: wrap; gap: 16px; justify-content: center; margin-top: 24px; }
 .shot { max-width: 1022px; margin: 48px auto 0; }
@@ -165,9 +166,9 @@ figcaption span { max-width: 80ch; }
 
 /* Feature list with green ticks, beside a window. */
 .feature .split { max-width: 1168px; }
-.feature h2 { font-size: 30px; line-height: 36px; }
+.feature h2 { font-size: 30px; line-height: 36px; letter-spacing: -.03em; }
 .feature .section-intro { margin-top: 8px; }
-.checks { display: grid; gap: 24px; margin: 40px 0 0; padding: 0; list-style: none; }
+.checks { display: grid; gap: 34px; margin: 40px 0 0; padding: 0; list-style: none; }
 .checks li { position: relative; padding-left: 44px; }
 .checks li::before { content: ""; position: absolute; left: 0; top: 0; width: 28px; height: 28px; border-radius: 50%; background: var(--green); }
 .checks li::after { content: ""; position: absolute; left: 11px; top: 7px; width: 5px; height: 10px; border: solid #fff; border-width: 0 2px 2px 0; rotate: 45deg; }
@@ -211,8 +212,9 @@ figcaption span { max-width: 80ch; }
 /* Big numbers: product limits and levels, four then three. */
 .facts { text-align: center; }
 .stats { display: flex; flex-wrap: wrap; justify-content: center; max-width: 1136px; margin: 0 auto; padding: 0; list-style: none; }
-.stats li { width: 25%; padding: 20px 8px; border-right: 1px solid var(--line); }
-.stats strong { display: block; color: var(--blue); font-size: 48px; font-weight: 700; line-height: 56px; letter-spacing: -.025em; }
+.stats li { width: 25%; padding: 16px 8px; border-right: 1px solid var(--line); }
+.stats li:last-child { border-right: 0; }
+.stats strong { display: block; color: var(--blue); font-size: clamp(40px, 4.5vw, 60px); font-weight: 700; line-height: 1; letter-spacing: -.025em; }
 .stats span { display: block; font-size: 16px; letter-spacing: .09em; text-transform: uppercase; }
 
 .narrow { max-width: 976px; }
@@ -296,7 +298,7 @@ footer { position: relative; z-index: 1; padding: 57px 0 32px; border-top: 1px s
 	.established, .unknown { margin-left: 16px; margin-right: 16px; }
 	.specimen figcaption { padding: 12px 16px; }
 	.stats li { width: 50%; }
-	.stats li:nth-child(even), .stats li:last-child { border-right: 0; }
+	.stats li:nth-child(even) { border-right: 0; }
 	.stats strong { font-size: 36px; line-height: 44px; }
 	.stats span { font-size: 13px; }
 	thead tr { display: none; }
