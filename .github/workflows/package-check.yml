@@ -1,18 +1,25 @@
 name: Package check
 
-# Builds the real Windows portable zip and installer and the unsigned macOS app for every pull
-# request to main, with the same scripts the release workflows use, and starts the
-# packaged executables with the existing smoke tests. A change that passes the
-# Python tests but breaks the packaged app fails here, before a release tag.
+# Builds the real Windows portable zip and installer and the unsigned macOS app, with the
+# same scripts the release workflows use, and starts the packaged executables with the
+# existing smoke tests. A change that passes the Python tests but breaks the packaged
+# app fails here, before a release tag. ci.yml calls it on pull requests that change
+# something that ships, for the platforms affected.
 #
 # Validation only: read-only token, no secrets, no environment, no signing,
 # notarization, release or upload. The release workflows (release-windows.yml,
 # release-macos.yml) stay the only place a release is built for publishing.
-# Not a required check. tests/test_release_packaging.py checks these guarantees.
+# Part of "CI gate". tests/test_release_packaging.py checks these guarantees.
 
 on:
-  pull_request:
-    branches: [main]
+  workflow_call:
+    inputs:
+      windows:
+        type: boolean
+        required: true
+      macos:
+        type: boolean
+        required: true
 
 permissions:
   contents: read
@@ -20,6 +27,7 @@ permissions:
 jobs:
   windows:
     name: Package (windows-x64)
+    if: inputs.windows
     runs-on: windows-latest
     timeout-minutes: 45
     defaults:
@@ -56,6 +64,7 @@ jobs:
 
   macos:
     name: Package (macos-arm64-unsigned)
+    if: inputs.macos
     runs-on: macos-15            # GitHub-hosted, Apple Silicon (arm64)
     timeout-minutes: 30
     defaults:

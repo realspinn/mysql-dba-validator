@@ -860,14 +860,20 @@ def _release_scripts(job) -> list[str]:
     return re.findall(r"release/(\w+)\.py", "\n".join(runs))
 
 
-def test_package_check_runs_only_for_pull_requests_with_a_read_only_token():
+def test_package_check_runs_only_when_ci_calls_it_with_a_read_only_token():
     workflow = _package_check()
-    # PyYAML reads the "on" key as True.
-    assert workflow[True] == {"pull_request": {"branches": ["main"]}}  # no pull_request_target, no tags
+    # PyYAML reads the "on" key as True. No trigger of its own: ci.yml calls it, and only
+    # for the platforms the change can affect (tests/test_ci_changes.py).
+    assert set(workflow[True]) == {"workflow_call"}
+    assert set(workflow[True]["workflow_call"]) == {"inputs"}  # it takes no secrets
     assert workflow["permissions"] == {"contents": "read"}
+    ci = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
+    assert set(ci[True]) == {"pull_request", "push"}  # no pull_request_target, no tags
+    assert ci["permissions"] == {"contents": "read"}
+    assert set(ci["jobs"]["package"]) == {"name", "needs", "if", "uses", "with"}  # no secrets passed
     for name, job in workflow["jobs"].items():
         assert job.get("permissions", {"contents": "read"}) == {"contents": "read"}, name
-        assert "environment" not in job and "if" not in job, name
+        assert "environment" not in job and job["if"] == f"inputs.{name}", name
         dumped = yaml.safe_dump(job)
         for forbidden in ("secrets.", "vars.", "github.token", "gh release", "upload-artifact",
                           "build_macos.py sign", "notarize", "staple", "build_macos.py dmg", "codesign"):

@@ -885,3 +885,36 @@ def test_workflow_uses_no_secret_but_its_own_token():
     [job] = _workflow()["jobs"].values()
     assert job["steps"][1]["env"] == {"GITHUB_TOKEN": "${{ secrets.GITHUB_TOKEN }}"}
     assert re.findall(r"secrets\.\w+", WORKFLOW.read_text(encoding="utf-8")) == ["secrets.GITHUB_TOKEN"]
+
+
+# ----------------------------------------------------------------------------- one gate check
+
+def _gate_only(api):
+    """main requires only "CI gate", with the jobs it covers reported as skipped."""
+    api.rules[1]["parameters"]["required_status_checks"] = [{"context": "CI gate", "integration_id": ACTIONS_APP}]
+    api.branch["protection"]["required_status_checks"] = {
+        "contexts": ["CI gate"], "checks": [{"context": "CI gate", "app_id": ACTIONS_APP}]}
+    api.runs[SHA] = [_run("CI gate"), _run(WINDOWS, conclusion="skipped"), _run("Package", conclusion="skipped")]
+
+
+def test_a_single_gate_check_is_summarised_and_skipped_jobs_do_not_matter():
+    api = FakeGitHub()
+    _gate_only(api)
+    assert _only_outcome(api) == ("posted a summary", False)
+    assert "All required checks for `main` passed on this commit: CI gate ✅ success." in api.writes[0][2]
+
+
+@pytest.mark.parametrize("conclusion", ["failure", "cancelled", "skipped"])
+def test_a_gate_that_did_not_succeed_gets_no_summary(conclusion):
+    api = FakeGitHub()
+    _gate_only(api)
+    api.runs[SHA][0] = _run("CI gate", conclusion=conclusion)
+    _skipped(api, f"CI gate: {conclusion}")
+
+
+def test_a_gate_required_in_only_one_place_is_reported():
+    api = FakeGitHub()
+    ruleset = copy.deepcopy(api.rules)
+    _gate_only(api)
+    api.rules = ruleset  # the ruleset still names the old checks
+    _error(api, "disagree about required checks")

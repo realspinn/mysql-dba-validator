@@ -8,6 +8,9 @@ name: CodeQL
 on:
   pull_request:
     branches: [main]
+    # Nothing here is Python. Safe to filter because this is not a required check;
+    # the push and weekly runs still analyse everything.
+    paths-ignore: ["**/*.md", "docs/images/**", "web/**", "frontend/**"]
   push:
     branches: [main]
   schedule:
