@@ -28,18 +28,6 @@
 			try { t = localStorage.getItem('mdv-home-theme') || 'system'; } catch (_) { }
 			var dark = t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
 			document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
-			// The hero screenshot is the largest thing on screen but is lazy (so the other
-			// theme's copy is never fetched). Ask for the one that will show straight away.
-			var hero = '/static/assets/validator-' + (matchMedia('(max-width: 56.25em)').matches ? 'phone-' + (dark ? 'dark' : 'light') : 'review' + (dark ? '-dark' : ''));
-			var link = document.createElement('link');
-			link.rel = 'preload';
-			link.as = 'image';
-			link.fetchPriority = 'high';
-			if (hero.indexOf('phone') < 0) {
-				link.imageSrcset = hero + '-1440.webp 1440w, ' + hero + '.webp 2880w';
-				link.imageSizes = '(max-width: 71.875em) 94vw, 1020px';
-			} else link.href = hero + '.webp';
-			document.head.appendChild(link);
 		})();
 	</script>
 </head>
