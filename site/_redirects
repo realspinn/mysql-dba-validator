@@ -1,3 +1,0 @@
-# The validator itself runs on the hosted demo server, not on this static site.
-/demo https://mysql-dba-validator-demo.onrender.com/demo 302
-/demo/ https://mysql-dba-validator-demo.onrender.com/demo 302

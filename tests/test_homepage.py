@@ -51,7 +51,8 @@ class _Links(HTMLParser):
             self.hrefs.append(attrs["href"])
         for name in ("src", "srcset"):
             if attrs.get(name):
-                self.srcs.append(attrs[name])
+                # A srcset lists several files, each with an optional width descriptor.
+                self.srcs.extend(part.split()[0] for part in attrs[name].split(","))
 
 
 def _home_links() -> _Links:
@@ -134,7 +135,7 @@ def test_homepage_links_lead_somewhere(preview):
     external = {REPO, f"{REPO}/releases", f"{REPO}#readme", f"{REPO}/blob/main/SECURITY.md",
                 f"{REPO}/blob/main/VERIFICATION.md", f"{REPO}/blob/main/LICENSE", LINKEDIN, LATEST,
                 f"{REPO}/blob/main/CONTRIBUTING.md", f"{REPO}/issues", f"{REPO}/discussions",
-                "https://mysql-dba-validator.pages.dev/"}
+                "https://mysql-dba-validator-demo.onrender.com/"}
     for href in links.hrefs:
         if href.startswith("#i-"):  # an icon drawn from the page's own sprite
             assert href[1:] in links.ids, href
@@ -360,3 +361,31 @@ def test_the_open_download_menu_paints_above_the_page(tmp_path, size):
     assert result["covered"] == [], result
     left, _, right, _ = result["box"]
     assert 0 <= left and right <= result["width"], result  # on screen, not past its edge
+
+
+def test_phones_get_a_capture_made_for_their_width(preview):
+    # On narrow screens the desktop screenshots are unreadable: <source> swaps in others.
+    phone = re.findall(r'<source media="\(max-width: (?:56.25|43.75)em\)" srcset="([^"]+)" width="(\d+)" height="(\d+)"',
+                       HOME_SOURCE)
+    names = [src.rsplit("/", 1)[1] for src, _, _ in phone]
+    assert names == ["validator-phone-light.webp", "validator-phone-dark.webp", "consequence-map-phone.webp",
+                     "review-detail-phone.webp", "review-detail-phone-dark.webp"]
+    for src, _, _ in phone:
+        response = client.get(src)
+        assert response.status_code == 200 and len(response.content) < 80_000, src
+    # No screenshot is held wider than the screen it is on.
+    assert "760px" not in HOME_CSS
+
+
+def test_the_social_image_and_public_address_are_served_by_the_app(preview):
+    image = re.search(r'property="og:image" content="([^"]+)"', HOME_SOURCE)[1]
+    assert image == "https://mysql-dba-validator-demo.onrender.com/static/assets/social.png"
+    assert f'rel="canonical" href="https://mysql-dba-validator-demo.onrender.com/"' in HOME_SOURCE
+    assert client.get("/static/assets/social.png").headers["content-type"] == "image/png"
+
+
+def test_only_hashed_build_files_are_cached_for_long(preview):
+    script = next(path for path in page_assets(HOME.read_text(encoding="utf-8")) if path.endswith(".js"))
+    assert client.get(script).headers["cache-control"] == "public, max-age=31536000, immutable"
+    for path in ("/", "/demo", "/static/assets/logo-mark.svg", "/static/app/assets/missing-0.js"):
+        assert "immutable" not in client.get(path).headers.get("cache-control", ""), path

@@ -262,6 +262,9 @@ async def add_security_headers(request: Request, call_next):
     )
     if request.url.path.startswith("/api/"):
         response.headers["Cache-Control"] = "no-store"
+    # Built file names carry a content hash, so a name never gets different content.
+    elif request.url.path.startswith("/static/app/assets/") and response.status_code in (200, 304):
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
     return response
 
 

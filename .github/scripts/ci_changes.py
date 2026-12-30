@@ -40,16 +40,15 @@ PAGE_TESTS: tuple[str, ...] = tuple(f"tests/test_{name}.py" for name in (
     "connector_credentials", "connector_pairing_session", "consequence_map", "frontend_cache",
     "frontend_copy_summary", "frontend_diagnostics", "frontend_evidence_rendering",
     "frontend_served_page", "heartbeat", "homepage", "honest_assessment", "host_header",
-    "public_demo", "public_site", "rate_limit_api", "release_macos", "release_packaging",
+    "public_demo", "rate_limit_api", "release_macos", "release_packaging",
     "update_check",
 ))
 
-# Documents and website files that tests read, and the tests that read them. A change
+# Documents and deployment files that tests read, and the tests that read them. A change
 # to one runs only those tests. tests/test_ci_changes.py checks that the list is complete.
 FILE_TESTS: dict[str, tuple[str, ...]] = {
     "RELEASING.md": ("tests/test_release_macos.py",),
     "render.yaml": ("tests/test_public_demo.py",),
-    "site/*": ("tests/test_public_site.py",),
 }
 
 # Tests only check that these exist (tests/test_homepage.py), so editing one runs
@@ -109,8 +108,7 @@ RULES: tuple[tuple[str, frozenset], ...] = tuple((pattern, frozenset(needs)) for
     ("desktop/*", {BACKEND, WINDOWS}),
     ("LICENSE", PACKAGES),
 
-    # The hosted demo and website; covered by FILE_TESTS.
-    ("site/*", set()),
+    # The hosted demo; covered by FILE_TESTS.
     ("render.yaml", set()),
 ))
 

@@ -45,8 +45,6 @@ def test_a_documentation_change_runs_nothing(path):
 
 @pytest.mark.parametrize("path, test", [
     ("RELEASING.md", "tests/test_release_macos.py"),
-    ("site/_headers", "tests/test_public_site.py"),
-    ("site/build.py", "tests/test_public_site.py"),
     ("render.yaml", "tests/test_public_demo.py"),
 ])
 def test_a_file_that_a_test_reads_runs_only_that_test(path, test):

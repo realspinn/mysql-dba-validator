@@ -245,7 +245,7 @@ holds the exact rules.
 | `tests_mysql/`, the SQL fixtures in `docs/v2-live-validation/` | MySQL 8.4 integration | `python -m pytest -q` (the live checks run only in CI) |
 | `release/`, `desktop/` | Python tests and the package check for the platform affected, or both for shared files | `python -m pytest -q`, and the build and smoke test in [RELEASING.md](RELEASING.md) |
 | `LICENSE` | Both package checks | Nothing |
-| `site/`, `render.yaml` | The website or demo tests only | `python -m pytest tests/test_public_site.py tests/test_public_demo.py -q` |
+| `render.yaml` | The demo tests only | `python -m pytest tests/test_public_demo.py -q` |
 | `requirements.txt` | Python tests, MySQL 8.4 integration, both package checks | `python -m pytest -q`, `pip check` |
 | `.github/`, `pytest.ini`, `.gitattributes`, or a path the rules don't know | Everything | `python -m pytest -q` |
 

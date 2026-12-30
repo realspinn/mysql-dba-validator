@@ -3,20 +3,20 @@
 
 <head>
 	<meta charset="utf-8" />
-	<meta name="viewport" content="width=device-width, initial-scale=1" />
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 	<meta name="color-scheme" content="light dark" />
 	<title>MySQL DBA Validator: understand SQL risk before execution</title>
 	<meta name="description"
 		content="Review MySQL scripts before they run: a risk score for each statement, how confident that assessment is, and the checks a DBA should make first." />
 	<link rel="icon" type="image/svg+xml" href="/static/assets/favicon.svg" />
-	<!-- The public address of this page (site/build.py publishes it on Cloudflare Pages). -->
-	<link rel="canonical" href="https://mysql-dba-validator.pages.dev/" />
+	<!-- The public address of this page: the hosted demo, which serves it (render.yaml). -->
+	<link rel="canonical" href="https://mysql-dba-validator-demo.onrender.com/" />
 	<meta property="og:type" content="website" />
 	<meta property="og:site_name" content="MySQL DBA Validator" />
-	<meta property="og:url" content="https://mysql-dba-validator.pages.dev/" />
+	<meta property="og:url" content="https://mysql-dba-validator-demo.onrender.com/" />
 	<meta property="og:title" content="MySQL DBA Validator: understand SQL risk before execution" />
 	<meta property="og:description" content="Review MySQL scripts before they run: a risk score for each statement, how confident that assessment is, and the checks a DBA should make first." />
-	<meta property="og:image" content="https://mysql-dba-validator.pages.dev/social.png" />
+	<meta property="og:image" content="https://mysql-dba-validator-demo.onrender.com/static/assets/social.png" />
 	<meta property="og:image:width" content="1200" />
 	<meta property="og:image:height" content="630" />
 	<meta name="twitter:card" content="summary_large_image" />
@@ -28,6 +28,18 @@
 			try { t = localStorage.getItem('mdv-home-theme') || 'system'; } catch (_) { }
 			var dark = t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
 			document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+			// The hero screenshot is the largest thing on screen but is lazy (so the other
+			// theme's copy is never fetched). Ask for the one that will show straight away.
+			var hero = '/static/assets/validator-' + (matchMedia('(max-width: 56.25em)').matches ? 'phone-' + (dark ? 'dark' : 'light') : 'review' + (dark ? '-dark' : ''));
+			var link = document.createElement('link');
+			link.rel = 'preload';
+			link.as = 'image';
+			link.fetchPriority = 'high';
+			if (hero.indexOf('phone') < 0) {
+				link.imageSrcset = hero + '-1440.webp 1440w, ' + hero + '.webp 2880w';
+				link.imageSizes = '(max-width: 71.875em) 94vw, 1020px';
+			} else link.href = hero + '.webp';
+			document.head.appendChild(link);
 		})();
 	</script>
 </head>
@@ -156,12 +168,20 @@
 					<div class="window">
 						<div class="window-bar"><img src="/static/assets/logo-mark.svg" width="32" height="32" alt="" /> MySQL DBA Validator</div>
 						<div class="frame">
+								<picture>
+								<source media="(max-width: 56.25em)" srcset="/static/assets/validator-phone-light.webp" width="768" height="1162" />
 								<img class="only-light" src="/static/assets/validator-review.webp" width="1440" height="762"
+									srcset="/static/assets/validator-review-1440.webp 1440w, /static/assets/validator-review.webp 2880w" sizes="(max-width: 71.875em) 94vw, 1020px"
 									loading="lazy" fetchpriority="high" decoding="async"
-									alt="The validator's dashboard after reviewing a four-statement batch: overall risk CRITICAL, 100 out of 100; confidence LIMITED; a findings table led by a DELETE with no WHERE clause; a list of DBA actions; and an evidence list where table metadata and the execution plan are marked not collected." />
+									alt="The validator's dashboard after reviewing a four-statement batch: overall risk CRITICAL, 100 out of 100, confidence LIMITED, review complete with limitations." />
+							</picture>
+								<picture>
+								<source media="(max-width: 56.25em)" srcset="/static/assets/validator-phone-dark.webp" width="768" height="1162" />
 								<img class="only-dark" src="/static/assets/validator-review-dark.webp" width="1440" height="762"
+									srcset="/static/assets/validator-review-dark-1440.webp 1440w, /static/assets/validator-review-dark.webp 2880w" sizes="(max-width: 71.875em) 94vw, 1020px"
 									loading="lazy" fetchpriority="high" decoding="async"
-									alt="The validator's dashboard after reviewing a four-statement batch: overall risk CRITICAL, 100 out of 100; confidence LIMITED; a findings table led by a DELETE with no WHERE clause; a list of DBA actions; and an evidence list where table metadata and the execution plan are marked not collected." />
+									alt="The validator's dashboard after reviewing a four-statement batch: overall risk CRITICAL, 100 out of 100, confidence LIMITED, review complete with limitations." />
+							</picture>
 							</div>
 					</div>
 					<figcaption><span>A four-statement batch reviewed without a database login. Table metadata and
@@ -226,8 +246,12 @@
 				</div>
 				<figure>
 					<div class="map-scroll">
-					<img src="/static/assets/consequence-map.webp" width="1276" height="721" loading="lazy" decoding="async"
-						alt="The consequence map for an ALTER TABLE on a made-up shop database: three things that can break, nine points not established, a diagram linking the changed table to other tables, views, a trigger, an index and a procedure, and a list of what to check first." />
+					<picture>
+						<source media="(max-width: 56.25em)" srcset="/static/assets/consequence-map-phone.webp" width="442" height="684" />
+						<img src="/static/assets/consequence-map.webp" width="1276" height="721" loading="lazy" decoding="async"
+							srcset="/static/assets/consequence-map-1280.webp 1280w, /static/assets/consequence-map.webp 1914w" sizes="(max-width: 71.875em) 94vw, 1022px"
+							alt="The consequence map for an ALTER TABLE on a made-up shop database, listing what to check first: a view, a trigger and a procedure the change can break." />
+					</picture>
 				</div>
 					<figcaption><span>Made-up data on a local test server. A listed consequence does not mean it will happen,
 							and none listed does not mean the change is safe.</span>
@@ -239,8 +263,16 @@
 		<section class="process" id="how-it-works" aria-labelledby="how-title">
 			<div class="wrap split">
 				<div class="picture">
-					<img class="only-light" src="/static/assets/review-detail.webp" width="464" height="536" loading="lazy" decoding="async" alt="A reviewed statement in the validator: its risk, the findings behind the score and the DBA actions." />
-					<img class="only-dark" src="/static/assets/review-detail-dark.webp" width="464" height="536" loading="lazy" decoding="async" alt="A reviewed statement in the validator: its risk, the findings behind the score and the DBA actions." />
+					<picture>
+						<source media="(max-width: 43.75em)" srcset="/static/assets/review-detail-phone.webp" width="768" height="1380" />
+						<img class="only-light" src="/static/assets/review-detail.webp" width="464" height="536" loading="lazy" decoding="async" alt="A reviewed statement in the validator: its risk, the findings behind the score and the DBA actions." />
+					</picture>
+					<picture>
+						<source media="(max-width: 43.75em)" srcset="/static/assets/review-detail-phone-dark.webp" width="768" height="1380" />
+						<img class="only-dark" src="/static/assets/review-detail-dark.webp" width="464" height="536" loading="lazy" decoding="async" alt="A reviewed statement in the validator: its risk, the findings behind the score and the DBA actions." />
+					</picture>
+					<a class="only-light full" href="/static/assets/review-detail.webp">Open full size</a>
+					<a class="only-dark full" href="/static/assets/review-detail-dark.webp">Open full size</a>
 				</div>
 				<div>
 					<h2 id="how-title">How a review works</h2>
