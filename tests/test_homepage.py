@@ -365,11 +365,10 @@ def test_the_open_download_menu_paints_above_the_page(tmp_path, size):
 
 def test_phones_get_a_capture_made_for_their_width(preview):
     # On narrow screens the desktop screenshots are unreadable: <source> swaps in others.
-    phone = re.findall(r'<source media="\(max-width: (?:56.25|43.75)em\)" srcset="([^"]+)" width="(\d+)" height="(\d+)"',
+    phone = re.findall(r'<source media="\(max-width: 56.25em\)" srcset="([^"]+)" width="(\d+)" height="(\d+)"',
                        HOME_SOURCE)
     names = [src.rsplit("/", 1)[1] for src, _, _ in phone]
-    assert names == ["validator-phone-light.webp", "validator-phone-dark.webp", "consequence-map-phone.webp",
-                     "review-detail-phone.webp", "review-detail-phone-dark.webp"]
+    assert names == ["validator-phone-light.webp", "validator-phone-dark.webp", "consequence-map-phone.webp"]
     for src, _, _ in phone:
         response = client.get(src)
         assert response.status_code == 200 and len(response.content) < 80_000, src

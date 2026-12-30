@@ -199,7 +199,7 @@ function Privacy({ preferences, confirm }: Props) {
 				{PUBLIC_DEMO
 					? <p>SQL you review here is sent to the hosted server and analysed as text. No database is contacted. Do not paste confidential scripts.</p>
 					: <>
-						<p>SQL is analysed by this application's own server on this computer. It is never executed, and the application does not keep a history of it.</p>
+						<p>SQL is analysed by this application's own server on this computer. It is never executed. History holds recent reviews in memory only: they are gone when this window is closed or reloaded.</p>
 						<p>With a database connected, the application runs only its own read-only metadata queries, and <code>EXPLAIN</code> of
 							an eligible <code>SELECT</code>. A company login is sent only to the server you approved.</p>
 						<p>There is no telemetry. The only other outside request is the update check.</p>

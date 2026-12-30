@@ -155,7 +155,6 @@ h1 { max-width: 860px; margin: 0 auto; font-size: clamp(2rem, 1.2rem + 3vw, 3.75
 .window { overflow: hidden; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--panel-solid); box-shadow: 0 25px 50px -20px rgba(2, 6, 23, .35); }
 .window-bar { display: flex; gap: 8px; align-items: center; height: 40px; padding: 0 12px; border-bottom: 1px solid var(--line); font-size: 0.875rem; font-weight: 600; }
 .window-bar img { width: 20px; height: 20px; }
-.picture .full { display: block; width: fit-content; margin: 8px auto 0; padding: 4px 8px; color: var(--text-3); font-size: 0.875rem; }
 .frame img { width: 100%; height: auto; transition: opacity .45s ease; }
 .frame img.pending { opacity: 0; }
 figcaption { display: flex; flex-wrap: wrap; gap: 6px 20px; justify-content: center; margin-top: 16px; color: var(--text-3); font-size: 0.875rem; }
@@ -284,7 +283,7 @@ footer { position: relative; z-index: 1; padding: 57px 0 32px; border-top: 1px s
    phone-width capture and a crop instead (the <source> elements in home.html). */
 @media (max-width: 56.25em) {
 	.shot { max-width: 440px; }
-	.map figure { max-width: 380px; }
+	.map figure { max-width: 340px; }
 }
 @media (max-width: 65em) {
 	.split, .process .split { grid-template-columns: minmax(0, 1fr); }

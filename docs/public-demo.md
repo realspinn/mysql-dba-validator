@@ -18,9 +18,7 @@ Below 900px (`56.25em`) the homepage shows a capture taken at phone width
 (`validator-phone-*.webp`) and a crop of the consequence map
 (`consequence-map-phone.webp`) instead of the desktop screenshots. When the interface
 changes, retake them together with the desktop ones: the dashboard at 400px wide and 2x
-scale, cropped from the risk card to the highest-risk note. Below 700px (`43.75em`) the review picture is also a phone-width capture (`review-detail-phone*.webp`,
-the result of `DELETE FROM sessions;`). The `-1440` and `-1280`
-files are smaller copies of the desktop screenshots, for 1x screens.
+scale, cropped from the risk card to the highest-risk note.
 
 ## Hosted online demo
 

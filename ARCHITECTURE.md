@@ -153,10 +153,8 @@ the second. A read-only transaction prohibits changes to tables (temporary
 tables excepted) but does not stop a function from sleeping or taking locks,
 and it is not a privilege. Neither control has been tested against a real
 server for stored-function behaviour. Because write plans are never requested,
-the evidence account never needs `UPDATE` or `DELETE`. Until v0.4.1 the company
-connection had no read-only session and requested `UPDATE`/`DELETE` plans;
-v0.5.0 no longer does (see
-[docs/v2-database-evidence-contract.md](docs/v2-database-evidence-contract.md)).
+the evidence account never needs `UPDATE` or `DELETE`. See
+[docs/v2-database-evidence-contract.md](docs/v2-database-evidence-contract.md).
 
 ## Risk scoring
 
@@ -181,7 +179,7 @@ v0.5.0 no longer does (see
   `UPDATE`/`DELETE` with a `WHERE` gets
   +5 ("affected-row count cannot be established") and a `MEDIUM` floor.
   Column names such as `id` or `*_id` and an `=` in the predicate earn no
-  reduction (v0.4.1 and earlier gave −5 for them).
+  reduction.
 - **Row scope** (`scope.basis`): `all_rows` for a single-table write with no
   partition selection, no `LIMIT`, and no `WHERE` or an always-true one (from
   the SQL); `at_most_one_row` only when table
@@ -212,14 +210,13 @@ v0.5.0 no longer does (see
   that the text contains a data-changing statement. `statement_type` stays
   `DESCRIBE`.
 - **Bounded `EXPLAIN` adjustments** (only for a collected one-row plan, for
-  `UPDATE`/`DELETE` and, since v0.5.0, for a `SELECT`; with `LIMIT`, the
+  `UPDATE`/`DELETE` and `SELECT`; with `LIMIT`, the
   row-estimate rule only when the plan shows `Using filesort` or `Using temporary`;
   never for a statement already `CRITICAL`):
   - +10 when `EXPLAIN` indicates a full table scan;
   - +10 when the optimizer estimates at least 10,000 rows.
 
-  No access type lowers a score (v0.4.1 and earlier gave −3 for
-  `const`/`eq_ref`/`ref`; `ref` is a non-unique lookup). `estimated_rows` is
+  No access type lowers a score. `estimated_rows` is
   an optimizer estimate of rows examined, not an affected-row count. Because
   `UPDATE`/`DELETE` plans are not collected, in practice these adjustments
   apply to `SELECT` plans only.
@@ -232,7 +229,7 @@ v0.5.0 no longer does (see
     than 10,000 rows for a large table).
   - **M2** — one table, a direct `column = literal` predicate on it, and
     index statistics showing no index whose leading column is that column.
-    Since v0.5.0 it also applies to a `SELECT`; the page calls it
+    It also applies to a `SELECT`; the page calls it
     "Filter and index assessment".
 
   M1 depends on a collected `UPDATE`/`DELETE` plan, which is not requested, so
@@ -272,7 +269,7 @@ execution-plan rows and table rows are estimates, and `found: false` means
 `information_schema.TABLES` returned no row for that name in the schema it was
 looked up in (the selected database unless the SQL names another). The
 `tables` names are the parser's physical table references: aliases and CTE
-names are excluded (they were included in v0.4.1 and earlier). A table that
+names are excluded. A table that
 exists only as a temporary table can still be reported as not found.
 
 The batch response's `evidence_summary` counts these states across all
@@ -284,7 +281,7 @@ evidence unavailable", does not by itself mean the connection failed
 (`connection.state` says that). Local and remote results use the same states
 with the same meaning; only how evidence is collected differs.
 
-Each statement result also carries (since v0.5.0):
+Each statement result also carries:
 
 | Field | Meaning |
 | --- | --- |
@@ -293,7 +290,7 @@ Each statement result also carries (since v0.5.0):
 | `analysis_text_differs` | Kept for compatibility and now always `false`: a statement the parser cannot read in full is not analysed (`analysis_status` `unreadable` or `invalid`) rather than scored from a partial reading |
 | `optimization` | Advisory observations from the SQL alone (`backend.optimization`), computed after the result is final; they never change it. See [evidence contract §10.6](docs/v2-database-evidence-contract.md) |
 | `sql` | The statement exactly as submitted, without comments before or after it (one exception: [evidence contract §10.6](docs/v2-database-evidence-contract.md)). An analysed statement is analysed, and any `EXPLAIN` is built, from the parser's regeneration of it (`parser.StatementFacts.raw_sql`), which is not shown |
-| `v2_assessment` | Its `overall_score`, `risk_level` and `confidence` equal the statement's (they were placeholders, `0` / `UNKNOWN`, in v0.4.1 and earlier); its suggested checks are guidance, never SQL built from the submitted text |
+| `v2_assessment` | Its `overall_score`, `risk_level` and `confidence` equal the statement's; its suggested checks are guidance, never SQL built from the submitted text |
 
 The batch adds `overall_confidence`, the lowest statement confidence (`null`
 for an empty batch).
@@ -314,6 +311,8 @@ for an empty batch).
 - Settings are a view in the same page. Preferences are kept in browser storage
   (`mdv-preferences`), as is a short list of error codes for diagnostics
   (`mdv-error-history`); neither holds SQL, names, hosts or logins.
+- The SQL, its result and the History list (the last 25 reviews) live in the page's
+  memory only; none of them is written to browser storage or to disk.
 - Company logins go only to the connector; the web app refuses them.
 - Besides those two, the page stores only layout and appearance choices, update
   version numbers (a dismissed release, and a release being installed) and the
