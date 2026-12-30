@@ -349,6 +349,24 @@ async function run() {
   release();
   await until(() => $('.result-state'), 'failed state');
   OUT.failed = { button: !!copyButton(), message: $('.result-state').textContent };
+  // History: an earlier review comes back with its own SQL and result, also while one runs.
+  window.__hold = new Promise(r => { release = r; });
+  typeSql('SELECT 9');
+  $$('button').find(b => b.textContent === 'Review SQL').click();
+  await sleep(60);
+  $$('.nav-item').find(b => b.textContent === 'History').click();
+  await sleep(60);
+  const rows = $$('.history-table tbody tr');
+  const made = rows.length;
+  rows[made - 1].querySelector('button').click();
+  await until(() => $('#sqlInput') && copyButton(), 'opened from history');
+  release();
+  await sleep(150);
+  OUT.history = { made, sql: $('#sqlInput').value, stale: !!$('.stale'), loading: !!$('.result-loading'),
+    disabled: copyButton().disabled };
+  $$('.nav-item').find(b => b.textContent === 'History').click();
+  await sleep(60);
+  OUT.history.after = $$('.history-table tbody tr').length;
   const out = document.createElement('pre');
   out.id = 'render-out';
   out.textContent = JSON.stringify(OUT);
@@ -421,6 +439,14 @@ def test_no_copy_button_while_a_review_runs_or_after_it_fails(page):
     _, out = page
     assert out["running"] == {"button": False, "loading": True}
     assert out["failed"]["button"] is False and "did not complete" in out["failed"]["message"]
+
+
+def test_history_restores_an_earlier_review_and_drops_the_one_in_flight(page):
+    _, out = page
+    made = out["history"]["made"]
+    assert made > 1
+    assert out["history"] == {"made": made, "sql": "SELECT 1", "stale": False, "loading": False,
+                              "disabled": False, "after": made}
 
 
 def test_the_sql_copy_button_is_still_there(page):

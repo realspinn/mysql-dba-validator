@@ -91,7 +91,7 @@ section). The suite covers, among others:
   single `SELECT`, or a `UNION` of plain `SELECT` blocks that removes
   duplicates, is checked; replacing or breaking the adviser changes nothing else in the
   result or sent to the (fake) database; no rewritten SQL, no network or
-  database access, no SQL logged. The page shows it collapsed beside the result,
+  database access, no SQL logged. The page shows it collapsed with the result,
   and the "AI Advisor — Coming Soon" note has no control but a close button,
   which hides it until the page is reloaded and stores nothing
   (`test_frontend_evidence_rendering.py`, real Chrome). Whether the advice
@@ -251,7 +251,7 @@ Get-FileHash -LiteralPath '.\MySQL-DBA-Validator-v<version>-windows-x64-setup.ex
 | 2. Prompts | | Open the verified file. The installer is unsigned. SmartScreen may warn about an unrecognised app. Record the prompt and action, or that no prompt appeared. Keep Windows protections enabled. Stop if policy blocks the file or Setup asks for administrator rights. | Not run | |
 | 3. Setup | | Accept the default folder. Clear **Open MySQL DBA Validator** at the end so the first launch is from Start. Check for `MySQL-DBA-Validator.exe` in `%LOCALAPPDATA%\Programs\MySQL DBA Validator` and the current user's Start menu shortcut. | Not run | |
 | 4. Launch | | Open **MySQL DBA Validator** from Start. A start-up screen gives way to the application in its own window, without a separate browser or console. | Not run | |
-| 5. Offline review | | Take the test machine offline. Without entering a database login, paste `SELECT 1;` and choose **Validate SQL**. Check for a SELECT result with risk and confidence based on SQL text alone. | Not run | |
+| 5. Offline review | | Take the test machine offline. Without entering a database login, paste `SELECT 1;` and choose **Review SQL**. Check for a SELECT result with risk and confidence based on SQL text alone. | Not run | |
 | 6. Close | | Close the window. In Task Manager > Details, check that both `MySQL-DBA-Validator.exe` and `MySQL-DBA-Validator Console.exe` have exited. | Not run | |
 | 7. Upgrade | | With the older version closed, create the test file below. Repeat 2–3 with the verified new installer. Check the new version in Settings > Apps, a single installation entry and the unchanged test file. Repeat 4–6. | Not run | |
 | 8. Missing runtime | | Launch from Start. Expect a message that MySQL DBA Validator needs the Microsoft Edge WebView2 Runtime, with Microsoft's download address. Record the text and dismiss the message. | Not run | |

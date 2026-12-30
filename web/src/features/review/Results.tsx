@@ -10,11 +10,10 @@ import { copySummaryFor } from './copySummary';
 import { StatementList, type FocusRequest } from './StatementList';
 import type { Reviewed, Run } from './useReview';
 
-export function Results({ run, reviewed, stale, onRetry, focus, expandStatements, onMap }: {
-	run: Run; reviewed: Reviewed | null; stale: boolean; onRetry: () => void; focus: FocusRequest | null;
-	expandStatements: boolean;
-	onMap?: (statement: number) => void;
-}) {
+interface Shown { run: Run; reviewed: Reviewed | null }
+
+// Above the SQL: progress, the failure, or the verdict on the last review.
+export function ResultHead({ run, reviewed, stale, onRetry }: Shown & { stale: boolean; onRetry: () => void }) {
 	if (run.status === 'running') return <Loading />;
 	if (run.status === 'failed') {
 		return (
@@ -25,23 +24,36 @@ export function Results({ run, reviewed, stale, onRetry, focus, expandStatements
 			</div>
 		);
 	}
+	if (!reviewed) return null;
+	return <Verdict data={reviewed.result} at={reviewed.at} stale={stale} summary={copySummaryFor(run, reviewed, stale)} />;
+}
+
+// Below the SQL: what was checked, the primary assessment and the statements.
+export function ResultBody({ run, reviewed, focus, expandStatements, onMap }: Shown & {
+	focus: FocusRequest | null; expandStatements: boolean; onMap?: (statement: number) => void;
+}) {
+	if (run.status !== 'idle') return null;
 	if (!reviewed) return <Initial />;
-	return <Assessment data={reviewed.result} at={reviewed.at} stale={stale} focus={focus} summary={copySummaryFor(run, reviewed, stale)} expandStatements={expandStatements} onMap={onMap} />;
+	return <Assessment data={reviewed.result} focus={focus} expandStatements={expandStatements} onMap={onMap} />;
+}
+
+export function Terms() {
+	return (
+		<dl className="panel initial-terms">
+			<div><dt>Risk</dt><dd>How much damage the statement could do, from LOW to CRITICAL. The overall score is the highest statement score, not a sum.</dd></div>
+			<div><dt>Confidence</dt><dd>How well the evidence supports that assessment. Not a safety rating.</dd></div>
+			<div><dt>Evidence</dt><dd>{PUBLIC_DEMO ? 'Not available in the online demo.' : 'Optional: a plain EXPLAIN and table metadata from a database you connect.'}</dd></div>
+		</dl>
+	);
 }
 
 function Initial() {
 	return (
 		<div className="panel result-initial">
-			<div className="initial-mark" aria-hidden="true"><span /><span /><span /></div>
 			<h2>No review yet</h2>
 			<p>{PUBLIC_DEMO
 				? 'Paste SQL and choose Review SQL. The online demo runs static analysis only; database evidence is available in the downloaded application.'
 				: 'Each statement gets a risk level, a confidence and the checks to make before it runs.'}</p>
-			<dl className="initial-terms">
-				<div><dt>Risk</dt><dd>How much damage the statement could do, from LOW to CRITICAL. The overall score is the highest statement score, not a sum.</dd></div>
-				<div><dt>Confidence</dt><dd>How well the evidence supports that assessment. Not a safety rating.</dd></div>
-				<div><dt>Evidence</dt><dd>{PUBLIC_DEMO ? 'Not available in the online demo.' : 'Optional: a plain EXPLAIN and table metadata from a database you connect.'}</dd></div>
-			</dl>
 		</div>
 	);
 }
@@ -56,20 +68,19 @@ function Loading() {
 	);
 }
 
-function Assessment({ data, at, stale, focus, summary, expandStatements, onMap }: { data: ReviewResponse; at: Date; stale: boolean; focus: FocusRequest | null; summary: string | null; expandStatements: boolean; onMap?: (statement: number) => void }) {
+function Verdict({ data, at, stale, summary }: { data: ReviewResponse; at: Date; stale: boolean; summary: string | null }) {
 	const model = reviewModel(data);
-	const top = model.findings[0];
 	const leader = model.top;
-	const more = (count: number, limit: number) => count > limit ? <li className="muted">+{count - limit} more in the statement details</li> : null;
 	return (
-		<div className="assessment">
+		<div className="verdict-block">
 			{stale && <p className="stale" role="status">The SQL or the database context changed after this review. Review again to update it.</p>}
 			<section className={'panel verdict ' + riskClass(data.overall_risk_level)} aria-label="Overall assessment">
 				<div className="verdict-main">
-					<span className="eyebrow">Overall risk</span>
 					<div className="verdict-line">
+						<span className="eyebrow">Overall risk</span>
 						<strong className="risk-word">{text(data.overall_risk_level)}</strong>
 						<span className="score mono">{text(data.overall_score)}<small>/100</small></span>
+						<CopySummary summary={summary} />
 					</div>
 					{leader && (
 						<p className="driver">Highest: statement {leader.n} · <span className="mono">{text(leader.s.statement_type)}</span>
@@ -77,7 +88,6 @@ function Assessment({ data, at, stale, focus, summary, expandStatements, onMap }
 							: {keyFinding(leader.s)}</p>
 					)}
 					<p className="status-line" role="status">{completionText(data)}</p>
-					<CopySummary summary={summary} />
 				</div>
 				<div className="verdict-side">
 					<div>
@@ -96,6 +106,19 @@ function Assessment({ data, at, stale, focus, summary, expandStatements, onMap }
 					</div>
 				</div>
 			</section>
+		</div>
+	);
+}
+
+function Assessment({ data, focus, expandStatements, onMap }: { data: ReviewResponse; focus: FocusRequest | null; expandStatements: boolean; onMap?: (statement: number) => void }) {
+	const model = reviewModel(data);
+	const top = model.findings[0];
+	const more = (count: number, limit: number) => count > limit ? <li className="muted">+{count - limit} more in the statement details</li> : null;
+	return (
+		<div className="assessment">
+			<ul className="checks" aria-label="What was checked">
+				{model.evidenceRows.map(([term, detail, coverage]) => <li key={term} className={'cov-' + coverage} title={detail}>{term}<span className="visually-hidden">: {detail}</span></li>)}
+			</ul>
 
 			<section className="panel assess" aria-label="Primary assessment">
 				<AssessRow label="Top finding">

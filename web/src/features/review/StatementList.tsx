@@ -2,6 +2,7 @@
 // result, score reasoning, database evidence, plan and index assessment, and
 // optimization advice.
 import { useEffect, useState } from 'react';
+import { highlightSql } from '../../shared/sqlHighlight';
 import type { Factor, Statement } from '../../types/review';
 import {
 	checklistText, evidenceView, factorLabel, keyFinding, metadataSummary, OPTIMIZATION_RULES,
@@ -60,6 +61,7 @@ export function StatementList({ statements, focus, expandAll, onMap }: { stateme
 				<h2 id="statementsHeading">Statements</h2>
 				<span>In the order submitted · select one for its detail</span>
 			</div>
+			<div className="statement-columns" aria-hidden="true"><span>#</span><span>Risk</span><span>Statement</span><span>Score</span><span>Confidence</span></div>
 			<ol>
 				{statements.map((s, index) => (
 					<StatementItem key={index} s={s} n={index + 1} open={open.has(index + 1)} onToggle={() => toggle(index + 1)} onMap={onMap} />
@@ -123,7 +125,7 @@ function StatementDetail({ s, onMap }: { s: Statement; onMap?: () => void }) {
 					submitted; review the original statement by hand.</p>
 			)}
 			{s.parse_error && <p className="detail-error">{keyFinding(s)}</p>}
-			<pre className="sql-block mono">{s.sql}</pre>
+			<pre className="sql-block mono">{highlightSql(s.sql)}</pre>
 			{onMap && <button type="button" className="btn btn-secondary cmap-open" onClick={onMap}>Open consequence map</button>}
 			<dl className="detail-metrics">
 				<div><dt>Final score</dt><dd className="mono">{s.score} / 100</dd></div>
