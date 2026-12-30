@@ -29,13 +29,12 @@ guide needs fixing.
 
 ## Development setup
 
-The project is developed and tested by hand on Windows with Python 3.14. The
-CI workflow runs the full test suite on GitHub-hosted Windows and macOS (Apple
-Silicon) runners for pull requests and pushes to `main`; the release workflows
-run it again, and build the apps, for version tags or when started by hand. A
-passing macOS run is not a manual acceptance test on a real Mac; that has not
-been done yet (see VERIFICATION.md). The commands below are PowerShell, run
-from the repository root.
+The project is developed and tested by hand on Windows with Python 3.14. CI
+runs the checks your change needs (see [Which checks run](#which-checks-run)); the
+release workflows run the full test suite again, and build the apps, for version
+tags or when started by hand. A passing macOS run is not a manual acceptance test
+on a real Mac; that has not been done yet (see VERIFICATION.md). The commands
+below are PowerShell, run from the repository root.
 
 ```powershell
 python -m venv .venv
@@ -230,6 +229,45 @@ tracks them. Do not claim a level you did not reach.
 If you change `release/`, also run the build and smoke test described in
 [RELEASING.md](RELEASING.md).
 
+## Which checks run
+
+CI starts for every pull request to `main` and looks at which files changed. It
+then runs only the checks those files can affect. `.github/scripts/ci_changes.py`
+holds the exact rules.
+
+| You changed | CI runs | Run locally first |
+| --- | --- | --- |
+| Documentation (`*.md`, `docs/images/`) | Nothing heavy. A file that a test reads (`RELEASING.md`) runs that test only | Nothing, or for `RELEASING.md`: `python -m pytest tests/test_release_macos.py -q` |
+| `tests/` | Python tests on Windows, macOS and Linux | `python -m pytest -q` |
+| `backend/` | Python tests, MySQL 8.4 integration, both package checks | `python -m pytest -q`, `pip check` |
+| `connector/` | Python tests, both package checks | `python -m pytest -q`, `pip check` |
+| `web/`, `frontend/` | Frontend build and tests, and the Python tests that read the pages. If the change alters the packaged page or favicon, both package checks | The [web/README.md](web/README.md) commands, commit `frontend/app/`, then `python -m pytest -q` |
+| `tests_mysql/`, the SQL fixtures in `docs/v2-live-validation/` | MySQL 8.4 integration | `python -m pytest -q` (the live checks run only in CI) |
+| `release/`, `desktop/` | Python tests and the package check for the platform affected, or both for shared files | `python -m pytest -q`, and the build and smoke test in [RELEASING.md](RELEASING.md) |
+| `LICENSE` | Both package checks | Nothing |
+| `site/`, `render.yaml` | The website or demo tests only | `python -m pytest tests/test_public_site.py tests/test_public_demo.py -q` |
+| `requirements.txt` | Python tests, MySQL 8.4 integration, both package checks | `python -m pytest -q`, `pip check` |
+| `.github/`, `pytest.ini`, `.gitattributes`, or a path the rules don't know | Everything | `python -m pytest -q` |
+
+A pull request that changes several of these runs all of their checks. A
+documentation change can't affect what the application does, so it doesn't wait
+for tests or builds of it.
+
+**CI gate** is the result to look at. It passes only if every check that was
+needed succeeded and the rest were skipped. A skipped job on a pull request is
+normal. If CI cannot tell what changed, it runs everything or fails.
+
+Package checks build the Windows zip and installer and the unsigned macOS app on
+pull requests only, and start them with the smoke tests. They publish nothing.
+A release is a separate, deliberate step: a maintainer pushes a version tag, the
+release workflows test and build again, and the maintainer publishes the draft by
+hand ([RELEASING.md](RELEASING.md)). Opening or merging a pull request releases
+nothing.
+
+CodeQL also analyses the Python code. It does not run on pull requests from
+forks, which cannot upload its results, or on pull requests that change only
+documentation or frontend files. It still runs on every push to `main` and weekly.
+
 ## Workflow and pull requests
 
 Changes reach `main` only through pull requests:
@@ -240,13 +278,11 @@ Changes reach `main` only through pull requests:
    from `main` and give the branch a short descriptive name, for example
    `test/parser-join-cases` or `docs/connector-options`.
 2. Make the change and its tests on that branch.
-3. Run the full test suite and `pip check` locally. The CI workflow
-   (`.github/workflows/ci.yml`) runs them again on Windows, macOS and Linux
-   for every pull request to `main`, plus the MySQL 8.4 integration tests on
-   Linux. `.github/workflows/package-check.yml` also builds and smoke-tests the
-   Windows and unsigned macOS packages. Check both results on the pull request. Until you
-   have had a pull request merged here, a maintainer has to approve each CI
-   run before it starts.
+3. Run the checks for the files you changed (see
+   [Which checks run](#which-checks-run)). CI runs them again on the pull
+   request. Because you are working from a fork, a maintainer may have to approve
+   the run before it starts, typically until you have had a pull request merged
+   here.
 4. Push the branch to your fork and open a pull request from it against
    `main`, leaving "Allow edits by maintainers" ticked. Answer the questions
    below. To update the pull request, push more commits to the same branch.

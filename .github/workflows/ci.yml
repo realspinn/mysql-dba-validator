@@ -1,11 +1,15 @@
 name: CI
 
-# Routine checks for pull requests to main and pushes to main: the same test
-# suite, pip check and skip check that the release workflows run, on the same
-# runners, plus Local Mode evidence against a disposable MySQL 8.4 server on
-# Linux, and a check that the committed frontend build matches web/. No packaging,
-# signing or release; read-only token, no secrets.
+# Checks for pull requests to main and pushes to main. The "changes" job reads which
+# files changed (.github/scripts/ci_changes.py) and only the jobs they need run:
+# the Python suite, the frontend build, Local Mode evidence against a disposable
+# MySQL 8.4 server, and (pull requests only) the package builds. A path the rules
+# don't know runs everything. "CI gate" is the required status check: it fails
+# unless every needed job succeeded and the rest were skipped.
+# No signing or release; read-only token, no secrets.
 # Release tags are handled by release-windows.yml and release-macos.yml.
+# The workflow has no paths filter on purpose: a required check that never
+# starts would leave a pull request waiting for ever.
 
 on:
   pull_request:
@@ -16,13 +20,45 @@ on:
 permissions:
   contents: read
 
+# A newer commit on a pull request cancels the older run. Pushes to main each have
+# their own group, so none of them is cancelled or replaced.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.detect.outputs.backend }}
+      frontend: ${{ steps.detect.outputs.frontend }}
+      mysql: ${{ steps.detect.outputs.mysql }}
+      windows: ${{ steps.detect.outputs.windows }}
+      macos: ${{ steps.detect.outputs.macos }}
+      focused_tests: ${{ steps.detect.outputs.focused_tests }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0  # a push is compared with the commit main had before it
+
+      - name: Decide which checks this change needs
+        id: detect
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: python3 -I .github/scripts/ci_changes.py detect
+
   test:
     name: Tests (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-15]
+        os: [windows-latest, macos-15, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     # One command per step, so a failing command fails its step in pwsh and bash alike.
     steps:
@@ -44,13 +80,15 @@ jobs:
         run: python -m pip check
 
       - name: No unexpected skipped tests
-        run: python release/check_pytest_skips.py "${{ runner.temp }}/pytest.xml" --platform ${{ runner.os == 'macOS' && 'macos' || 'windows' }}
+        run: python release/check_pytest_skips.py "${{ runner.temp }}/pytest.xml" --platform ${{ runner.os == 'macOS' && 'macos' || runner.os == 'Linux' && 'linux' || 'windows' }}
 
   # The pages are built from web/ by Vite and committed in frontend/app/, so the server,
   # the tests, the packaged apps and the hosted demo need no Node. This job checks that
   # the committed build is exactly what the source and the lockfile produce.
   frontend:
     name: Frontend build is current (ubuntu-24.04)
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     defaults:
@@ -80,12 +118,44 @@ jobs:
       - name: The committed build matches
         run: git diff --exit-code --stat -- ../frontend/app && test -z "$(git status --porcelain -- ../frontend/app)"
 
-  # Not a required check. Service containers need an Ubuntu runner. The MySQL
+  # For changes that don't need the whole suite but do touch something tests read:
+  # the pages, web/, the website files or a document. The detector names the files.
+  focused:
+    name: Focused Python tests (ubuntu-24.04)
+    needs: changes
+    if: needs.changes.outputs.focused_tests != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: Install dependencies
+        run: python -m pip install --disable-pip-version-check -r requirements.txt
+
+      - name: Focused tests
+        env:
+          FOCUSED_TESTS: ${{ needs.changes.outputs.focused_tests }}
+        run: |
+          read -ra files <<< "$FOCUSED_TESTS"
+          python -m pytest -q -rs "${files[@]}" --junitxml="$RUNNER_TEMP/pytest.xml"
+
+      - name: No unexpected skipped tests
+        run: python release/check_pytest_skips.py "$RUNNER_TEMP/pytest.xml" --platform linux
+
+  # Service containers need an Ubuntu runner. The MySQL
   # server is a throwaway container for this job only: synthetic data, test-only
   # passwords (tests_mysql/setup.sql), published on the runner's 127.0.0.1 only,
   # removed when the job ends. No company, RDS or local credentials are used.
   mysql:
     name: MySQL 8.4 integration (ubuntu-24.04)
+    needs: changes
+    if: needs.changes.outputs.mysql == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
@@ -126,14 +196,32 @@ jobs:
           MDV_CI_MYSQL: "1"
         run: python -m pytest -q -rs tests_mysql/live_mysql_checks.py --junitxml="$RUNNER_TEMP/pytest-mysql.xml"
 
-      - name: Test suite (Linux)
-        if: ${{ !cancelled() }}
-        run: python -m pytest -q -rs --junitxml="$RUNNER_TEMP/pytest.xml"
-
-      - name: pip check
-        run: python -m pip check
-
       - name: No unexpected skipped tests
-        run: |
-          python release/check_pytest_skips.py "$RUNNER_TEMP/pytest-mysql.xml" --platform linux
-          python release/check_pytest_skips.py "$RUNNER_TEMP/pytest.xml" --platform linux
+        run: python release/check_pytest_skips.py "$RUNNER_TEMP/pytest-mysql.xml" --platform linux
+
+  package:
+    name: Package
+    needs: changes
+    if: needs.changes.outputs.windows == 'true' || needs.changes.outputs.macos == 'true'
+    uses: ./.github/workflows/package-check.yml
+    with:
+      windows: ${{ needs.changes.outputs.windows == 'true' }}
+      macos: ${{ needs.changes.outputs.macos == 'true' }}
+
+  # The required status check. always(), not !cancelled(): GitHub counts a skipped
+  # required check as passing, so this job must run and fail when the run is cancelled.
+  gate:
+    name: CI gate
+    needs: [changes, test, frontend, focused, mysql, package]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Every needed check passed
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: python3 -I .github/scripts/ci_changes.py gate

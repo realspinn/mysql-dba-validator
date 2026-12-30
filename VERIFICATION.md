@@ -31,7 +31,7 @@ than a recorded one.
 | Local web app and connector together in a browser | Real headless Chrome, with company MySQL replaced by a stand-in |
 | Windows portable release | Built by CI from the release tag, audited, smoke-tested from the extracted zip. The published v0.6.0 zip's checksum was re-checked on the maintainer's machine; its smoke test and artifact audit ran in CI only (below) |
 | Local database evidence against real MySQL | **Verified by the maintainer** with the Sakila sample database (below), on code before v0.5.0; not repeated for v0.5.0, v0.5.1, v0.6.0, v0.7.0 or the v0.8.0 candidate. Also covered by automated tests with a fake MySQL that models MySQL's read-only behaviour (error 1792) |
-| Local Mode evidence against MySQL 8.4 in CI | **Automated, real server (unreleased, PR #34).** The CI job "MySQL 8.4 integration (ubuntu-24.04)" runs `tests_mysql/live_mysql_checks.py` against a disposable `mysql:8.4.13` service container (pinned by digest) on each pull request and push to `main`. Not a required check. First green run: [41205998394](https://github.com/realspinn/mysql-dba-validator/actions/runs/41205998394), 16 passed, 0 skipped. See [below](#ci-mysql-84-integration-job) |
+| Local Mode evidence against MySQL 8.4 in CI | **Automated, real server (unreleased, PR #34).** The CI job "MySQL 8.4 integration (ubuntu-24.04)" runs `tests_mysql/live_mysql_checks.py` against a disposable `mysql:8.4.13` service container (pinned by digest) on pull requests and pushes to `main` that change something it covers (`.github/scripts/ci_changes.py`). Part of `CI gate`. First green run: [41205998394](https://github.com/realspinn/mysql-dba-validator/actions/runs/41205998394), 16 passed, 0 skipped. See [below](#ci-mysql-84-integration-job) |
 | Remote/company workflow (local connector) end to end against a real MySQL server | **Reported by the maintainer** (manual test, recorded after the v0.4.1 release): successful on Windows against an AWS RDS for MySQL test database the maintainer created. No transcript or logs were provided for this record; see [below](#remote-workflow-against-aws-rds-for-mysql-maintainer-reported) |
 | Real company MySQL, VPN/LAN connectivity, company-issued TLS, hosted HTTPS frontend | **Not verified** |
 | Positive M1 metadata adjustment against a live large table | **Not verified.** It needs a collected `UPDATE`/`DELETE` plan. In v0.4.1 only the remote connector path collected one; since v0.5.0 neither path does (see below), so M1 does not arise in practice. Automated tests only |
@@ -115,14 +115,24 @@ section). The suite covers, among others:
   endpoints. Synthetic ZIPs in a temporary folder; nothing is installed.
 
 `.github/workflows/ci.yml` runs the suite and `pip check` on GitHub-hosted
-Windows and macOS (Apple Silicon) runners, Python 3.14, for every pull request
-to `main` and every push to `main`; on macOS it also fails on any unexpected
-skipped test. It builds, packages and publishes nothing. The release workflows
-run the suite again for release tags, before the build (below).
+Windows, macOS (Apple Silicon) and Linux runners, Python 3.14, for pull requests
+and pushes to `main` that change something the suite covers; it fails on any
+unexpected skipped test. Which jobs run depends on the changed files
+(`.github/scripts/ci_changes.py`), and the `CI gate` job fails unless every job
+that was needed succeeded. Pull requests that change what ships also build and
+smoke-test the packages; nothing is published. The release workflows run the
+suite again for release tags, before the build (below).
 
-Windows has no skip check: the suite skips 2 tests there by design (POSIX-only
-link resolution and port probe) and 2 more where symbolic links cannot be
-created, as on the maintainer's machine.
+Which skips are expected on each platform is listed in
+`release/check_pytest_skips.py`; more Windows tests skip where symbolic links
+cannot be created, as on the maintainer's machine.
+
+The next section records runs and settings from before selective CI, when every
+job ran on every pull request. Its required status checks,
+`Tests (windows-latest)` and `Tests (macos-15)`, have to be replaced by
+`CI gate` when selective CI merges, because a skipped test job never reports
+those names. Until this note gives the date of that change, check the settings
+on GitHub.
 
 ### CI on `main` and branch protection
 

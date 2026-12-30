@@ -183,8 +183,10 @@ those versions.
 
 ## Package check on pull requests
 
-`.github/workflows/package-check.yml` runs on every pull request to `main`. It
-is not a required check. It uses the release build scripts unchanged:
+CI (`.github/workflows/ci.yml`) calls `.github/workflows/package-check.yml` on a
+pull request to `main` when the change can affect what ships, for the platforms
+affected (`.github/scripts/ci_changes.py`). A failure fails the `CI gate` check.
+It uses the release build scripts unchanged:
 
 - **Package (windows-x64)**, `windows-latest`: `release/build_windows.py`, then
   `release/smoke_test_artifact.py` on the zip, then `release/build_installer.py` and

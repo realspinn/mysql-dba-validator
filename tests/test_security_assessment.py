@@ -297,9 +297,11 @@ def _workflow_uses():
 
 
 def test_every_workflow_action_is_pinned_to_a_commit_or_image_digest():
-    """F3: a mutable tag such as actions/upload-artifact@v4 can be moved."""
+    """F3: a mutable tag such as actions/upload-artifact@v4 can be moved. A local
+    reusable workflow is exempt: it always comes from the same commit as its caller."""
     loose = [(name, number, ref) for name, number, ref in _workflow_uses()
-             if not (re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", ref)
+             if not (re.fullmatch(r"\./\.github/workflows/[\w-]+\.yml", ref)
+                     or re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", ref)
                      or re.fullmatch(r"docker://[\w./-]+@sha256:[0-9a-f]{64}", ref))]
     assert loose == []
 
