@@ -986,6 +986,26 @@ def _explained_statement(expr: exp.Expression) -> Optional[exp.Expression]:
     return target
 
 
+def _select_into_file(chunk: list[Token]) -> Optional[str]:
+    """"OUTFILE" or "DUMPFILE" when the statement is a SELECT (or WITH ... SELECT)
+    writing its result to a file, else None.
+
+    Read from the submitted tokens: sqlglot rejects this syntax, so there is no
+    parsed expression to inspect. The file path must follow as a string literal,
+    as MySQL requires, so a variable or table named outfile is not mislabelled;
+    _word is None for string literals and quoted identifiers, so the words inside
+    a literal never match either.
+    """
+    if _word(chunk[0]) not in ("SELECT", "WITH"):
+        return None
+    for position in range(len(chunk) - 2):
+        kind = _word(chunk[position + 1])
+        if (_word(chunk[position]) == "INTO" and kind in ("OUTFILE", "DUMPFILE")
+                and chunk[position + 2].token_type == TokenType.STRING):
+            return kind
+    return None
+
+
 def _not_analysed(chunk: Optional[list[Token]],
                   expr: Optional[exp.Expression]) -> Optional[tuple[str, str, str]]:
     """(analysis_status, statement_type, detail) for a statement that is not analysed
@@ -1004,6 +1024,12 @@ def _not_analysed(chunk: Optional[list[Token]],
         if word in UNSUPPORTED_STATEMENTS:
             return (UNSUPPORTED, word,
                     f"{word} is a valid MySQL statement that this validator does not analyse")
+        into_file = _select_into_file(chunk)
+        if into_file is not None:
+            return (UNREADABLE, "UNKNOWN",
+                    f"SELECT ... INTO {into_file} is not analysed: it writes the result "
+                    f"to a file on the server host, and the validator does not run the "
+                    f"statement or write any file")
         kind = stored_program_kind(chunk)
     else:
         if isinstance(expr, exp.Values):

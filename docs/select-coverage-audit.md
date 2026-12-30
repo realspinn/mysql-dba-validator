@@ -53,7 +53,7 @@ Three outcomes:
 | Form | Result |
 | --- | --- |
 | `SELECT ... INTO @var` | Not analysed: the parser would read the target as a new table, so the statement is refused with that reason |
-| `SELECT ... INTO OUTFILE` / `DUMPFILE` | "Could not be read": SQLGlot rejects the syntax. The message is generic rather than specific to `INTO` |
+| `SELECT ... INTO OUTFILE` / `DUMPFILE` | Not analysed: SQLGlot rejects the syntax, so the form is recognised from the submitted tokens and refused with a specific message saying it writes the result to a file on the server host and that the validator does not run the statement or write any file |
 | `TABLE t`, `VALUES ROW(...)` | Not analysed: valid MySQL statements that the validator does not analyse |
 
 ## Defect fixed in this audit
@@ -83,8 +83,6 @@ statements collected from the test files:
   is accurate that no table was found, but it reads as if one was expected.
   Rewording it would change the result text of every table-less statement, so
   it is left for a separate decision.
-- `SELECT ... INTO OUTFILE` gets the generic "could not be read" result. A
-  specific message, like the one for `INTO @var`, would be clearer.
 - The plan request is refused for recursive CTE column lists, `JSON_TABLE` and
   `PARTITION (...)`, because the text scan reads them as function calls. It is
   also refused for `FROM users, DUAL`. This

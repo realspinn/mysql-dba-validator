@@ -87,6 +87,7 @@ CORPUS = {
     # Not analysed: refused as a whole, never reported as low risk.
     "into_variable": ("SELECT COUNT(*) INTO @n FROM users", "UNKNOWN", "unreadable", [], False, NOT_READ),
     "into_outfile": ("SELECT * FROM users INTO OUTFILE '/tmp/users.csv'", "UNKNOWN", "unreadable", [], False, NOT_READ),
+    "into_dumpfile": ("SELECT * FROM users INTO DUMPFILE '/tmp/users.csv'", "UNKNOWN", "unreadable", [], False, NOT_READ),
     "table_statement": ("TABLE users", "TABLE", "unsupported", [], False, NOT_READ),
     "values_statement": ("VALUES ROW(1, 2)", "VALUES", "unsupported", [], False, NOT_READ),
 }
@@ -104,6 +105,33 @@ def test_select_form_outcome(name):
         assert len(sent) == 1 and evidence.error is None
     else:
         assert sent == [] and (evidence.error or "").startswith(plan)
+
+
+@pytest.mark.parametrize("kind", ["OUTFILE", "DUMPFILE"])
+def test_select_into_file_gets_a_specific_not_analysed_message(kind):
+    facts = parse_sql(f"SELECT * FROM users INTO {kind} '/tmp/users.csv'")
+    assert len(facts) == 1
+    f = facts[0]
+    # Still refused as unreadable, never analysed or scored as low risk; only
+    # the explanation is specific instead of the parser's raw error.
+    assert (f.statement_type, f.analysis_status, f.tables) == ("UNKNOWN", "unreadable", [])
+    assert f.parse_error == (
+        f"SELECT ... INTO {kind} is not analysed: it writes the result to a file "
+        "on the server host, and the validator does not run the statement or "
+        "write any file"
+    )
+
+
+@pytest.mark.parametrize("sql", [
+    "SELECT * FROM users WHERE note = 'into outfile'",
+    "SELECT * FROM outfile",
+    "INSERT INTO outfile SELECT 1",
+])
+def test_ordinary_statements_are_not_mislabelled_as_into_file(sql):
+    facts = parse_sql(sql)
+    assert len(facts) == 1
+    assert facts[0].analysis_status == "analysed"
+    assert facts[0].parse_error is None
 
 
 class NoDualServer(FakeServer):
