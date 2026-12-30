@@ -133,6 +133,8 @@ nav a:hover, .resources > summary:hover { background: var(--btn-2); }
 .menu-foot { margin-top: 4px; padding: 8px 10px; border-top: 1px solid var(--line); color: var(--text-3); font-size: 12.5px; text-decoration: none; }
 .menu-foot:hover { color: var(--text); }
 .mobile { display: none; }
+/* Landscape phones: the list is taller than the screen, and the header does not scroll. */
+.mobile .menu-panel { max-height: calc(100vh - 140px); overflow-y: auto; overscroll-behavior: contain; }
 
 /* ------------------------------------------------------------ notice and hero */
 main { position: relative; z-index: 1; }

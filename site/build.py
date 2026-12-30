@@ -70,6 +70,8 @@ def build(out: Path = OUT) -> list[str]:
     wanted = set(STATIC_REFERENCE.findall(page.decode("utf-8")))
     for name in [name for name in wanted if name.endswith((".css", ".js"))]:
         wanted |= set(STATIC_REFERENCE.findall((FRONTEND / name).read_text(encoding="utf-8")))
+    # The font's licence must travel with the font, though no page asks for it.
+    wanted.add("assets/inter-LICENSE.txt")
     for name in sorted(wanted):
         target = out / "static" / name
         target.parent.mkdir(parents=True, exist_ok=True)

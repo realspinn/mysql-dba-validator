@@ -42,6 +42,7 @@ def test_every_file_the_page_asks_for_is_there(site):
     page = (out / "index.html").read_text(encoding="utf-8")
     for name in re.findall(r"(?:href|src)=\"/(static/[^\"#?]+)", page):
         assert name in files, name
+    assert "static/assets/inter-LICENSE.txt" in files  # published with the font it covers
     for name in ("404.html", "_headers", "_redirects", "robots.txt", "sitemap.xml", "social.png"):
         assert name in files, name
 
