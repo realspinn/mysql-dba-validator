@@ -128,11 +128,11 @@ Which skips are expected on each platform is listed in
 cannot be created, as on the maintainer's machine.
 
 The next section records runs and settings from before selective CI, when every
-job ran on every pull request. Its required status checks,
-`Tests (windows-latest)` and `Tests (macos-15)`, have to be replaced by
-`CI gate` when selective CI merges, because a skipped test job never reports
-those names. Until this note gives the date of that change, check the settings
-on GitHub.
+job ran on every pull request. On 2026-12-30, after pull request #101 merged, the
+required status check in both the ruleset and the classic branch protection was
+changed from `Tests (windows-latest)` and `Tests (macos-15)` to `CI gate` (GitHub
+Actions, app ID 15368). Both were read back through the GitHub API. The other
+rules were not changed.
 
 ### CI on `main` and branch protection
 
@@ -474,7 +474,6 @@ Shown on each run:
   - no write, write-plan or `ANALYZE` statement digest appears. The digests are
     trusted only because the same run sees the validator's own `SET SESSION
     TRANSACTION READ ONLY` digest and no digest overflow.
-- The full suite on Linux: 2289 passed, 1 skipped (Windows Job Object).
 - Historical schema workload (unreleased). The checks use `vt_perf`, which has
   column-level `SELECT` on only the digest columns the collector reads, plus
   `NAME, ENABLED` of `setup_consumers`. Root changes `setup_instruments` and
