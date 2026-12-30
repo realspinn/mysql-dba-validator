@@ -34,9 +34,25 @@
 
 <body>
 	<a class="skip" href="#main">Skip to content</a>
+	<svg class="sprite" aria-hidden="true">
+		<symbol id="i-sun" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.75" /><path d="M8 1.25v1.5M8 13.25v1.5M1.25 8h1.5M13.25 8h1.5M3.23 3.23l1.06 1.06M11.71 11.71l1.06 1.06M3.23 12.77l1.06-1.06M11.71 4.29l1.06-1.06" /></symbol>
+		<symbol id="i-moon" viewBox="0 0 16 16"><path d="M13.25 9.6A5.5 5.5 0 1 1 6.4 2.75a4.4 4.4 0 0 0 6.85 6.85Z" /></symbol>
+		<symbol id="i-system" viewBox="0 0 16 16"><rect x="1.75" y="2.5" width="12.5" height="8.5" rx="1.25" /><path d="M5.75 14h4.5M8 11v3" /></symbol>
+		<symbol id="i-chevron" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" /></symbol>
+		<symbol id="i-tick" viewBox="0 0 16 16"><path d="M3.5 8.5 6.5 11l6-6" /></symbol>
+		<symbol id="i-get" viewBox="0 0 16 16"><path d="M8 2v8M4.5 7 8 10.5 11.5 7M2.5 11v3h11v-3" /></symbol>
+		<symbol id="i-demo" viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="11" rx="1.5" /><path d="M2 8h12M4.5 5.25h.01M4.5 10.75h.01" /></symbol>
+		<symbol id="i-info" viewBox="0 0 16 16"><rect x="1.75" y="1.75" width="12.5" height="12.5" rx="2" /><path d="M8 7.25v4M8 4.75h.01" /></symbol>
+		<symbol id="i-paste" viewBox="0 0 16 16"><path d="M5.5 3H3.5v11h9V3h-2M5.5 2h5v2.5h-5z" /></symbol>
+		<symbol id="i-run" viewBox="0 0 16 16"><path d="M5 3.5v9l7-4.5Z" /></symbol>
+		<symbol id="i-read" viewBox="0 0 16 16"><path d="M3 4h10M3 8h10M3 12h6" /></symbol>
+		<symbol id="i-menu" viewBox="0 0 16 16"><path d="M2 4h12M2 8h12M2 12h12" /></symbol>
+		<symbol id="i-github" viewBox="0 0 16 16"><path
+										d="M6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547C13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656" /></symbol>
+	</svg>
 
 	<div class="announce"><div class="wrap">
-		<p>The validator reads your SQL. It never runs it.</p>
+		<p><span class="new">New</span> <a href="/#consequence-map">Change Consequence Map: see what a change reaches »</a></p>
 		<div class="greeting" id="greeting" hidden>
 			<p role="status">Happy New Year</p>
 			<button type="button" aria-label="Dismiss New Year greeting">×</button>
@@ -46,73 +62,61 @@
 	<header>
 		<div class="wrap bar">
 			<a class="brand" href="/" aria-label="MySQL DBA Validator home">
-				<img src="/static/assets/logo-mark.svg" width="28" height="28" alt="" />
+				<img src="/static/assets/logo-mark.svg" width="32" height="32" alt="" />
 				MySQL DBA Validator
 			</a>
+			<nav aria-label="Main">
+				<ul>
+					<li>
+						<details class="menu resources">
+							<summary>Resources <svg class="line-icon chevron" aria-hidden="true"><use href="#i-chevron" /></svg></summary>
+							<div class="menu-panel">
+								<a class="menu-item" href="https://github.com/realspinn/mysql-dba-validator/releases">Releases</a>
+								<a class="menu-item" href="https://github.com/realspinn/mysql-dba-validator/blob/main/SECURITY.md">Security</a>
+								<a class="menu-item" href="https://github.com/realspinn/mysql-dba-validator/blob/main/VERIFICATION.md">What has been verified</a>
+								<a class="menu-item" href="https://github.com/realspinn/mysql-dba-validator/blob/main/CONTRIBUTING.md">Contributing</a>
+							</div>
+						</details>
+					</li>
+					<li><a href="/#how-it-works">How it works</a></li>
+					<li><a class="nav-demo" href="/demo">Demo</a></li>
+					<li><a href="https://github.com/realspinn/mysql-dba-validator#readme">Docs</a></li>
+				</ul>
+			</nav>
 			<div class="bar-end">
-				<nav aria-label="Main">
-					<ul>
-						<li><a href="/#how-it-works">How it works</a></li>
-						<li><a href="https://github.com/realspinn/mysql-dba-validator"><svg class="mark-icon"
-									viewBox="0 0 16 16" aria-hidden="true">
-									<path
-										d="M6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547C13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656" />
-								</svg>GitHub</a></li>
-						<li><a class="nav-demo" href="/demo">Try the demo</a></li>
-					</ul>
-				</nav>
 				<details class="menu theme-menu">
 					<summary aria-label="Theme" title="Theme">
-						<svg class="line-icon is-light" viewBox="0 0 16 16" aria-hidden="true">
-							<circle cx="8" cy="8" r="2.75" />
-							<path
-								d="M8 1.25v1.5M8 13.25v1.5M1.25 8h1.5M13.25 8h1.5M3.23 3.23l1.06 1.06M11.71 11.71l1.06 1.06M3.23 12.77l1.06-1.06M11.71 4.29l1.06-1.06" />
-						</svg>
-						<svg class="line-icon is-dark" viewBox="0 0 16 16" aria-hidden="true">
-							<path d="M13.25 9.6A5.5 5.5 0 1 1 6.4 2.75a4.4 4.4 0 0 0 6.85 6.85Z" />
-						</svg>
-						<svg class="line-icon is-system" viewBox="0 0 16 16" aria-hidden="true">
-							<rect x="1.75" y="2.5" width="12.5" height="8.5" rx="1.25" />
-							<path d="M5.75 14h4.5M8 11v3" />
-						</svg>
-						<svg class="line-icon chevron" viewBox="0 0 12 12" aria-hidden="true">
-							<path d="M3 4.5 6 7.5l3-3" />
-						</svg>
+						<svg class="line-icon is-light" aria-hidden="true"><use href="#i-sun" /></svg><svg class="line-icon is-dark" aria-hidden="true"><use href="#i-moon" /></svg><svg class="line-icon is-system" aria-hidden="true"><use href="#i-system" /></svg>
 					</summary>
 					<div class="menu-panel" role="radiogroup" aria-label="Theme">
 						<label class="menu-item">
 							<input type="radio" name="theme" value="light" />
-							<svg class="line-icon" viewBox="0 0 16 16" aria-hidden="true">
-								<circle cx="8" cy="8" r="2.75" />
-								<path
-									d="M8 1.25v1.5M8 13.25v1.5M1.25 8h1.5M13.25 8h1.5M3.23 3.23l1.06 1.06M11.71 11.71l1.06 1.06M3.23 12.77l1.06-1.06M11.71 4.29l1.06-1.06" />
-							</svg>
-							Light
-							<svg class="line-icon tick" viewBox="0 0 14 14" aria-hidden="true">
-								<path d="M3 7.5 5.75 10 11 4.5" />
-							</svg>
+							<svg class="line-icon" aria-hidden="true"><use href="#i-sun" /></svg>Light<svg class="line-icon tick" aria-hidden="true"><use href="#i-tick" /></svg>
 						</label>
 						<label class="menu-item">
 							<input type="radio" name="theme" value="dark" />
-							<svg class="line-icon" viewBox="0 0 16 16" aria-hidden="true">
-								<path d="M13.25 9.6A5.5 5.5 0 1 1 6.4 2.75a4.4 4.4 0 0 0 6.85 6.85Z" />
-							</svg>
-							Dark
-							<svg class="line-icon tick" viewBox="0 0 14 14" aria-hidden="true">
-								<path d="M3 7.5 5.75 10 11 4.5" />
-							</svg>
+							<svg class="line-icon" aria-hidden="true"><use href="#i-moon" /></svg>Dark<svg class="line-icon tick" aria-hidden="true"><use href="#i-tick" /></svg>
 						</label>
 						<label class="menu-item">
 							<input type="radio" name="theme" value="system" checked />
-							<svg class="line-icon" viewBox="0 0 16 16" aria-hidden="true">
-								<rect x="1.75" y="2.5" width="12.5" height="8.5" rx="1.25" />
-								<path d="M5.75 14h4.5M8 11v3" />
-							</svg>
-							System
-							<svg class="line-icon tick" viewBox="0 0 14 14" aria-hidden="true">
-								<path d="M3 7.5 5.75 10 11 4.5" />
-							</svg>
+							<svg class="line-icon" aria-hidden="true"><use href="#i-system" /></svg>System<svg class="line-icon tick" aria-hidden="true"><use href="#i-tick" /></svg>
 						</label>
+					</div>
+				</details>
+				<a class="github" href="https://github.com/realspinn/mysql-dba-validator"><svg class="mark-icon" aria-hidden="true"><use href="#i-github" /></svg>GitHub</a>
+				<a class="button secondary header-download" href="https://github.com/realspinn/mysql-dba-validator/releases/latest">Download</a>
+				<details class="menu mobile">
+					<summary aria-label="Menu"><svg class="line-icon" aria-hidden="true"><use href="#i-menu" /></svg></summary>
+					<div class="menu-panel">
+						<a class="menu-item" href="/#how-it-works">How it works</a>
+						<a class="menu-item" href="/demo">Demo</a>
+						<a class="menu-item" href="https://github.com/realspinn/mysql-dba-validator#readme">Docs</a>
+						<a class="menu-item" href="https://github.com/realspinn/mysql-dba-validator/releases">Releases</a>
+						<a class="menu-item" href="https://github.com/realspinn/mysql-dba-validator/blob/main/SECURITY.md">Security</a>
+						<a class="menu-item" href="https://github.com/realspinn/mysql-dba-validator/blob/main/VERIFICATION.md">What has been verified</a>
+						<a class="menu-item" href="https://github.com/realspinn/mysql-dba-validator/blob/main/CONTRIBUTING.md">Contributing</a>
+						<a class="menu-item" href="https://github.com/realspinn/mysql-dba-validator">GitHub</a>
+						<a class="menu-item" href="https://github.com/realspinn/mysql-dba-validator/releases/latest">Download</a>
 					</div>
 				</details>
 			</div>
@@ -120,39 +124,69 @@
 	</header>
 
 	<main id="main">
+		<div class="notice">
+			<p><svg class="line-icon" aria-hidden="true"><use href="#i-info" /></svg> <b>Note:</b> <strong>MySQL DBA Validator never runs your SQL.</strong> It reads each statement and reports the risk.</p>
+		</div>
+
 		<section class="hero" aria-labelledby="title">
-			<div class="wrap hero-grid">
-				<div class="hero-copy">
-					<p class="kicker">Pre-execution review for MySQL</p>
-					<h1 id="title">Understand SQL risk before execution.</h1>
-					<p class="lede">For DBAs and developers who have a script to check before it runs. See what
-						it could do, what supports that, and what is still unknown.</p>
-					<div class="actions">
-					<a class="button primary" href="/demo">Try the online demo</a>
+			<div class="wrap">
+				<h1 id="title">Understand SQL risk before execution.</h1>
+				<p class="lede">For DBAs and developers who have a script to check before it runs. See what it could do, what supports that, and what is still unknown.</p>
+				<div class="actions">
 					<!-- GitHub's latest stable release (the one marked Latest; never a draft or
 						prerelease), so a new release needs no change here. Asset names carry the
 						version, so the page, not a file, is the stable destination. -->
 					<details class="menu download">
-												<summary class="button secondary">Download the application
-													<svg class="line-icon chevron" viewBox="0 0 12 12" aria-hidden="true">
-														<path d="M3 4.5 6 7.5l3-3" />
-													</svg>
-												</summary>
-												<div class="menu-panel">
-													<a class="menu-item" href="https://github.com/realspinn/mysql-dba-validator/releases/latest">
-														<svg class="mark-icon" viewBox="0 0 16 16" aria-hidden="true">
-															<path d="M1.5 1.5h6.1v6.1H1.5zM8.4 1.5h6.1v6.1H8.4zM1.5 8.4h6.1v6.1H1.5zM8.4 8.4h6.1v6.1H8.4z" />
-														</svg>
-														<span><strong>Windows</strong><small>x64 · desktop application installer</small></span>
-														<svg class="line-icon get" viewBox="0 0 16 16" aria-hidden="true">
-															<path d="M6.5 3H3v10h10V9.5M9.5 2.5h4v4M13.5 2.5 7.5 8.5" />
-														</svg>
-													</a>
-													<a class="menu-foot" href="https://github.com/realspinn/mysql-dba-validator/releases/latest">Opens the latest release on GitHub, with the setup file and its SHA-256 checksum.</a>
-												</div>
-											</details>
+						<summary class="button primary">Download <svg class="line-icon" aria-hidden="true"><use href="#i-get" /></svg></summary>
+						<div class="menu-panel">
+							<a class="menu-item" href="https://github.com/realspinn/mysql-dba-validator/releases/latest">
+								<svg class="mark-icon" viewBox="0 0 16 16" aria-hidden="true">
+									<path d="M1.5 1.5h6.1v6.1H1.5zM8.4 1.5h6.1v6.1H8.4zM1.5 8.4h6.1v6.1H1.5zM8.4 8.4h6.1v6.1H8.4z" />
+								</svg>
+								<span><strong>Windows</strong><small>x64 · desktop application installer</small></span>
+								<svg class="line-icon get" aria-hidden="true"><use href="#i-get" /></svg>
+							</a>
+							<a class="menu-foot" href="https://github.com/realspinn/mysql-dba-validator/releases/latest">Opens the latest release on GitHub, with the setup file and its SHA-256 checksum.</a>
+						</div>
+					</details>
+					<a class="button secondary" href="/demo">Online demo <svg class="line-icon" aria-hidden="true"><use href="#i-demo" /></svg></a>
 				</div>
+				<figure class="shot">
+					<!-- One image per theme; the hidden one is lazy and display: none, so it is not fetched. -->
+					<div class="window">
+						<div class="window-bar"><img src="/static/assets/logo-mark.svg" width="32" height="32" alt="" /> MySQL DBA Validator</div>
+						<div class="frame">
+								<img class="only-light" src="/static/assets/validator-review.webp" width="1440" height="762"
+									loading="lazy" fetchpriority="high" decoding="async"
+									alt="The validator's dashboard after reviewing a four-statement batch: overall risk CRITICAL, 100 out of 100; confidence LIMITED; a findings table led by a DELETE with no WHERE clause; a list of DBA actions; and an evidence list where table metadata and the execution plan are marked not collected." />
+								<img class="only-dark" src="/static/assets/validator-review-dark.webp" width="1440" height="762"
+									loading="lazy" fetchpriority="high" decoding="async"
+									alt="The validator's dashboard after reviewing a four-statement batch: overall risk CRITICAL, 100 out of 100; confidence LIMITED; a findings table led by a DELETE with no WHERE clause; a list of DBA actions; and an evidence list where table metadata and the execution plan are marked not collected." />
+							</div>
+					</div>
+					<figcaption><span>A four-statement batch reviewed without a database login. Table metadata and
+									execution plans are marked not collected, so the assessment rests on the SQL text alone and
+									confidence is LIMITED.</span>
+								<a class="only-light" href="/static/assets/validator-review.webp">Open full size</a>
+								<a class="only-dark" href="/static/assets/validator-review-dark.webp">Open full size</a>
+							</figcaption>
 					<p class="note">The demo needs no account and can take up to a minute to wake. The validator never runs the SQL you give it.</p>
+				</figure>
+			</div>
+		</section>
+
+		<section class="feature" id="capabilities" aria-labelledby="capabilities-title">
+			<div class="wrap split">
+				<div>
+					<h2 id="capabilities-title">Three answers, kept apart</h2>
+					<p class="section-intro">A score, how far to trust it, and what to check are separate things.</p>
+					<ul class="checks">
+						<li><h3>Risk</h3><p>A score from 0 to 100, placed at LOW, MEDIUM, HIGH or CRITICAL. Every point comes from a named finding.</p></li>
+						<li><h3>Confidence and evidence</h3><p>HIGH, LIMITED or LOW says how well the evidence supports the score. It is not a safety rating.</p></li>
+						<li><h3>Checks to make</h3><p>DBA actions such as confirming the row scope and verifying that you can recover.</p></li>
+						<li><h3>Database evidence</h3><p>The Windows application can add table metadata and a plain <code>EXPLAIN</code> for eligible <code>SELECT</code> statements.</p></li>
+						<li><h3>Nothing is executed</h3><p>The validator parses and scores your SQL. It never runs it.</p></li>
+					</ul>
 				</div>
 				<!-- A real result for this statement: static analysis, no database connected. -->
 				<figure class="specimen">
@@ -183,67 +217,12 @@
 			</div>
 		</section>
 
-		<section class="band" id="capabilities" aria-labelledby="capabilities-title">
+		<section class="map" id="consequence-map" aria-labelledby="map-title">
 			<div class="wrap">
-				<div class="band-head">
-					<h2 id="capabilities-title">Three answers, kept apart</h2>
-					<p class="section-intro">A score, how far to trust it, and what to check are separate things.
-						The review shows each one for every statement, so none is mistaken for another.</p>
-				</div>
-				<figure class="shot">
-							<!-- One image per theme; the hidden one is lazy and display: none, so it is not fetched. -->
-							<div class="frame">
-								<img class="only-light" src="/static/assets/validator-review.webp" width="1440" height="762"
-									loading="lazy" fetchpriority="high" decoding="async"
-									alt="The validator's dashboard after reviewing a four-statement batch: overall risk CRITICAL, 100 out of 100; confidence LIMITED; a findings table led by a DELETE with no WHERE clause; a list of DBA actions; and an evidence list where table metadata and the execution plan are marked not collected." />
-								<img class="only-dark" src="/static/assets/validator-review-dark.webp" width="1440" height="762"
-									loading="lazy" fetchpriority="high" decoding="async"
-									alt="The validator's dashboard after reviewing a four-statement batch: overall risk CRITICAL, 100 out of 100; confidence LIMITED; a findings table led by a DELETE with no WHERE clause; a list of DBA actions; and an evidence list where table metadata and the execution plan are marked not collected." />
-							</div>
-							<figcaption><span>A four-statement batch reviewed without a database login. Table metadata and
-									execution plans are marked not collected, so the assessment rests on the SQL text alone and
-									confidence is LIMITED.</span>
-								<a class="only-light" href="/static/assets/validator-review.webp">Open full size</a>
-								<a class="only-dark" href="/static/assets/validator-review-dark.webp">Open full size</a>
-							</figcaption>
-						</figure>
-				<dl class="answers">
-					<div>
-						<dt>Risk</dt>
-						<dd>Each statement is scored from 0 to 100 and placed at <span class="level">LOW</span>,
-							<span class="level">MEDIUM</span>, <span class="level">HIGH</span> or
-							<span class="level">CRITICAL</span>. Every point comes from a named finding, such as a
-							<code>DELETE</code> with no <code>WHERE</code> clause. A batch takes its highest
-							statement score, not a sum or an average.</dd>
-					</div>
-					<div>
-						<dt>Confidence and evidence</dt>
-						<dd>Confidence (<span class="level">HIGH</span>, <span class="level">LIMITED</span> or
-							<span class="level">LOW</span>) says how well the evidence supports the score; it is
-							not a safety rating. The review lists what was collected and what was not. Execution
-							plans are optimizer estimates, not run time or rows changed.</dd>
-					</div>
-					<div>
-						<dt>Checks to make</dt>
-						<dd>Findings come with DBA actions: confirm the intended row scope, estimate the affected
-							rows, verify backup or point-in-time recovery, consider batching. Eligible
-							<code>SELECT</code> statements also get query advice.</dd>
-					</div>
-				</dl>
-			</div>
-		</section>
-
-		<section class="map-band" id="consequence-map" aria-labelledby="map-title">
-			<div class="wrap">
-				<div class="band-head">
-					<div>
-						<p class="status">In the Windows application. Not in the online demo.</p>
-						<h2 id="map-title">What else does the change reach?</h2>
-					</div>
-					<p class="section-intro">The Change Consequence Map follows a statement to the foreign keys,
-						views, triggers and procedures around it, using metadata read from a database you connect.
-						Solid lines are confirmed links, dashed lines possible ones. The statement is never sent
-						to MySQL.</p>
+				<div class="section-head">
+					<p class="eyebrow">In the Windows application. Not in the online demo.</p>
+					<h2 id="map-title">What else does the change reach?</h2>
+					<p class="section-intro">The Change Consequence Map follows a statement to the foreign keys, views, triggers and procedures around it, using metadata read from a database you connect. Solid lines are confirmed links, dashed lines possible ones. The statement is never sent to MySQL.</p>
 				</div>
 				<figure>
 					<div class="map-scroll">
@@ -257,26 +236,49 @@
 			</div>
 		</section>
 
-		<section class="band" id="how-it-works" aria-labelledby="how-title">
-			<div class="wrap section-grid">
-				<h2 id="how-title">How a review works</h2>
-				<ol class="steps">
-					<li><h3>Paste the SQL</h3><p>One statement or a batch of up to 16, up to 64 KB.</p></li>
-					<li><h3>Run the analysis</h3><p>The validator parses and scores each statement. It never executes them.</p></li>
-					<li><h3>Read the result</h3><p>Risk, findings, confidence and limitations, for each statement and for the batch.</p></li>
-					<li><h3>Plan the checks</h3><p>Use the DBA actions to decide what to verify before the SQL reaches a real database.</p></li>
-				</ol>
+		<section class="process" id="how-it-works" aria-labelledby="how-title">
+			<div class="wrap split">
+				<div class="picture">
+					<img class="only-light" src="/static/assets/review-detail.webp" width="464" height="536" loading="lazy" decoding="async" alt="A reviewed statement in the validator: its risk, the findings behind the score and the DBA actions." />
+					<img class="only-dark" src="/static/assets/review-detail-dark.webp" width="464" height="536" loading="lazy" decoding="async" alt="A reviewed statement in the validator: its risk, the findings behind the score and the DBA actions." />
+				</div>
+				<div>
+					<h2 id="how-title">How a review works</h2>
+					<ol class="steps">
+						<li><svg class="line-icon" aria-hidden="true"><use href="#i-paste" /></svg><h3>Paste the SQL</h3><p>One statement, or a batch of up to 16, up to 64 KB.</p></li>
+						<li><svg class="line-icon" aria-hidden="true"><use href="#i-run" /></svg><h3>Run the analysis</h3><p>The validator parses and scores each statement. It never executes them.</p></li>
+						<li><svg class="line-icon" aria-hidden="true"><use href="#i-read" /></svg><h3>Read the result</h3><p>Risk, findings, confidence and limitations, for each statement and for the batch.</p></li>
+						<li><svg class="line-icon" aria-hidden="true"><use href="#i-tick" /></svg><h3>Plan the checks</h3><p>Use the DBA actions to decide what to verify before the SQL reaches a real database.</p></li>
+					</ol>
+				</div>
 			</div>
 		</section>
 
-		<section class="band" id="demo-or-download" aria-labelledby="compare-title">
-			<div class="wrap section-grid">
-				<div>
+		<section class="facts" aria-labelledby="facts-title">
+			<div class="wrap">
+				<div class="section-head">
+					<p class="eyebrow">Open source</p>
+					<h2 id="facts-title">MIT licensed and built in public</h2>
+					<p class="section-intro">Read the source, see what has been verified, and check the limits of a review before you rely on one.</p>
+				</div>
+				<ul class="stats">
+					<li><strong>0–100</strong> <span>Risk score</span></li>
+					<li><strong>4</strong> <span>Risk levels</span></li>
+					<li><strong>3</strong> <span>Confidence levels</span></li>
+					<li><strong>16</strong> <span>Statements per batch</span></li>
+					<li><strong>64 KB</strong> <span>SQL per review</span></li>
+					<li><strong>0</strong> <span>Statements executed</span></li>
+					<li><strong>0</strong> <span>Accounts needed</span></li>
+				</ul>
+			</div>
+		</section>
+
+		<section class="compare" id="demo-or-download" aria-labelledby="compare-title">
+			<div class="wrap narrow">
+				<div class="section-head">
 					<h2 id="compare-title">Online demo or downloaded application</h2>
-					<p class="section-intro">The demo shows the analysis. Database evidence needs the application
-						on your own computer.</p>
-					<p class="warning">The online demo sends your SQL to the hosted server. Do not paste confidential
-						company scripts, credentials or production-sensitive information.</p>
+					<p class="section-intro">The demo shows the analysis. Database evidence needs the application on your own computer.</p>
+					<p class="warning">The online demo sends your SQL to the hosted server. Do not paste confidential company scripts, credentials or production-sensitive information.</p>
 				</div>
 				<div>
 					<table aria-labelledby="compare-title">
@@ -324,9 +326,9 @@
 			</div>
 		</section>
 
-		<section class="band" id="questions" aria-labelledby="faq-title">
-			<div class="wrap section-grid">
-				<div>
+		<section class="questions" id="questions" aria-labelledby="faq-title">
+			<div class="wrap narrow">
+				<div class="section-head">
 					<h2 id="faq-title">What people ask first</h2>
 				</div>
 				<div class="faq">
@@ -355,11 +357,11 @@
 		</section>
 
 		<section class="closing" aria-labelledby="cta-title">
-			<div class="wrap closing-row">
-				<h2 id="cta-title">Review the SQL before it runs.</h2>
+			<div class="closing-card">
+				<h2 id="cta-title">Review the SQL before it runs</h2>
 				<div class="actions">
-					<a class="button primary" href="/demo">Try the online demo</a>
-					<a class="button secondary" href="https://github.com/realspinn/mysql-dba-validator/releases/latest">Get the latest release</a>
+					<a class="button primary" href="https://github.com/realspinn/mysql-dba-validator/releases/latest">Download <svg class="line-icon" aria-hidden="true"><use href="#i-get" /></svg></a>
+					<a class="button secondary" href="/demo">Online demo <svg class="line-icon" aria-hidden="true"><use href="#i-demo" /></svg></a>
 				</div>
 			</div>
 		</section>
@@ -369,45 +371,35 @@
 		<div class="wrap">
 			<div class="foot">
 				<div class="foot-about">
-					<a class="brand" href="/">
-						<svg class="mark" viewBox="0 0 32 32" width="24" height="24" aria-hidden="true">
-												<g transform="translate(0 1)">
-													<ellipse class="ink top" cx="13" cy="7" rx="8" ry="3" />
-													<path class="ink" d="M5 7v15M21 7v7.5M5 14.5a8 3 0 0 0 16 0" />
-													<path class="check" d="M5 22a8 3 0 0 0 8 3l14-15" />
-												</g>
-											</svg>
-						MySQL DBA Validator
-					</a>
-					<p>Pre-execution review for MySQL: a risk score, the evidence behind it, and the checks to make first.</p>
+					<a class="foot-name" href="/">MySQL DBA Validator</a>
+					<p><a href="https://github.com/realspinn/mysql-dba-validator/blob/main/LICENSE">MIT License</a> · <a href="https://github.com/realspinn/mysql-dba-validator/blob/main/SECURITY.md">Security</a> · <a href="https://github.com/realspinn/mysql-dba-validator/blob/main/VERIFICATION.md">What has been verified</a></p>
 				</div>
-				<ul class="foot-links" aria-label="Project">
-					<li class="foot-head">Project</li>
-					<li><a href="https://github.com/realspinn/mysql-dba-validator">Source</a></li>
-					<li><a href="https://github.com/realspinn/mysql-dba-validator/releases">Releases</a></li>
+				<ul class="foot-links" aria-label="Resources">
+					<li class="foot-head">Resources</li>
 					<li><a href="https://github.com/realspinn/mysql-dba-validator#readme">Documentation</a></li>
-				</ul>
-				<ul class="foot-links" aria-label="Trust">
-					<li class="foot-head">Trust</li>
-					<li><a href="https://github.com/realspinn/mysql-dba-validator/blob/main/SECURITY.md">Security</a></li>
-					<li><a href="https://github.com/realspinn/mysql-dba-validator/blob/main/VERIFICATION.md">What has been verified</a></li>
-					<li><a href="https://github.com/realspinn/mysql-dba-validator/blob/main/LICENSE">MIT License</a></li>
-				</ul>
-				<ul class="foot-links" aria-label="Use it">
-					<li class="foot-head">Use it</li>
-					<li><a href="/demo">Online demo</a></li>
 					<li><a href="/#how-it-works">How it works</a></li>
+					<li><a href="https://github.com/realspinn/mysql-dba-validator/blob/main/CONTRIBUTING.md">Contributing</a></li>
+				</ul>
+				<ul class="foot-links" aria-label="Community">
+					<li class="foot-head">Community</li>
+					<li><a href="https://github.com/realspinn/mysql-dba-validator">GitHub</a></li>
+					<li><a href="https://github.com/realspinn/mysql-dba-validator/issues">Issues</a></li>
+					<li><a href="https://github.com/realspinn/mysql-dba-validator/discussions">Discussions</a></li>
+				</ul>
+				<ul class="foot-links" aria-label="Download">
+					<li class="foot-head">Download</li>
+					<li><a href="https://github.com/realspinn/mysql-dba-validator/releases/latest">Latest release</a></li>
+					<li><a href="https://github.com/realspinn/mysql-dba-validator/releases">All releases</a></li>
+					<li><a href="/demo">Online demo</a></li>
 				</ul>
 			</div>
 			<div class="foot-base">
-							<p>© 2026 Israel Adeleye ·
-								<a href="https://github.com/realspinn/mysql-dba-validator/blob/main/LICENSE">MIT License</a>
-							</p>
-							<p>Built by <a href="https://www.linkedin.com/in/iao-adeleye/">Israel Adeleye<span class="sr-only"> on
-										LinkedIn</span><svg class="ext" viewBox="0 0 12 12" aria-hidden="true">
-										<path d="M4.5 2.5h5v5M9.5 2.5 3 9" />
-									</svg></a></p>
-						</div>
+				<p>© 2026 Israel Adeleye ·
+					<a href="https://github.com/realspinn/mysql-dba-validator/blob/main/LICENSE">MIT License</a>
+				</p>
+				<p>Built by <a href="https://www.linkedin.com/in/iao-adeleye/">Israel Adeleye<span class="sr-only"> on
+							LinkedIn</span></a></p>
+			</div>
 		</div>
 	</footer>
 

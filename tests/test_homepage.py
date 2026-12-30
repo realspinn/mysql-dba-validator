@@ -130,18 +130,21 @@ def test_preview_keeps_the_host_check_and_security_headers(preview):
 
 def test_homepage_links_lead_somewhere(preview):
     links = _home_links()
-    internal = {"/", "/demo", "/#how-it-works", "#main"}
+    internal = {"/", "/demo", "/#how-it-works", "/#consequence-map", "#main"}
     external = {REPO, f"{REPO}/releases", f"{REPO}#readme", f"{REPO}/blob/main/SECURITY.md",
                 f"{REPO}/blob/main/VERIFICATION.md", f"{REPO}/blob/main/LICENSE", LINKEDIN, LATEST,
+                f"{REPO}/blob/main/CONTRIBUTING.md", f"{REPO}/issues", f"{REPO}/discussions",
                 "https://mysql-dba-validator.pages.dev/"}
     for href in links.hrefs:
-        if href.startswith("/static/"):
+        if href.startswith("#i-"):  # an icon drawn from the page's own sprite
+            assert href[1:] in links.ids, href
+        elif href.startswith("/static/"):
             assert client.get(href).status_code == 200, href
         else:
             assert href in internal | external, href
     for required in ("/demo", "/#how-it-works", f"{REPO}/releases", REPO):
         assert required in links.hrefs, required
-    for anchor in ("how-it-works", "capabilities", "main"):
+    for anchor in ("how-it-works", "capabilities", "consequence-map", "main"):
         assert anchor in links.ids, anchor
     for path in ("README.md", "SECURITY.md", "VERIFICATION.md", "LICENSE"):
         assert (ROOT / path).is_file()
@@ -259,7 +262,7 @@ def test_homepage_names_no_fixed_release():
 
 
 def test_menus_are_native_disclosures_closed_by_escape_or_outside_click():
-    assert HOME_SOURCE.count('<details class="menu') == 2  # download and theme
+    assert HOME_SOURCE.count('<details class="menu') == 4  # resources, theme, mobile and download
     assert "<summary" in HOME_SOURCE and "role=\"menu\"" not in HOME_SOURCE  # links and radios, not an ARIA menu
     css = " ".join(HOME_CSS.split())
     assert ":hover .menu-panel" not in css and "details:hover" not in css  # never opens on hover
