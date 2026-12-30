@@ -1,8 +1,7 @@
 /* Observed performance and lock diagnostics. */
-.snapshot-bar { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; justify-content: space-between; margin-bottom: 14px; padding: 10px 12px 10px 4px; }
-.plain-context { border: 0; background: transparent; box-shadow: none; }
-.snapshot-state { display: grid; gap: 8px; padding: 22px 24px; }
-.snapshot-state strong { font: 650 16px var(--font-display); }
+.snapshot-bar { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; justify-content: space-between; margin-bottom: 14px; padding: 8px 12px; }
+.snapshot-state { display: grid; gap: 8px; padding: 16px; }
+.snapshot-state strong { font: 650 14px var(--font); }
 .snapshot-state p { max-width: 75ch; margin: 0; color: var(--text-2); }
 .snapshot-state.notice { border-color: color-mix(in srgb, var(--medium) 40%, var(--line)); }
 .snapshot-state .progress { margin: 6px 0 0; }
@@ -15,9 +14,8 @@
 .result-head h2 { margin: 0 0 4px; font-size: 15px; }
 .result-head p { margin: 0; color: var(--text-2); font-size: 13px; }
 .notes { display: grid; gap: 4px; margin: 6px 0 10px; padding: 0 18px 0 36px; color: var(--text-3); font-size: 12.5px; }
-.table-wrap { overflow-x: auto; border-top: 1px solid var(--line); }
+.result-head + .notes + .table-wrap { border-top: 1px solid var(--line); }
 .table-wrap .data-table th:first-child, .table-wrap .data-table td:first-child { padding-left: 18px; }
-.nowrap { white-space: nowrap; }
 
 .perf-table tr.selected td { background: var(--accent-soft); }
 .row-button {
@@ -45,10 +43,6 @@
 
 .lock-session, .lock-where, .lock-mode { display: grid; gap: 1px; }
 .lock-session span, .lock-where span, .lock-mode span { font-size: 12px; }
-
-@media (max-width: 1100px) {
-	.opt { display: none; }
-}
 
 @media (min-width: 1400px) {
 	.snapshot-result:has(.family-detail) { grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr); align-items: start; }

@@ -1,117 +1,54 @@
-/* ------------------------------------------------------------------ workspace */
-.split {
-	display: grid;
-	gap: 16px;
-}
-
-@media (min-width: 1180px) {
-	.split {
-		grid-template-columns: minmax(0, var(--left)) 10px minmax(0, 1fr);
-		gap: 0;
-		align-items: start;
-	}
-
-	.pane-input {
-		position: sticky;
-		top: 20px;
-		max-height: calc(100vh - 40px);
-		overflow-y: auto;
-		scrollbar-width: thin;
-	}
-}
-
-.pane { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; }
-
-.separator {
-	display: none;
-	align-self: stretch;
-	justify-content: center;
-	cursor: col-resize;
-	touch-action: none;
-}
-
-@media (min-width: 1180px) { .separator { display: flex; } }
-
-.separator span {
-	width: 2px;
-	margin: 8px 0;
-	border-radius: 2px;
-	background: transparent;
-	transition: background-color var(--fast) var(--ease);
-}
-
-.separator:hover span, .separator:focus-visible span { background: var(--accent); }
-.separator:focus-visible { outline: none; }
+/* ------------------------------------------------------------------ workspace
+   The SQL and its findings in one column, the database evidence settings beside it. */
+.review-grid { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; align-items: start; }
+.review-main, .review-rail { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
 
 .editor-panel { overflow: hidden; }
-
-.toolbar {
-	display: flex;
-	gap: 6px;
-	align-items: center;
-	padding: 8px 10px 8px 14px;
-	border-bottom: 1px solid var(--line);
-	background: color-mix(in srgb, var(--panel-2) 60%, transparent);
-}
-
+.toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 8px 6px 12px; border-bottom: 1px solid var(--line); background: var(--head); }
 .toolbar-title { font-weight: 650; }
 .toolbar-meta { color: var(--text-3); font-size: 12px; }
 .spacer { flex: 1; }
 
-.editor {
-	display: grid;
-	grid-template-columns: auto minmax(0, 1fr);
-	height: clamp(260px, 44vh, 520px);
-	background: var(--input);
-}
-
-.gutter {
-	overflow: hidden;
-	padding: 14px 10px 14px 14px;
-	border-right: 1px solid var(--line);
-	color: var(--text-3);
-	font: 400 12.5px/1.7 var(--mono);
-	text-align: right;
-	user-select: none;
-	opacity: .7;
-}
-
+/* Drag the lower edge to size the editor. */
+.editor { display: grid; grid-template-columns: auto minmax(0, 1fr); height: clamp(150px, 32vh, 380px); min-height: 120px; overflow: hidden; resize: vertical; background: var(--input); }
+.gutter { overflow: hidden; min-width: 40px; padding: 10px 10px 30px; border-right: 1px solid var(--line); background: var(--head); color: var(--text-3); font: 400 12.5px/20px var(--mono); text-align: right; user-select: none; }
 .gutter span { display: block; }
-
-.editor textarea {
-	width: 100%;
-	height: 100%;
+.code { position: relative; min-width: 0; overflow: hidden; }
+.code pre, .code textarea {
 	margin: 0;
-	padding: 14px 16px;
+	padding: 10px 14px;
 	border: 0;
-	background: transparent;
-	color: var(--text);
-	font: 400 13px/1.7 var(--mono);
+	font: 400 13px/20px var(--mono);
 	font-variant-ligatures: none;
 	white-space: pre;
-	overflow: auto;
-	resize: none;
 	tab-size: 4;
-	caret-color: var(--accent);
+	letter-spacing: 0;
 }
-
-.editor textarea::placeholder { color: var(--text-3); opacity: .7; }
-.editor textarea:focus { outline: none; }
+.code pre { position: absolute; top: 0; left: 0; min-width: 100%; color: var(--text); pointer-events: none; }
+.code textarea { position: absolute; inset: 0; width: 100%; height: 100%; overflow: auto; resize: none; background: transparent; color: transparent; caret-color: var(--text); }
+.code textarea::placeholder { color: var(--text-3); opacity: .7; }
+.code textarea::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+.code textarea:focus { outline: none; }
 .editor:focus-within { box-shadow: 0 0 0 1px var(--accent) inset; }
 
-.editor-actions {
-	display: flex;
-	gap: 10px;
-	align-items: center;
-	padding: 10px 12px 10px 14px;
-	border-top: 1px solid var(--line);
+.sql-keyword { color: var(--sql-keyword); }
+.sql-string { color: var(--sql-string); }
+.sql-number { color: var(--sql-number); }
+.sql-name { color: var(--sql-name); }
+.sql-comment { color: var(--text-3); }
+
+@media (forced-colors: active) {
+	.code pre { visibility: hidden; }
+	.code textarea { color: FieldText; }
 }
 
-.hint { display: inline-flex; gap: 3px; color: var(--text-3); }
-.mode-note { flex: 1 1 140px; color: var(--text-3); font-size: 12.5px; text-align: right; }
+.editor-status { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; justify-content: space-between; padding: 5px 12px; border-top: 1px solid var(--line); color: var(--text-3); font-size: 12px; }
+.mode-note { flex: 1 1 160px; }
+.hint { display: inline-flex; gap: 3px; align-items: center; }
 
 .connection > summary {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: 10px;
 	padding: 12px 16px;
@@ -133,8 +70,8 @@
 
 .connection[open] > summary::before { transform: rotate(45deg); }
 .connection > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-.summary-title { font-weight: 650; }
-.summary-meta { min-width: 0; margin-left: auto; overflow-wrap: anywhere; color: var(--text-3); font-size: 12.5px; }
+.summary-title { font-weight: 650; white-space: nowrap; }
+.summary-meta { min-width: 0; flex-basis: 100%; overflow-wrap: anywhere; color: var(--text-3); font-size: 12.5px; }
 
 .connection-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 4px 16px 16px; }
 @media (prefers-reduced-motion: no-preference) {
@@ -143,7 +80,7 @@
 
 @keyframes fade-up { from { opacity: 0; transform: translateY(-4px); } }
 
-.fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .field-action { align-self: end; }
 .field-action .btn { width: 100%; }
 
@@ -186,6 +123,6 @@
 
 .demo-note { margin: 0; padding: 12px 16px; color: var(--text-2); }
 
-@media (max-width: 520px) {
-	.fields { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 1100px) {
+	.review-grid { grid-template-columns: minmax(0, 1fr); }
 }

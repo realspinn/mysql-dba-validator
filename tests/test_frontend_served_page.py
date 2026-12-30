@@ -535,7 +535,7 @@ def test_session_change_drops_the_open_request_and_reapproval_is_explicit():
 
 def test_the_online_demo_never_reaches_connection_or_diagnostics_code():
     app_source = source("app/App.tsx")
-    assert "PUBLIC_DEMO ? ['dashboard', 'review'] :" in app_source
+    assert "PUBLIC_DEMO ? ['dashboard', 'review', 'history'] :" in app_source
     assert "{!PUBLIC_DEMO && <UpdateNotice checkRequest={updateCheck} />}" in app_source and "useHeartbeat(!PUBLIC_DEMO)" in app_source
     review = source("features/review/ReviewView.tsx")
     assert "{PUBLIC_DEMO\n\t\t\t\t\t\t? <p className=\"panel demo-note\">" in review

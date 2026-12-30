@@ -1,12 +1,15 @@
 // The current review at a glance. Values come only from the last response on this
 // page; nothing is counted across reviews.
+import { useState } from 'react';
 import { PUBLIC_DEMO } from '../../shared/environment';
+import { HistoryTable } from '../history/HistoryView';
 import { countBy, notAnalysedCount, notAnalysedText, reviewModel, riskClass, scopeLine, text } from '../review/reviewText';
 import type { ReviewStore } from '../review/useReview';
 
-export function DashboardView({ review, onStart, onOpenReview, onOpenStatement }: {
-	review: ReviewStore; onStart: () => void; onOpenReview: () => void; onOpenStatement: (n: number) => void;
+export function DashboardView({ review, onStart, onOpenReview, onOpenHistory, onOpenStatement }: {
+	review: ReviewStore; onStart: () => void; onOpenReview: () => void; onOpenHistory: () => void; onOpenStatement: (n: number) => void;
 }) {
+	const [severity, setSeverity] = useState('All');
 	const running = review.run.status === 'running';
 	const failed = review.run.status === 'failed' ? review.run.message : null;
 	// While a review runs, or after it failed, the previous result is not shown as current.
@@ -22,6 +25,9 @@ export function DashboardView({ review, onStart, onOpenReview, onOpenStatement }
 					limited ? 'Read the limitations before relying on the result.' : 'All statements were assessed.', limited ? 'warning' : 'complete']
 					: ['No review yet', 'Start a SQL review to see its assessment here.', ''];
 	const none = running ? 'Pending' : 'No result';
+	// A level chosen for an earlier result may not exist in this one.
+	const level = model?.findings.some(f => f.level === severity) ? severity : 'All';
+	const shown = model ? model.findings.filter(f => level === 'All' || f.level === level) : [];
 
 	return (
 		<section className="view dashboard" aria-labelledby="dashboardTitle">
@@ -30,7 +36,6 @@ export function DashboardView({ review, onStart, onOpenReview, onOpenStatement }
 					<h1 id="dashboardTitle">Dashboard</h1>
 					<p>Risk, confidence and evidence for the SQL you are reviewing now.</p>
 				</div>
-				<button type="button" className="btn btn-primary" onClick={onStart}>New SQL review</button>
 			</header>
 
 			<div className="tiles">
@@ -71,6 +76,7 @@ export function DashboardView({ review, onStart, onOpenReview, onOpenStatement }
 						{!PUBLIC_DEMO && <li><b>Connect (optional)</b><span>adds plan and metadata evidence</span></li>}
 						<li><b>Read</b><span>risk, confidence, findings</span></li>
 					</ol>
+					<button type="button" className="btn btn-primary" onClick={onStart}>Start review</button>
 				</div>
 			)}
 			{failed && (
@@ -89,12 +95,18 @@ export function DashboardView({ review, onStart, onOpenReview, onOpenStatement }
 					)}
 					<div className="dash-grid">
 						<section className="panel dash-card" aria-labelledby="findingsTitle">
-							<h2 id="findingsTitle">Priority findings</h2>
+							<div className="section-head">
+								<h2 id="findingsTitle">Priority findings</h2>
+								{model.findings.length > 0 && <div className="segmented" role="group" aria-label="Filter by severity">
+									{['All', ...new Set(model.findings.map(f => f.level))].map(name => <button key={name} type="button" aria-pressed={level === name}
+										onClick={() => setSeverity(name)}>{name === 'All' ? name : name[0] + name.slice(1).toLowerCase()}</button>)}
+								</div>}
+							</div>
 							{model.findings.length ? (
 								<table className="data-table">
 									<thead><tr><th scope="col">Severity</th><th scope="col">Statement</th><th scope="col">Finding</th><th scope="col" className="num">Points</th></tr></thead>
 									<tbody>
-										{model.findings.slice(0, 8).map((f, i) => (
+										{shown.slice(0, 8).map((f, i) => (
 											<tr key={i} className={riskClass(f.level)}>
 												<td><span className="pill">{f.level}</span></td>
 												<td className="mono">#{f.n}</td>
@@ -105,6 +117,7 @@ export function DashboardView({ review, onStart, onOpenReview, onOpenStatement }
 									</tbody>
 								</table>
 							) : <p className="muted">No rule raised the score. This does not mean the SQL is safe.</p>}
+							{shown.length > 8 && <p className="table-empty">{shown.length - 8} more in the full review.</p>}
 							<div className="card-foot"><button type="button" className="btn btn-secondary btn-sm" onClick={onOpenReview}>Open full review</button></div>
 						</section>
 						<div className="dash-side">
@@ -131,6 +144,17 @@ export function DashboardView({ review, onStart, onOpenReview, onOpenStatement }
 						</div>
 					</div>
 				</>
+			)}
+
+			{review.history.length > 0 && (
+				<section className="panel recent" aria-labelledby="recentTitle">
+					<div className="section-head">
+						<h2 id="recentTitle">Recent reviews</h2>
+						<button type="button" className="btn btn-quiet btn-sm" onClick={onOpenHistory}>View history</button>
+					</div>
+					<HistoryTable entries={review.history.slice(0, 5)} current={review.reviewed}
+						onOpen={entry => { review.restore(entry); onOpenReview(); }} />
+				</section>
 			)}
 		</section>
 	);
