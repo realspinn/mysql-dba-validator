@@ -23,6 +23,7 @@
 .dash-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 12px; align-items: start; }
 .dash-side { display: grid; gap: 12px; }
 .dash-card { overflow: hidden; }
+.dash-card table a { overflow-wrap: anywhere; } /* a long column name must not push the table out of the card */
 .dash-card > h2 { margin: 0; min-height: 40px; padding: 10px 12px; border-bottom: 1px solid var(--line); font: 650 13.5px var(--font); }
 .dash-card > p, .dash-card > ul, .dash-card > ol, .dash-card > dl { margin: 0; padding: 10px 12px; }
 .card-foot { padding: 8px 12px; border-top: 1px solid var(--line); }

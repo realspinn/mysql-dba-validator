@@ -52,6 +52,8 @@ function Workspace() {
 	const season = useSeason();
 	const [updateCheck, setUpdateCheck] = useState(0);
 	const [menu, setMenu] = useState(false);
+	// The sidebar comes before the Menu button in the page, so tabbing on from it would skip the opened menu.
+	useEffect(() => { if (menu) document.querySelector<HTMLElement>('#sidebar .nav-item')?.focus(); }, [menu]);
 
 	useEffect(() => {
 		applyThemeChoice(theme);
