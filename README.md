@@ -89,7 +89,7 @@ The application checks GitHub for a newer release at startup, and **Check for up
 
 **Copies from earlier versions**
 
-Run the current setup file (an installed copy can also use **Update**, then **Install**). Saved company targets and your `.env` file are kept. New releases have no macOS build.
+Close the running app (and, from 0.13.0, any Console window). Copies installed with Setup 0.12.3 or later can use **Update**, then **Install**; older and portable copies run the current setup file once. Saved company targets and your `.env` file are kept. New releases have no macOS build.
 
 To uninstall, use Windows **Settings > Apps > Installed apps**. Your data in `%LOCALAPPDATA%\MySQLDBAValidator` is kept; delete that folder yourself if you want it gone.
 

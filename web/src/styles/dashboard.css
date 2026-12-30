@@ -36,6 +36,7 @@
 .evidence-table dt::before { content: ""; width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--text-3); transform: translateY(-1px); }
 .evidence-table dt.cov-done::before { background: var(--low); }
 .evidence-table dt.cov-partial::before { background: var(--medium); }
+.evidence-table dt.cov-none::before,
 .evidence-table dt.cov-info::before { background: transparent; box-shadow: 0 0 0 1.5px var(--text-3) inset; }
 .evidence-table dd { margin: 0; color: var(--text-2); }
 

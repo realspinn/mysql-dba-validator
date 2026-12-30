@@ -11,7 +11,11 @@ const KEYWORDS = new Set(('add all alter analyze and as asc auto_increment begin
 
 const KINDS = ['', 'sql-comment', 'sql-string', 'sql-name', 'sql-number', 'sql-keyword'];
 
+// The server refuses SQL over 64 KiB; a bigger paste is shown plain so it cannot stall the page.
+const LIMIT = 65536;
+
 export function highlightSql(sql: string): React.ReactNode[] {
+	if (sql.length > LIMIT) return [sql];
 	const out: React.ReactNode[] = [];
 	let end = 0;
 	for (const match of sql.matchAll(TOKEN)) {

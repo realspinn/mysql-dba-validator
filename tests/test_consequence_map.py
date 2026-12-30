@@ -423,7 +423,7 @@ def test_company_route_requires_approval_session_and_origin(monkeypatch):
 
 def test_the_online_demo_offers_no_map():
     app = source("app/App.tsx")
-    assert "PUBLIC_DEMO ? ['dashboard', 'review'] :" in app
+    assert "PUBLIC_DEMO ? ['dashboard', 'review', 'history'] :" in app
     assert "onMap={PUBLIC_DEMO ? undefined : openMap}" in app
 
 

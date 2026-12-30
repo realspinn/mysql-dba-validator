@@ -1,17 +1,17 @@
 // The reviews made in this window, newest first. Memory only: SQL is never stored.
 import { useState } from 'react';
-import { analysisModeLabel, riskClass, text } from '../review/reviewText';
+import { analysisModeLabel, reviewModel, riskClass, text } from '../review/reviewText';
 import { HISTORY_LIMIT, type Reviewed, type ReviewStore } from '../review/useReview';
 import type { Confirm } from '../settings/useConfirm';
 
 const RISKS = ['All', 'CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
 
-// What the SQL does, from the response: statement types and the tables they name.
+// The statement that set the risk: its type, the tables it names and how many others there are.
 export function describe(entry: Reviewed): string {
 	const statements = entry.result.statements ?? [];
-	const first = statements[0];
-	if (!first) return 'No statements';
-	const what = [first.statement_type, (first.tables ?? []).join(', ')].filter(Boolean).join(' · ');
+	const top = reviewModel(entry.result).top?.s;
+	if (!top) return 'No statements';
+	const what = [top.statement_type, (top.tables ?? []).join(', ')].filter(Boolean).join(' · ');
 	return statements.length > 1 ? `${what} (+${statements.length - 1})` : what;
 }
 
