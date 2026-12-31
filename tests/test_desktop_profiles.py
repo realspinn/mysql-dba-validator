@@ -83,7 +83,8 @@ def test_an_ssh_profile_takes_two_boxes_and_is_not_switched_to(app, servers):
     add_profile(app, ssh_body(app, servers))
     contact, trust = app.box.shown
     assert SSH_HOST in contact and "No login is sent yet" in contact and "127.0.0.1" in contact
-    assert "SHA256:" in trust and SSH_HOST in trust and "id_ed25519" in trust
+    unwrapped = trust.replace("\n    ", "")  # long values are wrapped, never cut
+    assert "SHA256:" in trust and SSH_HOST in trust and "id_ed25519" in unwrapped
     assert servers[2].auth_attempts == []
     listed = row(app)
     assert listed["active_profile"] is None and listed["profiles"][0]["ssh"]["host_fingerprint"].startswith("SHA256:")
