@@ -36,7 +36,7 @@ from .version import APP_VERSION
 from . import rate_limit
 from .consequences import map_statement
 from .update_check import check_for_update
-from . import lock_diagnostics, observed_performance, update_apply, update_check, update_download
+from . import announcement, lock_diagnostics, observed_performance, update_apply, update_check, update_download
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import HTMLResponse, JSONResponse, Response
@@ -45,6 +45,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.exceptions import RequestValidationError
 from fastapi import FastAPI, HTTPException, Request
 
+from contextlib import asynccontextmanager
 import ipaddress
 import mimetypes
 import os
@@ -90,7 +91,15 @@ if PUBLIC_DEMO and os.environ.get("CORS_ALLOW_ORIGINS", "").strip():
     # The demo page and its API share one origin; cross-origin access is never needed.
     raise RuntimeError(f"CORS_ALLOW_ORIGINS cannot be set with {PUBLIC_DEMO_ENV}=1")
 
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    if PUBLIC_DEMO:  # the website: have the "New" line ready for the first visitor
+        announcement.refresh_if_stale()
+    yield
+
+
 app = FastAPI(
+    lifespan=_lifespan,
     title="MySQL DBA Validator",
     version=APP_VERSION,
     # The public demo publishes no API description or interactive docs.
@@ -1101,7 +1110,7 @@ def frontend_page(name: str) -> str:
 @app.get("/")
 def index():
     if PUBLIC_DEMO or homepage_preview_enabled():
-        return HTMLResponse(frontend_page("home.html"), headers=PAGE_HEADERS)
+        return HTMLResponse(announcement.apply(frontend_page("home.html")), headers=PAGE_HEADERS)
     return HTMLResponse(frontend_page("index.html"), headers=PAGE_HEADERS)
 
 

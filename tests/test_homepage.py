@@ -68,6 +68,12 @@ def _home_links() -> _Links:
 LATEST = f"{REPO}/releases/latest"
 
 
+@pytest.fixture(autouse=True)
+def no_release_lookup(monkeypatch):
+    """The homepage asks GitHub for the latest release; tests of this file never do."""
+    monkeypatch.setenv("MDV_UPDATE_CHECK", "off")
+
+
 @pytest.fixture
 def preview(monkeypatch):
     monkeypatch.setenv("MDV_HOMEPAGE_PREVIEW", "1")

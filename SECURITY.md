@@ -192,6 +192,11 @@ How the components and request flows fit together is described in
   running from source, the notice links to the release file and the browser
   downloads it, so Gatekeeper checks it as any download. Setup installs for the
   current user only and never asks for administrator rights.
+- The website's server (static-only mode or homepage preview) sends one fixed GET to
+  GitHub's release list, `api.github.com`, at most once an hour
+  per process, to show the newest release's `New:` line. In static-only mode the
+  first request is made at startup. Visitors' browsers do not
+  contact GitHub; `MDV_UPDATE_CHECK=off` turns it off.
 
 ## Known limitations
 

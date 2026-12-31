@@ -211,6 +211,10 @@ MySQL server. Releases are still built only by the tag workflows below.
    change moves the README's current release to the new version. The website needs no
    change: its download menu follows the release marked **Latest**. The release
    notes also thank the latest outside contributor by their GitHub name.
+   For the website's "New" banner, put one line in the notes that starts with
+   `New: ` and names the main feature (up to 90 characters). The website picks it
+   up within about an hour of publishing; without it the banner keeps the newest
+   earlier line.
 2. Tag and push the version, for example `git tag v0.2.0` then
    `git push origin v0.2.0`.
 3. The **Windows portable release** workflow

@@ -21,6 +21,15 @@ Below 900px (`56.25em`) the homepage shows a capture taken at phone width
 changes, retake them together with the desktop ones: the dashboard at 400px wide and 2x
 scale, cropped from the risk card to the highest-risk note.
 
+## The "New" banner
+
+The homepage announces the latest release from the line in its notes that starts
+with `New: ` (see [RELEASING.md](../RELEASING.md)). The server, not the visitor's
+browser, reads it with one fixed GET to GitHub's release list, at startup and then
+at most once an hour, in the background. A release without the line keeps the newest
+earlier one (of the last ten). If the request fails, or `MDV_UPDATE_CHECK=off`, the
+built-in text stays.
+
 ## Hosted online demo
 
 `MDV_PUBLIC_DEMO=1` runs the server as the public online demo: the homepage at `/` and

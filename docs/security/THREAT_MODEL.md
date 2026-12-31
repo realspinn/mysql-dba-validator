@@ -17,6 +17,7 @@ flowchart LR
   W -- "loopback only, login per request" --> L[(Local MySQL)]
   C -- "approved target, pinned IP, verified TLS" --> M[(Company MySQL)]
   W -. "update check, GitHub API" .-> G[GitHub releases]
+  D -. "release list for the New banner, fixed GET" .-> G
   U[Windows app] -- "download, size + sha256 + zip checks, never runs" --> G
 ```
 
@@ -39,7 +40,7 @@ pipeline and artefacts, and the availability of the free public demo.
 
 - **Reach MySQL:** web app (loopback only), connector (approved company targets only). The public demo has no path to MySQL.
 - **Touch the operating system:** `update_download.py` (writes one ZIP under `%LOCALAPPDATA%`, opens Explorer, never runs it), connector registry file, installer (per user).
-- **Talk to external services:** update check and download (GitHub hosts only, redirects limited).
+- **Talk to external services:** update check and download (GitHub hosts only, redirects limited); in demo mode, one fixed GET of the release list for the homepage banner, which no visitor input reaches.
 
 ## Scenarios tried
 
@@ -50,7 +51,7 @@ pipeline and artefacts, and the availability of the free public demo.
 | 3 | User-supplied host reaches an internal service | **Confirmed, low** (F1): a name with mixed DNS answers was accepted as "local". Fixed |
 | 4 | Credentials stolen from another component | None stored; connector sessions in memory and scoped |
 | 5 | Malicious dependency or workflow change | One mutable action tag (F3). Fixed. No code signing (open) |
-| 6 | Demo connects to a real database | Disproved at the socket layer in a fresh process, with and without `MYSQL_*` set |
+| 6 | Demo connects to a real database | Disproved at the socket layer in a fresh process, with and without `MYSQL_*` set. The only connection seen is to `api.github.com:443` for the banner, and none with `MDV_UPDATE_CHECK=off` |
 | 7 | Validation does more work than expected | Same as 2 |
 | 8 | Input exposes paths, secrets or traces | Error bodies are fixed codes; existing tests cover redaction; the fixed oversize and nesting corpus found no leak (broader fuzzing was not run) |
 | 9 | Cross-site POST to the local API | text/plain and form content types give 422; evil-origin preflight 400 |

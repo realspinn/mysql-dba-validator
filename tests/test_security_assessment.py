@@ -119,7 +119,7 @@ import json, socket, sys
 calls = []
 def record(name):
     def inner(*a, **k):
-        calls.append(name)
+        calls.append(f"{name} {a[0][0]}:{a[0][1]}" if name == "create_connection" else name)
         raise OSError("blocked by the test")
     return inner
 socket.getaddrinfo = record("getaddrinfo")
@@ -157,29 +157,35 @@ try:
         pass
 except Exception:
     pass
+import threading
+for thread in threading.enumerate():
+    if thread.name == "announcement":
+        thread.join(30)
 leaked = [k for k, v in statuses.items() if v == 500]
 home_status = client.get("/").status_code
 print(json.dumps({"calls": calls, "server_errors": leaked, "home_status": home_status}))
 '''
 
 
-@pytest.mark.parametrize("env", [
-    {"MDV_PUBLIC_DEMO": "1", "MDV_ALLOWED_HOSTS": "demo.example"},
-    {"MDV_PUBLIC_DEMO": "1", "MDV_ALLOWED_HOSTS": "demo.example", "MYSQL_HOST": "10.0.0.5",
-     "MYSQL_USER": "root", "MYSQL_PASSWORD": "x", "MYSQL_DATABASE": "d"},
+@pytest.mark.parametrize("env, expected", [
+    # The one outbound connection: the homepage's release announcement (backend.announcement).
+    ({}, ["create_connection api.github.com:443"]),
+    ({"MDV_UPDATE_CHECK": "off"}, []),
+    ({"MYSQL_HOST": "10.0.0.5", "MYSQL_USER": "root", "MYSQL_PASSWORD": "x", "MYSQL_DATABASE": "d"},
+     ["create_connection api.github.com:443"]),
 ])
-def test_demo_mode_opens_no_lookup_socket_or_mysql_connection(env, tmp_path):
+def test_demo_mode_opens_no_mysql_connection_and_no_other_socket(env, expected, tmp_path):
     import json, os, subprocess, sys
     from pathlib import Path
     root = Path(__file__).resolve().parent.parent
     child_env = {k: v for k, v in os.environ.items()
-                 if not k.startswith(("MDV_", "MYSQL_", "RENDER", "CORS_"))}
-    child_env.update(env)
+                 if not k.startswith(("MDV_", "MYSQL_", "RENDER", "CORS_")) and not k.lower().endswith("_proxy")}
+    child_env.update({"MDV_PUBLIC_DEMO": "1", "MDV_ALLOWED_HOSTS": "demo.example", **env})
     done = subprocess.run([sys.executable, "-I", "-c", DEMO_DRIVER], cwd=root, env=child_env,
                           capture_output=True, text=True, timeout=300)
     assert done.returncode == 0, done.stderr[-800:]
     result = json.loads(done.stdout.strip().splitlines()[-1])
-    assert result["calls"] == []
+    assert result["calls"] == expected
     assert result["server_errors"] == []
     assert result["home_status"] == 200, "the demo page was not served, so nothing was really tested"
 
