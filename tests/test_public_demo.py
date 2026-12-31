@@ -44,6 +44,12 @@ SECRET = "Public-Demo-Secret-4417"
 SQL = "DELETE FROM order_audit_log;"
 
 
+@pytest.fixture(autouse=True)
+def no_release_lookup(monkeypatch):
+    """The homepage asks GitHub for the latest release; tests of this file never do."""
+    monkeypatch.setenv("MDV_UPDATE_CHECK", "off")
+
+
 def _reload(monkeypatch, **env):
     for name in ("MDV_PUBLIC_DEMO", "MDV_ALLOWED_HOSTS", "CORS_ALLOW_ORIGINS"):
         monkeypatch.delenv(name, raising=False)

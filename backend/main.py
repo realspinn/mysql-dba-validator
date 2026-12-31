@@ -36,7 +36,7 @@ from .version import APP_VERSION
 from . import rate_limit
 from .consequences import map_statement
 from .update_check import check_for_update
-from . import lock_diagnostics, observed_performance, update_apply, update_check, update_download
+from . import announcement, lock_diagnostics, observed_performance, update_apply, update_check, update_download
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import HTMLResponse, JSONResponse, Response
@@ -1101,7 +1101,7 @@ def frontend_page(name: str) -> str:
 @app.get("/")
 def index():
     if PUBLIC_DEMO or homepage_preview_enabled():
-        return HTMLResponse(frontend_page("home.html"), headers=PAGE_HEADERS)
+        return HTMLResponse(announcement.apply(frontend_page("home.html")), headers=PAGE_HEADERS)
     return HTMLResponse(frontend_page("index.html"), headers=PAGE_HEADERS)
 
 
