@@ -188,8 +188,11 @@ How the components and request flows fit together is described in
   `%LOCALAPPDATA%\MySQLDBAValidator\updates\` and are removed once that
   version or a later one runs. The update endpoints (`/api/update-check`,
   `-download`, `-progress`, `-cancel`, `-show`, `-apply`) are checked like the
-  update status and are not served in static-only mode. The website's homepage reads the same endpoint,
-  at most once an hour and server side, to show the latest release's `New:` line. On macOS, and when
+  update status and are not served in static-only mode.
+- The website's server (static-only mode or homepage preview) sends one fixed GET to
+  GitHub's release list, `api.github.com`, at startup and then at most once an hour
+  per process, to show the newest release's `New:` line. Visitors' browsers do not
+  contact GitHub; `MDV_UPDATE_CHECK=off` turns it off. On macOS, and when
   running from source, the notice links to the release file and the browser
   downloads it, so Gatekeeper checks it as any download. Setup installs for the
   current user only and never asks for administrator rights.

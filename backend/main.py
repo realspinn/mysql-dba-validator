@@ -45,6 +45,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.exceptions import RequestValidationError
 from fastapi import FastAPI, HTTPException, Request
 
+from contextlib import asynccontextmanager
 import ipaddress
 import mimetypes
 import os
@@ -90,7 +91,15 @@ if PUBLIC_DEMO and os.environ.get("CORS_ALLOW_ORIGINS", "").strip():
     # The demo page and its API share one origin; cross-origin access is never needed.
     raise RuntimeError(f"CORS_ALLOW_ORIGINS cannot be set with {PUBLIC_DEMO_ENV}=1")
 
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    if PUBLIC_DEMO:  # the website: have the "New" line ready for the first visitor
+        announcement.refresh_if_stale()
+    yield
+
+
 app = FastAPI(
+    lifespan=_lifespan,
     title="MySQL DBA Validator",
     version=APP_VERSION,
     # The public demo publishes no API description or interactive docs.

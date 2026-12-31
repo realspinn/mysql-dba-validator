@@ -51,6 +51,12 @@ class Clock:
 
 
 @pytest.fixture(autouse=True)
+def no_release_lookup(monkeypatch):
+    """The demo homepage asks GitHub for the latest release; these tests never do."""
+    monkeypatch.setenv("MDV_UPDATE_CHECK", "off")
+
+
+@pytest.fixture(autouse=True)
 def restore_local(monkeypatch):
     yield
     for name in LIMIT_ENV:

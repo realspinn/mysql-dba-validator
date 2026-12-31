@@ -26,7 +26,7 @@ class Answer(io.BytesIO):
 @pytest.fixture(autouse=True)
 def github(monkeypatch):
     """No network: what GitHub would answer, and every request made for it."""
-    state = {"release": release("Notes\r\nNew: SSH tunnels\r\n- more"), "requests": [], "error": None, "answering": threading.Event()}
+    state = {"release": release("Notes\r\nNew: SSH tunnels\r\n- more"), "older": [], "requests": [], "error": None, "answering": threading.Event()}
     state["answering"].set()
 
     def opened(request):
@@ -34,7 +34,7 @@ def github(monkeypatch):
         state["answering"].wait(5)
         if state["error"]:
             raise state["error"]
-        return Answer(json.dumps(state["release"]).encode())
+        return Answer(json.dumps([state["release"], *state["older"]]).encode())
 
     monkeypatch.setattr(update_check, "_open", opened)
     monkeypatch.delenv(update_check.OFF_SWITCH, raising=False)
@@ -63,7 +63,7 @@ def test_the_first_request_does_not_wait_and_the_next_shows_the_release(github):
     page = announcement.apply(PAGE)
     assert f'<a href="{update_check.RELEASE_PAGE}v9.1.0">SSH tunnels »</a>' in page
     assert "see what a change reaches" not in page
-    assert github["requests"] == [update_check.LATEST_RELEASE_API]  # once an hour, not per visit
+    assert github["requests"] == [announcement.RELEASES_API]  # once an hour, not per visit
 
 
 @pytest.mark.parametrize("changes", [
@@ -73,6 +73,23 @@ def test_the_first_request_does_not_wait_and_the_next_shows_the_release(github):
 def test_an_unusable_release_leaves_the_page_alone(github, changes):
     github["release"] = release(**{"body": "New: something", **changes})
     assert shown() == PAGE
+
+
+def test_a_release_without_a_line_keeps_the_last_one(github):
+    github["older"] = [github["release"]]
+    github["release"] = release("A patch: no line", tag_name="v9.1.1",
+                                html_url=update_check.RELEASE_PAGE + "v9.1.1")
+    assert "v9.1.0\">SSH tunnels" in shown()
+
+
+def test_the_website_asks_at_startup_and_the_app_does_not(github, monkeypatch):
+    with TestClient(main.app):
+        settled()
+    assert github["requests"] == []
+    monkeypatch.setattr(main, "PUBLIC_DEMO", True)
+    with TestClient(main.app):
+        settled()
+    assert github["requests"] == [announcement.RELEASES_API]
 
 
 def test_release_text_cannot_add_markup_and_is_kept_short(github):

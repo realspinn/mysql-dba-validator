@@ -25,9 +25,10 @@ scale, cropped from the risk card to the highest-risk note.
 
 The homepage announces the latest release from the line in its notes that starts
 with `New: ` (see [RELEASING.md](../RELEASING.md)). The server, not the visitor's
-browser, reads it with one fixed GET to GitHub's latest-release endpoint, at most
-once an hour and in the background. If that fails, or `MDV_UPDATE_CHECK=off`, the
-built-in text stays. A visit after a restart may still show the built-in text.
+browser, reads it with one fixed GET to GitHub's release list, at startup and then
+at most once an hour, in the background. A release without the line keeps the newest
+earlier one (of the last ten). If the request fails, or `MDV_UPDATE_CHECK=off`, the
+built-in text stays.
 
 ## Hosted online demo
 
