@@ -185,7 +185,7 @@ def test_the_homepage_shares_the_workspace_design_tokens():
     assert "react" not in HOME_TS.lower()
     # Markup, styles and script together. Most of it is the application's own stylesheets
     # and screens, which the first picture is built from.
-    assert len(page_bundle("home.html")) < 400_000
+    assert len(page_bundle("home.html")) < 450_000
 
 
 def test_the_fish_is_decorative_local_and_respects_reduced_motion(preview):

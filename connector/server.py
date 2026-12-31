@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import datetime
 import hashlib
 import hmac
 import ipaddress
@@ -24,6 +25,8 @@ import pymysql
 import pymysql.connections
 from urllib.parse import urlsplit
 
+from cryptography import x509
+
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
@@ -43,6 +46,18 @@ from backend.metadata import MetadataEvidence, collect_metadata
 from backend.parser import parse_sql
 from backend.risk_engine import score_statement
 
+from connector import cloud_tokens, ssh_tunnel
+from connector.access import (
+    AUTH_PASSWORD,
+    AccessError,
+    AccessStore,
+    Profile,
+    TargetAccess,
+    access_path,
+    check_local_path,
+    secret_binding,
+    validate_profile,
+)
 from connector.policy import (
     TLS_POLICY_CONFIGURED,
     TLS_POLICY_SYSTEM,
@@ -242,7 +257,8 @@ class CompanyLoginFields(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     username: str = Field(..., min_length=1, max_length=128)
-    password: SecretStr
+    # Required for password logins and refused for token logins (login_fits).
+    password: SecretStr = SecretStr("")
 
     @field_validator("username")
     @classmethod
@@ -255,7 +271,7 @@ class CompanyLoginFields(BaseModel):
     @classmethod
     def _password_is_bounded(cls, value: SecretStr) -> SecretStr:
         secret = value.get_secret_value()
-        if not 1 <= len(secret) <= MAX_COMPANY_PASSWORD_LENGTH:
+        if len(secret) > MAX_COMPANY_PASSWORD_LENGTH:
             raise ValueError("invalid_password")
         return value
 
@@ -455,6 +471,13 @@ class ConnectorRuntime:
     # None keeps the registry in memory (tests, library use). The launcher always
     # provides a store so approved targets survive restarts.
     registry_store: TargetRegistryStore | None = None
+    # Connection profiles by target id (connector/access.py). Loaded with the registry.
+    access: dict[str, TargetAccess] = field(default_factory=dict)
+    access_store: AccessStore | None = None
+    access_unavailable: bool = False
+    # SSH passwords and key passphrases typed by the user. Memory only, keyed by the
+    # exact destination and settings they were typed for.
+    access_secrets: dict[str, dict[str, str]] = field(default_factory=dict, repr=False)
     target_requests: dict[str, PendingTargetRequest] = field(default_factory=dict)
     failed_approval_attempts: list[float] = field(default_factory=list)
     # Seconds per target, set by the desktop application. It bounds the TCP connect and
@@ -845,6 +868,164 @@ class ConnectorRuntime:
             self.company_targets.targets = targets
             self.deleted_target_ids = set(retired)
             self.company_database_scopes.clear()
+            self._load_access_locked()
+
+    # ------------------------------------------------------------------
+    # Connection profiles. See connector/access.py.
+    # ------------------------------------------------------------------
+
+    def _load_access_locked(self) -> None:
+        self.access_store = AccessStore(access_path(self.registry_store.path))
+        self.access_secrets.clear()
+        try:
+            loaded = self.access_store.load()
+        except AccessError:
+            logger.error("connection profiles unreadable: company connections are refused")
+            self.access, self.access_unavailable = {}, True
+            return
+        self.access_unavailable = False
+        self.access = {key: value for key, value in loaded.items() if key in self.company_targets.targets}
+        if len(self.access) != len(loaded):
+            try:
+                self.access_store.save(self.access)
+            except AccessError:
+                logger.warning("unused connection profiles not removed")
+
+    def save_access(self, target_id: str, entry: TargetAccess | None) -> None:
+        """Replace one target's profiles (None removes them). Written before it is used."""
+        with self.lock:
+            if self.access_unavailable:
+                raise AccessError("connection_profiles_unavailable")
+            if entry is None and target_id not in self.access:
+                return
+            updated = dict(self.access)
+            if entry is None:
+                del updated[target_id]
+            else:
+                updated[target_id] = entry
+            if self.access_store is not None:
+                self.access_store.save(updated)
+            self.access = updated
+            self._invalidate_target_scopes_locked(target_id)
+            current = {secret_binding(key, value.host, value.port, profile)
+                       for key, value in updated.items() for profile in value.profiles.values()}
+            for binding in [b for b in self.access_secrets if b not in current]:
+                del self.access_secrets[binding]
+
+    def active_profile(self, target_id: str) -> Profile | None:
+        """None means the built-in method: direct, with a MySQL password."""
+        with self.lock:
+            if self.access_unavailable:
+                raise AccessError("connection_profiles_unavailable")
+            entry = self.access.get(target_id)
+            if entry is None:
+                return None
+            target = self.company_targets.get(target_id)
+            if target is None or (entry.host.lower(), entry.port) != (target.host.lower(), target.port):
+                raise AccessError("profile_destination_mismatch")
+            return entry.profiles[entry.active] if entry.active else None
+
+    def set_profile_secrets(self, target_id: str, profile: Profile, **secrets_typed: str) -> None:
+        with self.lock:
+            entry = self.access[target_id]
+            kept = self.access_secrets.setdefault(
+                secret_binding(target_id, entry.host, entry.port, profile), {})
+            kept.update({key: value for key, value in secrets_typed.items() if value})
+
+    def profile_secrets(self, target_id: str, profile: Profile | None) -> dict[str, str]:
+        with self.lock:
+            entry = self.access.get(target_id)
+            if entry is None or profile is None:
+                return {}
+            return dict(self.access_secrets.get(
+                secret_binding(target_id, entry.host, entry.port, profile), {}))
+
+    def login_fits(self, target_id: str, password: str) -> bool:
+        """A password for a password login, and none for a token login."""
+        try:
+            profile = self.active_profile(target_id)
+        except AccessError:
+            return True  # the connection itself refuses, with the reason
+        return bool(password) == (profile is None or profile.auth == AUTH_PASSWORD)
+
+    def _login_password(self, profile: Profile | None, target: CompanyTarget,
+                        username: str, password: str) -> str:
+        """What is sent to MySQL: the typed password, or a token made now. Never one
+        in place of the other."""
+        if profile is not None and profile.username and username != profile.username:
+            raise AccessError("profile_username_mismatch")
+        if profile is None or profile.auth == AUTH_PASSWORD:
+            if not password:
+                raise AccessError("password_required")
+            return password
+        if password:
+            raise AccessError("password_not_used")
+        validate_profile(profile)
+        try:
+            return cloud_tokens.fetch_token(profile, target.host, target.port)
+        except cloud_tokens.TokenError as exc:
+            raise AccessError(str(exc)) from None
+
+    def _open_transport(self, destination: CompanyTargetDestination, profile: Profile | None,
+                        timeout: int, on_host_verified=None):
+        """A connected socket to the approved database address: direct, or through the
+        profile's SSH bastion."""
+        direct = profile is None or profile.transport == "direct"
+        if not direct and (profile.transport != "ssh" or profile.ssh is None):
+            raise AccessError("connection_profiles_unavailable")  # never fall back to direct
+        if direct:
+            sock = socket.socket(destination.address_family, socket.SOCK_STREAM)
+            try:
+                sock.settimeout(timeout)
+                sock.connect((destination.validated_ip, destination.port))
+            except BaseException:
+                sock.close()
+                raise
+            return sock
+        ssh = profile.ssh
+        secret = self.profile_secrets(destination.target_id, profile).get("ssh")
+        # The bastion gets the database's DNS rules: the approved addresses and no others.
+        try:
+            addresses = build_company_dns_identity_snapshot(ssh.host)["addresses"]
+        except ValueError:
+            raise AccessError("ssh_dns_failed") from None
+        if addresses != sorted(set(ssh.addresses)):
+            raise AccessError("ssh_dns_identity_mismatch")
+        try:
+            tunnel = ssh_tunnel.open_tunnel(
+                ssh, address=addresses[0],
+                family=socket.AF_INET6 if ":" in addresses[0] else socket.AF_INET,
+                destination=(destination.validated_ip, destination.port),
+                secret=secret, on_host_verified=on_host_verified)
+        except ssh_tunnel.TunnelError as exc:
+            raise AccessError(str(exc)) from None
+        tunnel.client.settimeout(timeout)
+        return tunnel.client
+
+    def _load_client_certificate(self, context: ssl.SSLContext, target_id: str | None,
+                                 profile: Profile | None) -> None:
+        """The profile's client certificate, else the one configured for the connector."""
+        if profile is None or profile.client_cert_path is None:
+            cert, key = self.company_tls_client_cert_path, self.company_tls_client_key_path
+            if not cert:
+                return
+            passphrase = ""
+        else:
+            cert, key = profile.client_cert_path, profile.client_key_path
+            passphrase = self.profile_secrets(target_id, profile).get("client_key", "")
+            try:
+                for path in (cert, key):
+                    check_local_path(path)
+                check_certificate_dates(cert)
+            except AccessError:
+                raise
+            except (OSError, ValueError):
+                raise AccessError("client_certificate_unusable") from None
+        try:
+            # A callable, so that OpenSSL never asks for a passphrase on a terminal.
+            context.load_cert_chain(cert, key, password=lambda: passphrase.encode("utf-8"))
+        except (ValueError, OSError):
+            raise AccessError("client_certificate_unusable") from None
 
     def _registry_state_locked(self) -> tuple[dict[str, CompanyTarget], set[str]]:
         return copy.deepcopy(self.company_targets.targets), set(self.deleted_target_ids)
@@ -966,6 +1147,15 @@ class ConnectorRuntime:
             del self.company_targets.targets[target_id]
             self._invalidate_target_scopes_locked(target_id)
             self._persist_registry_locked(previous)
+            # Only now: had this gone first and the save failed, the target that remains
+            # would have lost its method and connected directly.
+            self._drop_access_quietly(target_id)
+
+    def _drop_access_quietly(self, target_id: str) -> None:
+        try:
+            self.save_access(target_id, None)
+        except AccessError as error:
+            logger.warning("connection profiles not removed (%s)", error)
 
     # ------------------------------------------------------------------
     # Target requests from the page. A browser session may only *ask* for a
@@ -1189,6 +1379,16 @@ class ConnectorRuntime:
                                for t in self.company_targets.targets.values())):
                     raise CompanyTargetOperationError("company_target_exists", 409)
                 if old_id is not None:
+                    if self.access_unavailable:
+                        raise CompanyTargetOperationError("connection_profiles_unavailable", 409)
+                    entry = self.access.get(old_id)
+                    if entry is not None:
+                        try:
+                            self.save_access(request.target_id,
+                                             replace(entry, host=request.host, port=request.port))
+                        except AccessError as exc:
+                            raise CompanyTargetOperationError(str(exc), 500) from exc
+                if old_id is not None:
                     # One registry write: a failed save restores the old target.
                     self.deleted_target_ids.add(old_id)
                     del self.company_targets.targets[old_id]
@@ -1205,7 +1405,14 @@ class ConnectorRuntime:
                 current.approved_at = now
             current.updated_at = now
             self._invalidate_target_scopes_locked(current.target_id)
-            self._persist_registry_locked(previous)
+            try:
+                self._persist_registry_locked(previous)
+            except RegistryError:
+                if request.replaces is not None:
+                    self._drop_access_quietly(request.target_id)
+                raise
+            if request.replaces is not None:
+                self._drop_access_quietly(request.replaces[0])
             return current
 
     def _store_trust_bundle(self, data: bytes | None, digest: str) -> None:
@@ -1563,7 +1770,9 @@ class ConnectorRuntime:
             target_id=target_id,
         )
 
-    def _company_tls_context(self, tls_policy: str | None, *, ca_path: str | None = None) -> ssl.SSLContext:
+    def _company_tls_context(self, tls_policy: str | None, *, ca_path: str | None = None,
+                             target_id: str | None = None,
+                             profile: Profile | None = None) -> ssl.SSLContext:
         """The verified TLS context for one target's trust policy.
 
         Any unknown policy, missing CA, changed bundle or empty store fails closed:
@@ -1591,11 +1800,10 @@ class ConnectorRuntime:
             # built for the connector. Enabling it is a separate decision that needs
             # evidence from real server certificate chains.
             context.verify_flags &= ~ssl.VERIFY_X509_STRICT
-            if self.company_tls_client_cert_path:
-                context.load_cert_chain(self.company_tls_client_cert_path, self.company_tls_client_key_path)
-            return context
         except (ValueError, OSError) as exc:  # ssl.SSLError is an OSError
             raise ValueError(COMPANY_CONNECTION_FAILED) from exc
+        self._load_client_certificate(context, target_id, profile)
+        return context
 
     def connect_company_target_mysql(
         self,
@@ -1624,19 +1832,22 @@ class ConnectorRuntime:
             if tls_host != destination.hostname:
                 raise ValueError("database_connection_failed")
             # The trust policy comes from the approved target in the registry.
-            tls_policy = None
+            tls_policy = bound = profile = None
             if destination.target_id is not None:
                 bound = self.company_targets.get(destination.target_id)
                 if bound is None or bound.host != destination.hostname:
                     raise ValueError("database_connection_failed")
                 tls_policy = bound.tls_policy
-            tls_context = self._company_tls_context(tls_policy, ca_path=tls_ca_path)
+                # Read once: the whole connection uses this one profile.
+                profile = self.active_profile(destination.target_id)
+                if profile is not None and profile.timeout:
+                    connect_timeout = profile.timeout
+            tls_context = self._company_tls_context(
+                tls_policy, ca_path=tls_ca_path, target_id=destination.target_id, profile=profile)
             _require_verified_tls(tls_context)
-            sock = socket.socket(
-                destination.address_family, socket.SOCK_STREAM)
-            sock.settimeout(connect_timeout)
+            password = self._login_password(profile, bound, username, password)
             network_step = True
-            sock.connect((destination.validated_ip, destination.port))
+            sock = self._open_transport(destination, profile, connect_timeout)
             network_step = False
 
             connection = pymysql.connect(
@@ -1679,7 +1890,10 @@ class ConnectorRuntime:
                     sock.close()
                 except Exception:
                     pass
-            code = classify_company_connection_error(exc) if network_step else COMPANY_CONNECTION_FAILED
+            if isinstance(exc, AccessError):
+                code = str(exc)
+            else:
+                code = classify_company_connection_error(exc) if network_step else COMPANY_CONNECTION_FAILED
             raise ValueError(code) from exc
 
     def probe_company_target(self, target_id: str, *, username: str, password: str) -> dict[str, Any]:
@@ -1691,12 +1905,13 @@ class ConnectorRuntime:
         about databases, privileges or read-only enforcement.
         """
         passed: list[str] = []
+        stages = list(PROBE_STAGES)
 
         def result(code: str | None, failed: str | None = None, tls_version: str | None = None) -> dict[str, Any]:
             return {
                 "ok": code is None, "code": code, "tls_version": tls_version,
                 "stages": [{"stage": stage, "status": "passed" if stage in passed
-                            else "failed" if stage == failed else "not_reached"} for stage in PROBE_STAGES],
+                            else "failed" if stage == failed else "not_reached"} for stage in stages],
             }
 
         try:
@@ -1712,13 +1927,37 @@ class ConnectorRuntime:
             target = self.company_targets.get(target_id)
             if target is None or target.host != destination.hostname:
                 return result("target_not_approved", "trust")
-            context = self._company_tls_context(target.tls_policy, ca_path=self.company_tls_ca_path)
+            profile = self.active_profile(target_id)
+            if profile is not None:
+                timeout = profile.timeout or timeout
+                extra = (["token"] if profile.auth != AUTH_PASSWORD else []) + (
+                    ["ssh_host", "ssh_auth"] if profile.ssh else [])
+                stages[2:2] = extra
+            context = self._company_tls_context(
+                target.tls_policy, ca_path=self.company_tls_ca_path, target_id=target_id, profile=profile)
             _require_verified_tls(context)
             passed.append("trust")
-            stage = "tcp"
-            sock = socket.socket(destination.address_family, socket.SOCK_STREAM)
-            sock.settimeout(timeout)
-            sock.connect((destination.validated_ip, destination.port))
+            if "token" in stages:
+                stage = "token"
+            password = self._login_password(profile, target, username, password)
+            if "token" in stages:
+                passed.append("token")
+            stage = "ssh_host" if "ssh_host" in stages else "tcp"
+
+            def host_verified() -> None:
+                nonlocal stage
+                passed.append("ssh_host")
+                stage = "ssh_auth"
+
+            try:
+                sock = self._open_transport(destination, profile, timeout, host_verified)
+            except AccessError as exc:
+                if str(exc) == "ssh_forward_failed":
+                    passed.append("ssh_auth")
+                    stage = "tcp"
+                raise
+            if "ssh_auth" in stages:
+                passed.append("ssh_auth")
             passed.append("tcp")
             stage = "handshake"
             connection = _ProbeConnection(
@@ -1734,7 +1973,10 @@ class ConnectorRuntime:
             passed.extend(("handshake", "tls", "authentication"))
             return result(None, tls_version=connection.tls_version)
         except Exception as exc:
-            code = classify_company_connection_error(exc) if stage != "trust" else COMPANY_CONNECTION_FAILED
+            if isinstance(exc, AccessError):
+                code = str(exc)
+            else:
+                code = classify_company_connection_error(exc) if stage != "trust" else COMPANY_CONNECTION_FAILED
             if connection is not None:
                 if connection.greeted:
                     passed.append("handshake")
@@ -1765,6 +2007,9 @@ class ConnectorRuntime:
             self.failed_pairing_attempts.clear()
             self.deleted_target_ids.clear()
             self.company_targets.targets.clear()
+            self.access = {}
+            self.access_secrets.clear()
+        ssh_tunnel.close_all()
 
 
 def _safe_json_error(message: str, *, status_code: int, error_code: str | None = None) -> dict[str, Any]:
@@ -1798,7 +2043,20 @@ _COMPANY_MYSQL_NETWORK_ERRNOS = frozenset({2003, 2006, 2013})
 
 # Stable codes the browser may receive for a company connection failure, on discovery
 # as well as validation: the classified codes plus the destination checks.
+# Refusals from a connection profile: SSH, tokens, client certificates.
+ACCESS_ERROR_CODES = frozenset({
+    "ssh_timeout", "ssh_unreachable", "ssh_handshake_failed", "ssh_host_key_mismatch",
+    "ssh_auth_failed", "ssh_secret_required", "ssh_passphrase_required", "ssh_key_invalid",
+    "ssh_key_unavailable", "ssh_certificate_invalid", "ssh_agent_unavailable",
+    "ssh_agent_key_not_found", "ssh_forward_failed", "ssh_dns_failed", "ssh_dns_identity_mismatch",
+    "aws_cli_not_found", "azure_cli_not_found", "cloud_login_required", "token_timeout",
+    "token_unavailable", "password_required", "password_not_used", "profile_username_mismatch",
+    "client_certificate_expired", "client_certificate_unusable", "invalid_file_path",
+    "network_file_path", "connection_profiles_unavailable", "profile_destination_mismatch",
+})
+
 COMPANY_CONNECTION_ERROR_CODES = frozenset({
+    *ACCESS_ERROR_CODES,
     *_COMPANY_MYSQL_ERRNO_CODES.values(),
     "tls_verification_failed", "tls_handshake_failed",
     "network_timeout", "connection_refused", "unreachable",
@@ -1873,6 +2131,22 @@ def validate_ca_bundle(pem: Any) -> bytes:
 
 
 SYSTEM_TRUST_PLATFORM = "win32"
+
+
+MAX_CLIENT_CERT_BYTES = 64 * 1024
+
+
+def check_certificate_dates(path: str) -> None:
+    """Refuse an expired or not yet valid client certificate with a clear reason, before
+    the server refuses it with a vague one."""
+    with open(path, "rb") as handle:
+        data = handle.read(MAX_CLIENT_CERT_BYTES + 1)
+    if len(data) > MAX_CLIENT_CERT_BYTES:
+        raise AccessError("client_certificate_unusable")
+    certificate = x509.load_pem_x509_certificate(data)
+    now = datetime.datetime.now(datetime.timezone.utc)
+    if not certificate.not_valid_before_utc <= now <= certificate.not_valid_after_utc:
+        raise AccessError("client_certificate_expired")
 
 
 def _system_trust_context() -> ssl.SSLContext:
@@ -2478,6 +2752,10 @@ def create_app(*, runtime: ConnectorRuntime | None = None) -> FastAPI:
             raise HTTPException(status_code=400, detail=_safe_json_error(
                 "invalid_company_connection_request", status_code=400, error_code="invalid_company_connection_request"))
 
+        if not runtime.login_fits(target_id, payload.password.get_secret_value()):
+            raise HTTPException(status_code=400, detail=_safe_json_error(
+                "invalid_company_connection_request", status_code=400, error_code="invalid_company_connection_request"))
+
         if payload.target_id and payload.target_id != target_id:
             raise HTTPException(status_code=400, detail=_safe_json_error(
                 "invalid_company_connection_request", status_code=400, error_code="invalid_company_connection_request"))
@@ -2553,6 +2831,9 @@ def create_app(*, runtime: ConnectorRuntime | None = None) -> FastAPI:
         try:
             payload = CompanyValidationRequest.model_validate(body)
         except ValidationError:
+            raise HTTPException(status_code=400, detail=_safe_json_error(
+                "invalid_company_validation_request", status_code=400, error_code="invalid_company_validation_request"))
+        if not runtime.login_fits(target_id, payload.password.get_secret_value()):
             raise HTTPException(status_code=400, detail=_safe_json_error(
                 "invalid_company_validation_request", status_code=400, error_code="invalid_company_validation_request"))
 
@@ -2703,6 +2984,9 @@ def create_app(*, runtime: ConnectorRuntime | None = None) -> FastAPI:
         except ValidationError:
             raise HTTPException(status_code=400, detail=_safe_json_error(
                 f"invalid_{name}_request", status_code=400, error_code=f"invalid_{name}_request"))
+        if not runtime.login_fits(target_id, payload.password.get_secret_value()):
+            raise HTTPException(status_code=400, detail=_safe_json_error(
+                f"invalid_{name}_request", status_code=400, error_code=f"invalid_{name}_request"))
 
         target = runtime.company_targets.get(target_id)
         if target is None:
@@ -2825,6 +3109,10 @@ def create_app(*, runtime: ConnectorRuntime | None = None) -> FastAPI:
         try:
             payload = CompanyDiscoveryRequest.model_validate(body)
         except ValidationError:
+            raise HTTPException(status_code=400, detail=_safe_json_error(
+                "invalid_database_discovery_request", status_code=400, error_code="invalid_database_discovery_request"))
+
+        if not runtime.login_fits(target_id, payload.password.get_secret_value()):
             raise HTTPException(status_code=400, detail=_safe_json_error(
                 "invalid_database_discovery_request", status_code=400, error_code="invalid_database_discovery_request"))
 

@@ -1,5 +1,6 @@
 // The shared frame of the two diagnostic views: context, one load/refresh action, and
 // the snapshot or the reason there is none.
+import { FeatureIcon } from '../../shared/FeatureIcon';
 import { targetName } from '../../api/connector';
 import { useConnectionContext } from '../connection/ConnectionContext';
 import { usableDatabase } from '../connection/connectionState';
@@ -65,7 +66,7 @@ export function SnapshotView({ kind, onOpenSettings }: { kind: SnapshotKind; onO
 		<section className="view snapshot" aria-labelledby={kind.route + '-title'}>
 			<header className="page-head">
 				<div>
-					<h1 id={kind.route + '-title'}>{kind.title}</h1>
+					<h1 id={kind.route + '-title'}><FeatureIcon name={kind.route === 'lock-waits' ? 'locks' : 'performance'} />{kind.title}</h1>
 					<p>{kind.lede}</p>
 				</div>
 			</header>

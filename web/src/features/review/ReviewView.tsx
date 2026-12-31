@@ -1,5 +1,6 @@
 // SQL review, top to bottom: the verdict, the SQL, what was checked, the findings and the
 // statements; beside them, the optional database evidence settings.
+import { FeatureIcon } from '../../shared/FeatureIcon';
 import { targetName } from '../../api/connector';
 import { PUBLIC_DEMO } from '../../shared/environment';
 import { ConnectionPanel } from '../connection/ConnectionPanel';
@@ -34,7 +35,7 @@ export function ReviewView({ review, editorRef, settingsOpen, setSettingsOpen, f
 		<section className="view workspace" aria-labelledby="reviewTitle">
 			<header className="page-head">
 				<div>
-					<h1 id="reviewTitle">SQL review</h1>
+					<h1 id="reviewTitle"><FeatureIcon name="review" />SQL review</h1>
 					<p>{PUBLIC_DEMO ? 'Paste SQL and review it. The online demo analyses the SQL text only.'
 						: 'Paste the SQL from a ticket. It is analysed, never executed. A database connection is optional.'}</p>
 				</div>

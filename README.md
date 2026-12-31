@@ -12,7 +12,7 @@ It supports DBA judgement; it does **not** guarantee that SQL is safe.
 
 *SQL review: the verdict, the SQL, what was checked, the findings and then each statement.*
 
-![The consequence map for an ALTER TABLE on a made-up shop database: what can break the change, a diagram of the tables, views, trigger, index and procedure connected to the changed table, and a list of what to check first](docs/images/validator-consequence-map.png)
+![The consequence map for an ALTER TABLE on a made-up shop database: counts of what can break the change, a diagram of the tables, views, trigger, index and procedure connected to the changed table, and a list of what to check first](docs/images/validator-consequence-map.png)
 
 *Consequence map: what a change can reach, the evidence for it and what is still unknown. See [the map's documentation](docs/change-consequence-map.md).*
 

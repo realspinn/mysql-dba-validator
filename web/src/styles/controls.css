@@ -110,6 +110,33 @@ select {
 }
 select:hover { border-color: var(--text-3); }
 select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+/* The open list too, where the browser can style it (Chrome, Edge and the Windows
+   application); others keep the list their system draws. */
+@supports (appearance: base-select) {
+	select, ::picker(select) { appearance: base-select; }
+	select { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 0; padding: 0 11px; background-image: none; text-align: left; }
+	select::picker-icon {
+		content: ""; flex: none; width: 12px; height: 12px; background: var(--text-3);
+		mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5 6 7.5l3-3' fill='none' stroke='black' stroke-width='1.6'/%3E%3C/svg%3E") center / contain no-repeat;
+		transition: rotate var(--fast) var(--ease);
+	}
+	select:open { border-color: var(--accent); }
+	select:open::picker-icon { rotate: 180deg; }
+	::picker(select) {
+		min-width: anchor-size(width); max-height: min(320px, stretch); margin-block: 4px; padding: 4px; overflow-y: auto;
+		border: 1px solid var(--line-strong); border-radius: 10px; background: light-dark(#ffffff, #17181c); color: var(--text);
+		box-shadow: 0 16px 36px -12px rgba(0, 0, 0, .45);
+	}
+	option {
+		display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; padding: 6px 10px;
+		border: 1px solid transparent; border-radius: var(--r-sm); font: 400 13.5px var(--font); overflow-wrap: anywhere; cursor: pointer; outline: none;
+	}
+	/* The colours of the Cloudscape list (shared/cloudscapeTheme.ts), so every dropdown matches. */
+	option:hover, option:focus-visible { background: light-dark(#f5efe7, #24221f); border-color: light-dark(#e6d8c8, #3a342c); }
+	option:focus-visible { border-color: var(--accent); }
+	option:checked { background: light-dark(#fbf1e6, #2b241c); border-color: light-dark(#d9a06a, #a8703f); }
+	option::checkmark { order: 1; flex: none; }
+}
 input[type="file"] { height: auto; padding: 7px 10px; }
 a.btn { text-decoration: none; }
 code { font-family: var(--mono); font-size: .92em; }

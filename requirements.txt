@@ -25,6 +25,9 @@ pydantic>=2.14.4,<3.0.0
 # configures tracing, so the old code is not reached; the floor keeps it that way if
 # tracing is ever enabled. The release builds pin 1.45.2.
 opentelemetry-api>=1.46.1,<2.0.0
+# SSH tunnels of the company connector. LGPL-2.1: its licence ships with the builds.
+# The release builds pin 5.1.0.
+paramiko>=5.1.0,<6.0.0
 
 # Test-only dependencies
 pytest>=9.2.0,<10.0.0

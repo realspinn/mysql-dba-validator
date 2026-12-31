@@ -1,4 +1,5 @@
 // The reviews made in this window, newest first. Memory only: SQL is never stored.
+import { FeatureIcon } from '../../shared/FeatureIcon';
 import { useState } from 'react';
 import { analysisModeLabel, reviewModel, riskClass, text } from '../review/reviewText';
 import { HISTORY_LIMIT, type Reviewed, type ReviewStore } from '../review/useReview';
@@ -60,7 +61,7 @@ export function HistoryView({ review, confirm, onOpen, onStart }: {
 		<section className="view history" aria-labelledby="historyTitle">
 			<header className="page-head">
 				<div>
-					<h1 id="historyTitle">History</h1>
+					<h1 id="historyTitle"><FeatureIcon name="history" />History</h1>
 					<p>The last {HISTORY_LIMIT} reviews of this window. Held in memory only: closing or reloading it removes them.</p>
 				</div>
 			</header>

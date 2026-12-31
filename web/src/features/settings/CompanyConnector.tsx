@@ -3,7 +3,7 @@
 // local connector's Console approves targets, so its pairing panel is shown instead.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as connector from '../../api/connector';
-import { targetName, type Connection, type Connections, type TestResult } from '../../api/connector';
+import { loginName, needsPassword, targetName, type Connection, type Connections, type TestResult } from '../../api/connector';
 import { RequestError, errorText } from '../../api/http';
 import { CONNECTOR_ERROR_MESSAGES } from '../../api/messages';
 import { DESKTOP } from '../../shared/environment';
@@ -16,6 +16,8 @@ import {
 	checkForm, destinationChanged, emptyForm, ENVIRONMENTS, formOf, type ConnectionForm, type FormErrors,
 } from './connectionForm';
 import { STAGE_NAMES, STAGE_STATES, testAdvice, testHeadline, testTime } from './testText';
+import { AccessProfiles } from './AccessProfiles';
+import { Card } from '../../shared/Card';
 import type { Confirm } from './useConfirm';
 
 const DECISION_POLL_MS = 700;
@@ -35,11 +37,10 @@ export interface Guard { dirty: boolean }
 export function CompanyConnector({ confirm, guard }: { confirm: Confirm; guard: React.RefObject<Guard> }) {
 	if (!DESKTOP) {
 		return (
-			<>
-				<p className="settings-lead">In a browser, the local connector on this computer approves targets and receives the login
-					with each request. Saved logins, editing and connection tests are part of the Windows application.</p>
+			<Card title="Local connector" description="In a browser, the local connector on this computer approves targets and receives the login
+				with each request. Saved logins, editing and connection tests are part of the Windows application.">
 				<ConnectorPanel />
-			</>
+			</Card>
 		);
 	}
 	return <DesktopConnections confirm={confirm} guard={guard} />;
@@ -141,15 +142,15 @@ function DesktopConnections({ confirm, guard }: { confirm: Confirm; guard: React
 	}
 
 	return (
-		<>
-			<p className="settings-lead">Company MySQL servers this computer may connect to. Every connection uses verified TLS.
-				Adding, moving or removing one is approved in a Windows box. These profiles stay on this computer and are not shared.</p>
-			{!data.settingsReadable && <p className="warning-line" role="alert">{CONNECTOR_ERROR_MESSAGES.profiles_unreadable}</p>}
-			<div className="row">
-				<button type="button" className="btn btn-primary" onClick={() => void open({ existing: null, start: { ...emptyForm(), trust: 'system' } })}>Add connection</button>
-				{data.connections.some(c => c.default) && <button type="button" className="btn btn-quiet" disabled={busy !== null}
+		<Card title={'Connections (' + data.connections.length + ')'}
+			description="Every connection uses verified TLS. Adding, moving or removing one is approved in a Windows box. Connections stay on this computer and are not shared."
+			actions={<>
+				{data.connections.some(c => c.default) && <button type="button" className="btn btn-secondary" disabled={busy !== null}
 					onClick={() => makeDefault('')}>Start reviews on Local</button>}
-			</div>
+				<button type="button" className="btn btn-primary" onClick={() => void open({ existing: null, start: { ...emptyForm(), trust: 'system' } })}>Add connection</button>
+			</>}>
+			{!data.profilesReadable && <p className="warning-line" role="alert">{CONNECTOR_ERROR_MESSAGES.connection_profiles_unavailable}</p>}
+			{!data.settingsReadable && <p className="warning-line" role="alert">{CONNECTOR_ERROR_MESSAGES.profiles_unreadable}</p>}
 			<StatusLine value={message} />
 			{data.connections.length === 0 && (
 				<div className="empty-state">
@@ -183,7 +184,9 @@ function DesktopConnections({ confirm, guard }: { confirm: Confirm; guard: React
 								<button type="button" className="btn btn-secondary btn-sm" disabled={!approved || inUse}
 									onClick={() => { actions.selectTarget(c.target_id); setMessage(status('Reviews now use ' + targetName(c) + '.', 'success')); }}>Use</button>
 								<button type="button" className="btn btn-secondary btn-sm" disabled={!approved || busy !== null} aria-busy={working}
-									onClick={() => c.saved_login === 'saved' ? test(c, { username: '', password: '', saved: true }) : setTesting(testing === c.target_id ? null : c.target_id)}>Test</button>
+									onClick={() => c.saved_login === 'saved' ? test(c, { username: '', password: '', saved: true })
+										: !needsPassword(c) ? test(c, { username: loginName(c), password: '' })
+											: setTesting(testing === c.target_id ? null : c.target_id)}>Test</button>
 								{moved && <button type="button" className="btn btn-secondary btn-sm" disabled={busy !== null || s.requestBusy}
 									onClick={() => void reapprove(c)}>Approve new addresses</button>}
 								<button type="button" className="btn btn-quiet btn-sm" onClick={() => void open({ existing: c, start: formOf(c) })}>Edit</button>
@@ -192,7 +195,9 @@ function DesktopConnections({ confirm, guard }: { confirm: Confirm; guard: React
 								<button type="button" className="btn btn-quiet btn-sm" disabled={busy !== null || s.requestBusy}
 									aria-label={'Remove ' + targetName(c)} onClick={() => void remove(c)}>Remove</button>
 							</div>
-							{testing === c.target_id && <TestLogin username={c.username} onCancel={() => setTesting(null)} onTest={login => test(c, login)} />}
+							{testing === c.target_id && <TestLogin username={loginName(c)} onCancel={() => setTesting(null)} onTest={login => test(c, login)} />}
+							{approved && data.profilesReadable && <AccessProfiles connection={c} token={token} confirm={confirm}
+								onDone={async text => { setMessage(text); await reload(); }} />}
 							<details className="connection-details">
 								<summary>Details and last test</summary>
 								<dl className="facts">
@@ -214,7 +219,7 @@ function DesktopConnections({ confirm, guard }: { confirm: Confirm; guard: React
 					);
 				})}
 			</ul>
-		</>
+		</Card>
 	);
 }
 
@@ -389,7 +394,8 @@ function Form({ editing, data, confirm, guard, onClose, onDone }: {
 			</fieldset>
 			<fieldset disabled={saving}>
 				<legend>Login</legend>
-				<p className="hint-text">Use an account with only the privileges reviews need (see the documentation). Authentication is by MySQL password.</p>
+				<p className="hint-text">Use an account with only the privileges reviews need (see the documentation). This is the direct,
+					MySQL password login. SSH tunnels, AWS IAM, Microsoft Entra and client certificates are added as connection profiles after saving.</p>
 				<div className="fields">
 					<label className="field"><span>Username</span>
 						<input value={form.username} maxLength={128} autoComplete="off" spellCheck={false} {...field('username')} onChange={e => set({ username: e.target.value })} />{problem('username')}</label>
@@ -422,10 +428,10 @@ function Form({ editing, data, confirm, guard, onClose, onDone }: {
 					</div>
 				</fieldset>
 			</details>
-			<div className="row">
-				<button type="submit" className="btn btn-primary" disabled={saving} aria-busy={saving}>Save</button>
-				<button type="button" className="btn btn-quiet" disabled={saving} onClick={() => void cancel()}>Cancel</button>
+			<div className="row form-actions">
 				<StatusLine value={message} />
+				<button type="button" className="btn btn-quiet" disabled={saving} onClick={() => void cancel()}>Cancel</button>
+				<button type="submit" className="btn btn-primary" disabled={saving} aria-busy={saving}>Save</button>
 			</div>
 		</form>
 	);

@@ -139,6 +139,12 @@ Note: company-infrastructure end-to-end use (real company MySQL, VPN, company
 TLS) has not yet been verified for this release.
 
 
+THIRD PARTY LICENCE
+-------------------
+SSH support uses Paramiko (LGPL-2.1). Its licence is inside the app bundle and its
+source is at https://github.com/paramiko/paramiko.
+
+
 TROUBLESHOOTING
 ---------------
 - "port ... already in use": the validator is already running (close its page

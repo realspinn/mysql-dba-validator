@@ -1,25 +1,26 @@
-import { BrandMark, Icon, type ICONS } from '../shared/Icon';
+import { BrandMark, Icon } from '../shared/Icon';
+import { FeatureIcon } from '../shared/FeatureIcon';
 import { appVersion } from '../shared/appInfo';
 import { snowHint, type SeasonState } from '../shared/season';
 import { prefersDark, THEME_CHOICES, type ThemeChoice } from '../shared/theme';
 
 export type View = 'dashboard' | 'review' | 'map' | 'history' | 'performance' | 'locks' | 'settings';
 
-type Item = { id: View; label: string; icon: keyof typeof ICONS };
+type Item = { id: View; label: string };
 
 export const NAV: { group: string; items: Item[] }[] = [
-	{ group: '', items: [{ id: 'dashboard', label: 'Dashboard', icon: 'dashboard' }] },
+	{ group: '', items: [{ id: 'dashboard', label: 'Dashboard' }] },
 	{ group: 'Review', items: [
-		{ id: 'review', label: 'SQL review', icon: 'review' },
-		{ id: 'map', label: 'Consequence map', icon: 'map' },
-		{ id: 'history', label: 'History', icon: 'history' },
+		{ id: 'review', label: 'SQL review' },
+		{ id: 'map', label: 'Consequence map' },
+		{ id: 'history', label: 'History' },
 	] },
 	{ group: 'Database diagnostics', items: [
-		{ id: 'performance', label: 'Observed performance', icon: 'performance' },
-		{ id: 'locks', label: 'Lock diagnostics', icon: 'locks' },
+		{ id: 'performance', label: 'Observed performance' },
+		{ id: 'locks', label: 'Lock diagnostics' },
 	] },
 ];
-const SETTINGS: Item = { id: 'settings', label: 'Settings', icon: 'settings' };
+const SETTINGS: Item = { id: 'settings', label: 'Settings' };
 
 interface Props {
 	open: boolean; // the narrow-screen menu
@@ -36,9 +37,9 @@ interface Props {
 }
 
 export function Sidebar({ open, views, view, onView, theme, onTheme, ambient, onAmbient, season, onSnow, onCheckUpdates }: Props) {
-	const item = ({ id, label, icon }: Item) => (
+	const item = ({ id, label }: Item) => (
 		<button key={id} type="button" className="nav-item" aria-current={view === id ? 'page' : undefined} onClick={() => onView(id)}>
-			<Icon name={icon} />{label}
+			<FeatureIcon name={id} />{label}
 		</button>
 	);
 	return (

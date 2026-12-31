@@ -6,6 +6,9 @@ import type { TestResult } from '../../api/connector';
 export const STAGE_NAMES: Record<string, string> = {
 	dns: 'DNS lookup matches the approved addresses',
 	trust: 'Trusted certificates loaded',
+	token: 'Sign-in token from the cloud tool',
+	ssh_host: 'SSH server reached and its host key matches',
+	ssh_auth: 'SSH sign-in',
 	tcp: 'TCP connection',
 	handshake: 'MySQL server handshake',
 	tls: 'TLS and certificate verification',

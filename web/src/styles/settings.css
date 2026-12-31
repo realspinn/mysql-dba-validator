@@ -1,28 +1,52 @@
-/* Settings: a category list beside one panel of related controls. */
-.settings-layout { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 16px; align-items: start; max-width: 1040px; }
-.settings-nav { display: grid; gap: 2px; padding: 6px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--panel); }
-.settings-nav button {
-	padding: 6px 10px;
-	border: 0;
-	border-radius: var(--r-md);
-	background: transparent;
-	color: var(--text-2);
-	font: 550 13.5px var(--font);
-	text-align: left;
-	cursor: pointer;
-}
-.settings-nav button:hover { background: var(--row-on); color: var(--text); }
-.settings-nav button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.settings-nav button[aria-current] { background: var(--row-on); color: var(--text); font-weight: 650; }
+/* Settings, laid out as a cloud console does it: a side navigation, then a page header
+   and titled containers. Colours, radii and type are the application's own. */
+.settings-layout { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 28px; align-items: start; max-width: 1120px; }
+.settings-nav { display: grid; gap: 2px; padding-right: 16px; border-right: 1px solid var(--line); align-self: stretch; align-content: start; }
+.settings-nav p { display: flex; gap: 10px; align-items: center; margin: 0 0 8px; padding: 0 10px 12px; border-bottom: 1px solid var(--line); font: 700 17px/1.3 var(--font-display); }
+.settings-nav button { padding: 6px 10px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text-2); font: 500 13.5px var(--font); text-align: left; cursor: pointer; }
+.settings-nav button:hover { color: var(--accent-text); }
+.settings-nav button:focus-visible, .breadcrumbs button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.settings-nav button[aria-current] { color: var(--accent-text); font-weight: 700; }
 
-.settings-panel { display: grid; gap: 16px; justify-items: start; min-width: 0; padding: 16px 20px 20px; }
-.settings-panel > h2 { justify-self: stretch; margin: 0 -20px; padding: 0 20px 12px; border-bottom: 1px solid var(--line); font: 650 14px/1.3 var(--font); }
-.settings-panel > :is(.settings-group, .connections, .connection-form, .empty-state, details.subpanel, .facts, .settings-lead) { justify-self: stretch; }
-.settings-panel > .field { width: min(320px, 100%); }
+.settings-main { display: grid; gap: 16px; min-width: 0; }
+.breadcrumbs { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12.5px; color: var(--text-3); }
+.breadcrumbs button { padding: 0; border: 0; background: none; color: var(--accent-text); font: inherit; cursor: pointer; }
+.settings-head h1 { margin: 0; font: 700 24px/1.25 var(--font-display); }
+.settings-head p { margin: 4px 0 0; color: var(--text-2); }
+.settings-panel { display: grid; gap: 16px; min-width: 0; }
 .settings-panel p { margin: 0; max-width: 72ch; }
 .settings-lead { color: var(--text-2); }
-.settings-group { display: grid; gap: 8px; justify-items: start; min-width: 0; padding-top: 16px; border-top: 1px solid var(--line); }
-.settings-group h3, .connection-form h3, .empty-state h3 { margin: 0; font-size: 14px; }
+
+.card { min-width: 0; border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: var(--panel); box-shadow: var(--shadow); }
+.card-head { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: flex-start; justify-content: space-between; padding: 14px 20px; }
+.card-head h2 { margin: 0; font: 700 16px/1.35 var(--font-display); }
+.card-head p { margin-top: 2px; color: var(--text-3); font-size: 12.5px; }
+.card-head > div:first-child { flex: 1 1 260px; min-width: 0; }
+.card-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.card-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; justify-items: start; min-width: 0; padding: 16px 20px 20px; border-top: 1px solid var(--line); }
+.card-body > :is(.connections, .connection-form, .empty-state, details.subpanel, .facts, .table-scroll, .report, .theme-tiles) { justify-self: stretch; }
+.card-body > .field { width: min(320px, 100%); }
+.empty-state h3, .connection-form h3 { margin: 0; font-size: 15px; }
+
+/* On/off choices are switches; they stay checkboxes underneath. */
+.cmap-check input[role="switch"], .settings .check input[role="switch"] { appearance: none; position: relative; width: 34px; height: 20px; min-height: 0; margin: 0; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--btn-2-hover); cursor: pointer; transition: background var(--fast) var(--ease); }
+.cmap-check input[role="switch"]::after, .settings .check input[role="switch"]::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--text-2); transition: translate var(--fast) var(--ease); }
+.cmap-check input[role="switch"]:checked, .settings .check input[role="switch"]:checked { border-color: var(--btn-bottom); background: var(--btn-bottom); }
+.cmap-check input[role="switch"]:checked::after, .settings .check input[role="switch"]:checked::after { translate: 14px 0; background: #fff; }
+
+.theme-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.theme-tile { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: var(--r-md); cursor: pointer; }
+.theme-tile:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.theme-tile input { width: 16px; height: 16px; flex: none; margin: 2px 0 0; accent-color: var(--accent); box-shadow: none; }
+.theme-tile small { display: block; color: var(--text-3); font-size: 12.5px; }
+
+/* Each part of a form is its own container, with the actions under the last one. */
+.settings .connection-form fieldset { display: block; padding: 16px 20px 18px; border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: var(--panel); }
+.settings .connection-form fieldset > legend { float: left; width: 100%; margin: 0 -20px 14px; padding: 0 20px 10px; box-sizing: content-box; border-bottom: 1px solid var(--line); font: 700 15px/1.35 var(--font-display); }
+.settings .connection-form fieldset > legend.visually-hidden { float: none; width: 1px; }
+.settings .connection-form fieldset > legend + * { clear: both; }
+.settings .connection-form fieldset > * + *:not(legend) { margin-top: 10px; }
+.form-actions { justify-content: flex-end; }
 .table-scroll { max-width: 100%; max-height: 260px; overflow: auto; }
 
 .check { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
@@ -31,9 +55,10 @@
 .check small { display: block; color: var(--text-3); font-size: 12.5px; }
 fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 legend { padding: 0; margin-bottom: 8px; font-size: 13px; font-weight: 650; }
-.choices { display: grid; gap: 8px; }
 
 .connections { list-style: none; margin: 0; padding: 0; }
+.card-body .connections > li:first-child { padding-top: 0; border-top: 0; }
+.card-body > .status-line:empty { display: none; }
 .connections > li { display: grid; gap: 10px; padding: 14px 0; border-top: 1px solid var(--line); min-width: 0; }
 .connection-name { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .connection-name h3 { margin: 0; font-size: 14.5px; overflow-wrap: anywhere; }
@@ -46,9 +71,11 @@ legend { padding: 0; margin-bottom: 8px; font-size: 13px; font-weight: 650; }
 .empty-state { display: grid; gap: 6px; padding: 18px; border: 1px dashed var(--line-strong); border-radius: var(--r-md); }
 
 .facts { display: grid; gap: 4px; margin: 0; }
-.facts > div { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 10px; }
-.facts dt { color: var(--text-3); }
-.facts dd { margin: 0; overflow-wrap: anywhere; }
+dl.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px 20px; max-width: none; margin: 0; padding: 0; }
+dl.facts > div { min-width: 0; padding-left: 14px; border-left: 1px solid var(--line-strong); }
+dl.facts > div:first-child { padding-left: 0; border-left: 0; }
+dl.facts dt { color: var(--text-2); font-size: 12.5px; font-weight: 700; }
+dl.facts dd { margin: 2px 0 0; overflow-wrap: anywhere; }
 .links { margin: 0; padding-left: 18px; }
 
 .test-report ol { margin: 8px 0; padding: 0; max-width: 460px; list-style: none; }
@@ -74,10 +101,15 @@ dialog.confirm p { margin: 0 0 16px; color: var(--text-2); }
 dialog.confirm .row { justify-content: flex-end; }
 
 @media (max-width: 1100px) {
-	.settings-layout { grid-template-columns: minmax(0, 1fr); }
-	.settings-nav { display: flex; flex-wrap: wrap; gap: 4px; }
+	.settings-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+	.settings-nav { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 0 8px; border-right: 0; border-bottom: 1px solid var(--line); }
+	.settings-nav p { display: none; }
 }
 @media (max-width: 520px) {
-	.settings-panel { padding: 16px; }
-	.test-login, .facts > div { grid-template-columns: minmax(0, 1fr); }
+	.card-head, .card-body { padding-inline: 14px; }
+	.test-login { grid-template-columns: minmax(0, 1fr); }
+	dl.facts > div { padding-left: 0; border-left: 0; }
 }
+.access-list { list-style: none; margin: 0; padding: 0; }
+.access-list > li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
+.access-list > li > div:first-child { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }

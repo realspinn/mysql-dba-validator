@@ -58,6 +58,8 @@ The program folder is never written to. Per-user data lives in:
     %LOCALAPPDATA%\MySQLDBAValidator\
         connector-targets.json   approved company targets (no credentials)
         company-profiles.json    other connection settings (no passwords)
+        connector-targets.access.json
+                                 connection profiles (no passwords or keys)
         trust\                   CA bundle files added from the page
         logs\desktop.log         the application's log, replaced on each start
         logs\backend.log         the Console edition's log, replaced on each start
@@ -125,6 +127,16 @@ saved password is deleted. A password is saved only if you ask for it, in
 Windows Credential Manager. Other programs running as your Windows user can
 read it. Uninstalling keeps saved passwords: remove the connections first.
 Your network or VPN must already reach the server.
+
+To reach a server through an SSH bastion, or to sign in with AWS IAM,
+Microsoft Entra or a client certificate, open Connection profiles under the
+saved connection, add a profile and choose Use. AWS IAM and Microsoft Entra
+need the AWS or Azure command line tool and have not been tested against a real
+cloud database. SSH passwords and key passphrases are forgotten when the
+application closes.
+
+SSH support uses Paramiko (LGPL-2.1). Its licence is in the _internal folder
+and its source is at https://github.com/paramiko/paramiko.
 
 A CA bundle must be PEM text ("-----BEGIN CERTIFICATE-----" blocks, CA
 certificates only, no private key, up to 256 KiB). A binary (DER) certificate
