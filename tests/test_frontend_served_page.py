@@ -9,6 +9,7 @@ Static checks on the TypeScript source and the built bundle. They guard against:
 - messages built from response text instead of fixed text for stable codes.
 """
 
+import json
 import re
 import subprocess
 import sys
@@ -134,7 +135,13 @@ def test_connector_client_is_the_only_route_to_company_targets():
     assert CONNECTOR.count("requestJson(") == 1 and CONNECTOR.count("fetch(") == 0
     # Nothing else in the page talks to the connector.
     for name, text in source_files().items():
-        if name != "api/connector.ts":
+        if name == "home/appScreens.ts":
+            # The text of captured screens, exempt only while it is comments and data: no code.
+            data = "\n".join(line for line in text.splitlines()
+                             if not line.startswith("//") and not re.fullmatch(r"export const SOURCE = '\w+';", line)).strip()
+            assert data.startswith("export const SCREENS = ") and data.endswith(";"), name
+            json.loads(data[len("export const SCREENS = "):-1])
+        elif name != "api/connector.ts":
             assert "8765" not in text, name
 
 
