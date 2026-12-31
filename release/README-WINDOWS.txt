@@ -69,7 +69,7 @@ only. A saved company connection keeps its username in company-profiles.json.
 Its password is kept only if you choose to save it, in Windows Credential
 Manager. Passwords are never written to these files or the logs.
 
-Update notice: once per start, the web app asks GitHub
+Update notice: once per start, the app asks GitHub
 (api.github.com) for the latest official release, and the page shows a
 dismissible notice with a link to its release notes when it is newer. GitHub
 sees your IP address and the installed version; no SQL, login or connection

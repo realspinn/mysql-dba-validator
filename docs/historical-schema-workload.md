@@ -17,13 +17,13 @@ uses the target, login and database chosen in the SQL review connection settings
 **Load historical workload** reads one snapshot, and **Refresh snapshot** reads
 again; nothing is read until you choose one of them. The table shows the families
 ranked by total recorded time; selecting a family shows every value for it. The
-public online demo has no such view.
+static-only mode has no such view.
 
 ## Routes
 
 | Mode | Route | Request body |
 | --- | --- | --- |
-| Local Mode (web app) | `POST /api/diagnostics/observed-performance` | `host` (loopback only, port 3306), `port`, `username`, `password`, `database` |
+| Local Mode | `POST /api/diagnostics/observed-performance` | `host` (loopback only, port 3306), `port`, `username`, `password`, `database` |
 | Company Mode (connector) | `POST /company/targets/{target_id}/observed-performance` | `username`, `password`, `database` (a database discovered for this target and login) |
 
 Neither route accepts SQL, a query or any other field: an unknown field is
@@ -36,7 +36,7 @@ refused before any connection. Both routes use the same checks as validation:
   and verified TLS.
 
 Both then require a session MySQL confirms as read-only before anything is read.
-The public online demo does not serve either route.
+The static-only mode does not serve either route.
 
 ## What it reads
 

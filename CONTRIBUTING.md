@@ -37,15 +37,15 @@ on a real Mac; that has not been done yet (see VERIFICATION.md). The commands
 below are PowerShell, run from the repository root.
 
 ```powershell
-python -m venv .venv
+py -3.14 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 ```
 
-On macOS or Linux (bash or zsh), activate with `source .venv/bin/activate`
-instead; in Windows `cmd.exe`, use `.venv\Scripts\activate.bat`.
+On macOS or Linux (bash or zsh), create it with `python3.14 -m venv .venv` and
+activate with `source .venv/bin/activate`; in Windows `cmd.exe`, use `.venv\Scripts\activate.bat`.
 
-`requirements.txt` includes the test dependencies. Run the web app and, if you
+`requirements.txt` includes the test dependencies. Run the app and, if you
 are working on the remote/company workflow, the connector in a second terminal:
 
 ```powershell
@@ -149,7 +149,7 @@ Open an issue to discuss the design before you write code for any of these:
   facts count as evidence.
 - Confidence, analysis mode and evidence statuses: what the result claims to
   know.
-- Frontend code that builds requests, picks the web app or the connector, or
+- Frontend code that builds requests, picks the app or the connector, or
   uses browser storage.
 - Packaging and release: `release/`, the PyInstaller spec, the artifact audit,
   the smoke test, `.github/workflows/`, and dependency versions, because

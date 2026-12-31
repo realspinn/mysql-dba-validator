@@ -55,13 +55,13 @@ The app is never written to. Per-user data lives in:
     ~/.local/state/MySQLDBAValidator/
         connector-targets.json   approved company targets (no credentials)
         trust/                   CA bundle files added from the page
-        logs/backend.log         web app log, replaced on each start
+        logs/backend.log         app log, replaced on each start
 
 (or $XDG_STATE_HOME/MySQLDBAValidator/ if XDG_STATE_HOME is set). MySQL
 usernames and passwords typed into the page are used for that request only.
 They are not written to disk, the target registry, the logs or browser storage.
 
-Update notice: once per start, the web app asks GitHub (api.github.com) for
+Update notice: once per start, the app asks GitHub (api.github.com) for
 the latest official release, and the page shows a dismissible notice with a
 link to its release notes when it is newer. GitHub sees your IP address and
 the installed version; no SQL, login or connection details are sent, and
@@ -166,4 +166,4 @@ TROUBLESHOOTING
   old name has no valid form, another DNS name or alias that resolves to the
   same server, if your DNS provides one. Otherwise the file is damaged: move
   or fix it.
-- The web app did not start: read ~/.local/state/MySQLDBAValidator/logs/backend.log.
+- The local app did not start: read ~/.local/state/MySQLDBAValidator/logs/backend.log.

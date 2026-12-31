@@ -105,7 +105,7 @@ POST /api/validate (local)                      POST /company/targets/{id}/valid
 ```
 
 Both paths share `build_statement_result()` and `batch_result()`
-(`backend/validation_results.py`, which does not import the web app), so equal
+(`backend/validation_results.py`, which does not import the app), so equal
 evidence yields equal results; `tests/test_connector_remote_evidence.py`
 asserts byte-equal responses for nine scenarios.
 

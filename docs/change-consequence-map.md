@@ -74,7 +74,7 @@ views, 10 seconds. Reaching a limit is reported as a gap.
   must have been discovered. The same session, approval, DNS, IP, TLS and read only
   gates as validation apply.
 
-The online demo does not serve either.
+The static-only mode does not serve either.
 
 ## Tested on
 
