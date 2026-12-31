@@ -6,7 +6,7 @@ MySQL DBA Validator helps DBAs review MySQL SQL from tickets before it is run. P
 
 It supports DBA judgement; it does **not** guarantee that SQL is safe.
 
-**Current release: [v0.17.0](https://github.com/realspinn/mysql-dba-validator/releases/tag/v0.17.0)** · Pre-1.0 · A desktop application for Windows x64. There is no hosted or web version: install the app or run it from source.
+**Current release: [v0.17.0](https://github.com/realspinn/mysql-dba-validator/releases/tag/v0.17.0)** · Pre-1.0 · A standalone desktop application for Windows x64, not a web app.
 
 ![The SQL review screen: a status band reading overall risk CRITICAL 100/100 with confidence LIMITED, above the SQL editor holding four made-up statements, a row of what was checked and the top finding, with the database evidence settings on the right](docs/images/validator-sql-review.png)
 
@@ -112,7 +112,7 @@ Without a database login, analysis is based on SQL text only. Optional database 
 | [Security policy](SECURITY.md) | Security boundaries and private vulnerability reporting |
 | [Verification](VERIFICATION.md) | What has and has not been tested |
 | [Company connector](connector/README.md) | Company-target rules, and the separate console used when running from source |
-| [Static-only mode](docs/public-demo.md) | The restricted mode (`MDV_PUBLIC_DEMO=1`), which is not hosted anywhere |
+| [Website](docs/public-demo.md) | The homepage, the static-only mode (`MDV_PUBLIC_DEMO=1`) and their deployment |
 | [Contributing](CONTRIBUTING.md) | Development setup, tests and pull requests |
 | [Releasing](RELEASING.md) | Maintainer release procedure |
 | [GitHub Releases](https://github.com/realspinn/mysql-dba-validator/releases) | Downloads, release notes and checksums |

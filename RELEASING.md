@@ -208,7 +208,8 @@ MySQL server. Releases are still built only by the tag workflows below.
 ## Publish
 
 1. Update `APP_VERSION`, then run the tests, build and smoke test. The same
-   change moves the README's current release to the new version. The release
+   change moves the README's current release to the new version. The website needs no
+   change: its download menu follows the release marked **Latest**. The release
    notes also thank the latest outside contributor by their GitHub name.
 2. Tag and push the version, for example `git tag v0.2.0` then
    `git push origin v0.2.0`.

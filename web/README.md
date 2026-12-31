@@ -6,7 +6,7 @@ in `frontend/app/`:
 | Page | Entry | Built | Served at |
 | --- | --- | --- | --- |
 | The validator (dashboard, SQL review, consequence map, history, observed performance, lock diagnostics, settings) | `index.html` → `src/app/main.tsx` (React) | `frontend/app/index.html` | `/`, and `/demo` |
-| The homepage (static-only mode, or `MDV_HOMEPAGE_PREVIEW=1`; not hosted) | `home.html` → `src/home/home.ts` (no framework) | `frontend/app/home.html` | `/` in static-only mode |
+| The homepage (static-only mode, or `MDV_HOMEPAGE_PREVIEW=1`) | `home.html` → `src/home/home.ts` (no framework) | `frontend/app/home.html` | `/` in static-only mode |
 
 Their scripts and stylesheets are hashed files in `frontend/app/assets/`
 (`/static/app/assets/`). Images that are not part of the build (favicon, homepage

@@ -203,7 +203,7 @@ How the components and request flows fit together is described in
   against that.
 - There is no user authentication. The tool is for a single user on their own
   machine, or a trusted self-hosted setup. It is not an internet-facing
-  service, and none is hosted. The static-only mode (`MDV_PUBLIC_DEMO=1`) is
+  service, except in the static-only mode (`MDV_PUBLIC_DEMO=1`), which is
   different: the server refuses every database and connector operation; see
   [docs/public-demo.md](docs/public-demo.md).
 - Local evidence runs with the privileges of the login you enter, so prefer

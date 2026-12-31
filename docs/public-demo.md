@@ -1,11 +1,31 @@
-# Static-only mode
+# Public website and hosted online demo
 
-This project has no hosted website or web app. People use the Windows desktop
-application or run it from source (see the [README](../README.md#run-from-source)).
+| What | Where | Address |
+|---|---|---|
+| The product homepage (`/`) and the online demo (`/demo`) | One Render web service (Free) | Address in the Render dashboard |
+| Desktop downloads | GitHub Releases | `releases/latest` |
 
-The code still has a restricted mode, `MDV_PUBLIC_DEMO=1`, which serves a homepage at
-`/` and the validator at `/demo` for static analysis of SQL text only. It is not
-deployed anywhere. The downloaded application never sets it.
+## Public website
+
+The homepage is `web/home.html` with `web/src/home/`, built into `frontend/app/` by
+`npm run build` in `web/` and committed. The server that runs the demo serves it at `/`,
+so there is no separate website build or host: publishing the website is deploying the
+Render service (see below). Built files with a content hash in their name are served
+with a one-year `Cache-Control`. The page's canonical and social-preview addresses are
+in `web/home.html`; change them there if the site moves.
+
+Below 900px (`56.25em`) the homepage shows a capture taken at phone width
+(`validator-phone-*.webp`) and a crop of the consequence map
+(`consequence-map-phone.webp`) instead of the desktop screenshots. The map crop was cut from the previous interface's wider screenshot and still needs retaking
+(it needs the sample database). When the interface
+changes, retake them together with the desktop ones: the dashboard at 400px wide and 2x
+scale, cropped from the risk card to the highest-risk note.
+
+## Hosted online demo
+
+`MDV_PUBLIC_DEMO=1` runs the server as the public online demo: the homepage at `/` and
+the validator at `/demo`, for static analysis of SQL text only. The downloaded
+application never sets it and is unchanged.
 
 ## What the server enforces
 
@@ -40,16 +60,88 @@ On Render (which sets `RENDER=true` in every service) it also refuses to start u
 
 `MDV_HOMEPAGE_PREVIEW=1` is different: a local routing preview with none of the above.
 
+## Download links and releases
+
+The homepage's download menu opens GitHub's
+`https://github.com/realspinn/mysql-dba-validator/releases/latest`, which GitHub
+redirects to the release marked **Latest** (never a draft or, unless marked Latest by
+hand, a prerelease). Publishing a desktop release therefore updates where visitors go
+without redeploying the demo. The menu opens the release page rather than a file
+because the asset names include the version.
+
+Publishing a release does not redeploy the demo itself; it keeps running the commit
+last deployed. A change to the demo's code still needs CI and a manual deploy of the
+verified commit. The desktop app's update check reads GitHub's release API on the
+user's machine; the Windows app then downloads the release file itself, and on macOS the
+browser does. Neither uses these links.
+
 ## SQL privacy
 
-In this mode, submitted SQL is sent to the server and analysed in memory. The application does
+Submitted SQL is sent to the hosted server and analysed in memory. The application does
 not store it, log it or send it anywhere else. The server's access log records the
-method, path and status of each request, not bodies. A hosting provider's or proxy's
-own logging is outside the application's control.
+method, path and status of each request, not bodies. The hosting provider's own
+request logging and retention are outside the application's control and are not
+covered by this statement.
+
+## Render (Free)
+
+`render.yaml` describes one Python web service on the Free plan with auto-deploy off.
+Creating it requires connecting the repository in the Render Dashboard; nothing in this
+repository does that. If it is used as a Blueprint, also turn off **Auto Sync** in the
+Blueprint's settings: auto-sync is on by default and applies `render.yaml` changes on
+every push, independently of `autoDeployTrigger`.
+
+| Setting | Value |
+|---|---|
+| Build command | `pip install -r requirements.txt` |
+| Start command | `uvicorn backend.main:app --host 0.0.0.0 --port $PORT --workers 1` |
+| Health check path | `/api/health` |
+| `MDV_PUBLIC_DEMO` | `1` |
+| `MDV_ALLOWED_HOSTS` | the service's host name, such as `<name>.onrender.com`, plus any custom domain (comma-separated) |
+| `PYTHON_VERSION` | `3.14.8` |
+| `MDV_TRUSTED_PROXY_HOPS` | leave **unset** until the number of proxies that append to `X-Forwarded-For` on this service has been measured. Unset: no per-client limit, only the global limit applies |
+| `MDV_LIMIT_GLOBAL_RATE`, `MDV_LIMIT_GLOBAL_BURST`, `MDV_LIMIT_CLIENT_RATE`, `MDV_LIMIT_CLIENT_BURST` | optional; defaults 1.0, 24, 0.25, 16 (units of 4 KiB of SQL). Bursts below 16 stop the server from starting |
+
+Set no database, connector or cloud credentials. The demo does not use them.
+
+Render's documentation (checked November 2026) states for Free web services: 750
+instance hours per workspace per month; spin-down after 15 minutes without inbound
+traffic and about a minute to start again; a single instance; no persistent disk
+(files are lost on restart or redeploy); outbound bandwidth and build minutes come from
+the workspace allowance, and a Free service is suspended for the rest of the month if
+bandwidth is exceeded without a payment method. Render terminates TLS and redirects HTTP
+to HTTPS. Its health checks send the service's `onrender.com` name, or a verified custom
+domain once there is one, as `Host`: add a custom domain to `MDV_ALLOWED_HOSTS` before
+verifying it, or the health checks get 400 and Render restarts the service. The Free
+instance's CPU and memory were not stated on the pages checked.
+
+## Rollback and emergency stop
+
+- **Stop public access at once:** suspend the service in the Render Dashboard (service
+  settings). Deleting a service that a Blueprint manages is not enough: the next
+  Blueprint sync recreates it. Remove it from `render.yaml` and sync first, then delete it.
+- **Go back to a known-good commit:** Deploys, then Manual Deploy, then "Deploy a
+  specific commit"; or roll back to a previous successful deploy whose build is still
+  retained (Render keeps a plan-dependent number of builds). Choose only a commit that
+  includes the public demo mode (this change or later). An earlier commit runs the full
+  local application, with its connection routes, on the public address.
+- **Fix a configuration mistake:** correct the environment variable and redeploy. A
+  wrong `MDV_PUBLIC_DEMO` value or a missing `MDV_ALLOWED_HOSTS` stops the server from
+  starting, so the previous deploy keeps serving.
+
+If a security problem is found in the live demo, suspend the service first.
 
 ## Not covered
 
-A few expensive requests can keep a server in this mode busy. The concurrency and rate
-limits bound how much work is admitted (see
-[security/RATE_LIMITING_DESIGN.md](security/RATE_LIMITING_DESIGN.md)); they are kept in
-process memory and were measured locally only.
+- A few expensive requests can still keep the demo busy: the worst 64 KiB inputs cost
+  about 3 to 5 CPU seconds on the assessment PC (a slow 4 GB machine), and longer on a
+  small instance (Render's CPU is unmeasured). The concurrency limit stops them piling
+  up and other visitors get a "busy" answer rather than a queue; in local tests under
+  saturating load that answer took several seconds, so it is not instant, and it does
+  not prevent the slowdown. Rate limits (global, and per client only when `MDV_TRUSTED_PROXY_HOPS` is set,
+  see `docs/security/RATE_LIMITING_DESIGN.md`) limit how much work is admitted; they are
+  in process memory, reset on restart and were not measured on Render. Behind Render's
+  proxy every request arrives from the proxy's address, so by default there is no
+  per-client limit.
+- The checks above are tested with the FastAPI test client, direct ASGI calls and a
+  local Uvicorn process. They have not been verified on Render itself.
