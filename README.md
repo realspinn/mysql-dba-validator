@@ -6,7 +6,7 @@ MySQL DBA Validator helps DBAs review MySQL SQL from tickets before it is run. P
 
 It supports DBA judgement; it does **not** guarantee that SQL is safe.
 
-**Current release: [v0.16.0](https://github.com/realspinn/mysql-dba-validator/releases/tag/v0.16.0)** · Pre-1.0 · A desktop application for Windows x64.
+**Current release: [v0.17.0](https://github.com/realspinn/mysql-dba-validator/releases/tag/v0.17.0)** · Pre-1.0 · A desktop application for Windows x64.
 
 ![The SQL review screen: a status band reading overall risk CRITICAL 100/100 with confidence LIMITED, above the SQL editor holding four made-up statements, a row of what was checked and the top finding, with the database evidence settings on the right](docs/images/validator-sql-review.png)
 
@@ -53,7 +53,7 @@ The SQL and data in the screenshots are made up. The review, dashboard and histo
 
 ## Download and run (Windows)
 
-Download `MySQL-DBA-Validator-v0.16.0-windows-x64-setup.exe` from the [latest release](https://github.com/realspinn/mysql-dba-validator/releases/latest). It is the only download.
+Download `MySQL-DBA-Validator-v0.17.0-windows-x64-setup.exe` from the [latest release](https://github.com/realspinn/mysql-dba-validator/releases/latest). It is the only download.
 
 <img src="docs/images/validator-desktop-start.png" width="420" alt="The Windows application's start-up screen: the database mark, the name MySQL DBA Validator and the line Starting the analysis engine">
 
@@ -68,7 +68,7 @@ Download `MySQL-DBA-Validator-v0.16.0-windows-x64-setup.exe` from the [latest re
 1. Check the file (PowerShell) and compare with the SHA-256 in the release notes:
 
    ```powershell
-   Get-FileHash .\MySQL-DBA-Validator-v0.16.0-windows-x64-setup.exe -Algorithm SHA256
+   Get-FileHash .\MySQL-DBA-Validator-v0.17.0-windows-x64-setup.exe -Algorithm SHA256
    ```
 
 2. Run it. The installer is not code-signed, so SmartScreen may warn; do not turn off Windows security features to get past it. It installs for your user only, without administrator rights, into `%LOCALAPPDATA%\Programs\MySQL DBA Validator`, and adds a Start menu shortcut and an optional desktop shortcut. It does not start with Windows or add a service.
