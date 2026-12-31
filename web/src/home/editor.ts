@@ -158,7 +158,7 @@ export function startEditor(host: HTMLElement, motion: Motion): void {
 		yield 4200;
 		yield* visit('Consequence map', filled(review.map));
 		// The map quotes the statement: this one, not the one it was captured from.
-		one('.cmap-summary pre').textContent = sample.sql.replace(/;$/, '');
+		one('.cmap-summary pre, .cmap-sql').textContent = sample.sql.replace(/;$/, '');
 		yield 2000;
 		// Down to the drawn map itself.
 		scrollTo(one('.cmap-views'));
@@ -202,6 +202,17 @@ export function startEditor(host: HTMLElement, motion: Motion): void {
 			last = 0;
 		}
 	};
+	// Reduced motion asked for while this runs: back to the page's own capture, through a
+	// slot, and out again if the setting is lifted.
+	const still = window.matchMedia('(prefers-reduced-motion: reduce)');
+	const capture = document.createElement('slot');
+	still.addEventListener('change', () => {
+		document.documentElement.toggleAttribute('data-live', !still.matches);
+		stage.hidden = still.matches;
+		if (still.matches) root.append(capture); else capture.remove();
+		host.inert = !still.matches;
+		host.toggleAttribute('aria-hidden', !still.matches);
+	});
 	motion.onChange(sync);
 	motion.watch(host, inView => { visible = inView; sync(); });
 }

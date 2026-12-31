@@ -1,16 +1,21 @@
 // Captures the application's screens for the homepage's first picture, into
-// src/home/appScreens.ts. Run it again after the application changes, then build.
+// src/home/appScreens.ts. One command does it all after the application changes:
 //
-//   1. serve the built application in demo mode: MDV_HOMEPAGE_PREVIEW=1 python -m uvicorn backend.main:app --port 8430
-//   2. node scripts/capture-replica.mjs [path to chrome]
+//   npm run capture
+//
+// It builds, serves the application in demo mode, reads its screens with Chrome (set CHROME
+// if it is elsewhere) and builds again. It needs the Python requirements installed.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { BUILD } from '../src/home/sqlSamples.ts';
+import { screensSource } from './screens-source.mjs';
 
-const APP = 'http://127.0.0.1:8430/demo';
-const CHROME = process.argv[2] ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const PORT = 8431;
+const APP = `http://127.0.0.1:${PORT}/demo`;
+const CHROME = process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 
 // zz... words and 999999 stand for a statement's own names and number.
@@ -22,9 +27,16 @@ const CASES = [['join', .1], ['cte', .1], ['exists', .1], ['window', .1], ['upda
 		return { key: kind + (/^(update|delete)$/.test(kind) && sql.includes('\nJOIN') ? ':join' : ''), sql };
 	});
 
+// A port already in use would mean capturing whatever answers there.
+const answers = () => fetch(APP).then(response => response.ok, () => false);
+if (await answers()) throw new Error(`Something is already serving on port ${PORT}; stop it first.`);
+const server = spawn(process.env.PYTHON ?? 'python', ['-m', 'uvicorn', 'backend.main:app', '--host', '127.0.0.1', '--port', String(PORT)],
+	{ cwd: fileURLToPath(new URL('../..', import.meta.url)), env: { ...process.env, MDV_HOMEPAGE_PREVIEW: '1' }, stdio: 'ignore' });
 const profile = mkdtempSync(join(tmpdir(), 'mdv-capture-'));
 const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=9334', '--no-first-run', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
 try {
+	for (let i = 0; i < 100 && !await answers(); i++) await sleep(300);
+	if (!await answers()) throw new Error('The application did not start. Are the Python requirements installed?');
 	let target;
 	for (let i = 0; i < 100 && !target; i++) {
 		await sleep(200);
@@ -99,7 +111,9 @@ try {
 		await run(`document.querySelector('[aria-expanded="false"]:not(.menu-toggle)').click()`);
 		await sleep(400);
 		await run(`[...document.querySelectorAll('button')].find(e => e.textContent.trim() === 'Open consequence map').click()`);
-		await sleep(2500);
+		// Fails the run, writing nothing, if the map never arrives.
+		await until('.cmap-summary, .cmap-sql');
+		await sleep(500);
 		const map = keep(await main());
 		await send('Page.captureScreenshot', { format: 'png' }).then(shot => process.env.SHOTS && writeFileSync(`${process.env.SHOTS}/app-map-${key.replace(':', '-')}.png`, Buffer.from(shot.result.data, 'base64')));
 		await go('Dashboard');
@@ -111,12 +125,14 @@ try {
 	writeFileSync(new URL('../src/home/appScreens.ts', import.meta.url), `// Written by scripts/capture-replica.mjs from the running application (demo mode): the
 // homepage's first picture is built from these and the application's own stylesheets.
 // Each review keeps the SQL it was captured from; tests/test_homepage.py checks its verdict.
+export const SOURCE = '${screensSource()}';
 export const SCREENS = ${JSON.stringify(screens, null, 0)};
 `);
 	console.log('captured', html.length, 'screens');
 	socket.close();
 } finally {
 	chrome.kill();
+	server.kill();
 	await sleep(800);
 	try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch { } // Windows may still hold it; it is in temp.
 }

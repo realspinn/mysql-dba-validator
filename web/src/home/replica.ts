@@ -30,6 +30,8 @@ const OWN = `
 .pointer svg { position: relative; width: 16px; height: 20px; fill: #fff; stroke: #111; stroke-width: 1.2; }
 .pointer::before { content: ""; position: absolute; top: -13px; left: -13px; width: 28px; height: 28px; border: 2px solid var(--accent); border-radius: 50%; opacity: 0; scale: .3; }
 .pointer.press::before { opacity: 1; scale: 1; transition: scale .18s ease-out; }
+/* The application shows its textarea here instead; this picture only has the coloured text. */
+@media (forced-colors: active) { .code pre { visibility: visible; } }
 `;
 
 export const screen = (index: number): string => SCREENS.html[index]!;

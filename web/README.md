@@ -63,10 +63,15 @@ The first picture is the application, rebuilt inside a shadow root (`src/home/re
 from its own stylesheets (`src/styles/`) and from screens captured off the running
 application (`src/home/appScreens.ts`). `src/home/editor.ts` types a generated statement
 (`src/home/sqlSamples.ts`), shows the review the validator gives that kind of statement and
-opens the other screens. It makes no requests. After the application's screens change,
-run `node scripts/capture-replica.mjs` again (the homepage takes the application's stylesheets as
-they are now but its screens as captured); `tests/test_homepage.py` fails if a verdict no longer
-matches, not if a screen only looks different.
+opens the other screens. It makes no requests. The homepage takes the application's stylesheets as they are now but
+its screens as captured, so after changing the application's code run one command and commit
+what it writes:
+
+```sh
+npm run capture
+```
+
+`tests/screens.test.mjs` fails until that is done.
 
 Without script or under reduced motion a screenshot stays instead. There is no pause
 control, so visitors without the reduced motion setting cannot stop the movement

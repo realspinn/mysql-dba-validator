@@ -364,7 +364,7 @@ footer { position: relative; z-index: 1; padding: 57px 0 32px; border-top: 1px s
 .steps li:last-child::after { content: none; }
 .steps .line-icon { z-index: 1; }
 
-@media (prefers-reduced-motion: no-preference) {
+@media screen and (prefers-reduced-motion: no-preference) {
 	.watch { --play: paused; }
 	:root[data-motion="on"] .watch.in-view { --play: running; }
 	.watch .w1 { animation: w1 11s var(--play) infinite; }

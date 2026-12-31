@@ -326,8 +326,12 @@ def test_the_drawn_application_shows_what_the_validator_really_answers():
         assert response.status_code == 200, (key, response.text)
         result = response.json()
         shown = screens["html"][review["review"]]
-        assert result["overall_risk_level"] in shown and result["overall_confidence"] in shown, key
-        assert f'{result["overall_score"]}<' in shown, key
+        verdict = [re.search(pattern, shown)[1] for pattern in (
+            r'<strong class="risk-word">(\w+)</strong>',
+            r'<strong class="confidence [\w-]+">(\w+)</strong>',
+            r'<span class="score mono">(\d+)<small>')]
+        assert verdict == [result["overall_risk_level"], result["overall_confidence"],
+                           str(result["overall_score"])], key
 
 
 def test_the_drawn_application_is_complete_without_script():
