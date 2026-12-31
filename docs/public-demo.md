@@ -2,7 +2,7 @@
 
 | What | Where | Address |
 |---|---|---|
-| The product homepage (`/`) and the online demo (`/demo`) | One Render web service (Free) | `https://mysql-dba-validator-demo.onrender.com` |
+| The product homepage (`/`) and the online demo (`/demo`) | One Render web service (Free) | Address in the Render dashboard |
 | Desktop downloads | GitHub Releases | `releases/latest` |
 
 ## Public website

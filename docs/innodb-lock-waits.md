@@ -24,7 +24,7 @@ nothing is read until you choose one of them. Each row shows:
 - the lock type, and the requested and blocking modes
 
 Changing the target, login or database drops the snapshot. The view offers no
-action on a session. The public online demo has no such view.
+action on a session. The static-only mode has no such view.
 
 **It never acts on what it finds.** It does not run `KILL`, `COMMIT`, `ROLLBACK`,
 `LOCK TABLES` or any other statement that changes a session or data.
@@ -33,7 +33,7 @@ action on a session. The public online demo has no such view.
 
 | Mode | Route | Request body |
 | --- | --- | --- |
-| Local Mode (web app) | `POST /api/diagnostics/lock-waits` | `host` (loopback only, port 3306), `port`, `username`, `password`, `database` |
+| Local Mode | `POST /api/diagnostics/lock-waits` | `host` (loopback only, port 3306), `port`, `username`, `password`, `database` |
 | Company Mode (connector) | `POST /company/targets/{target_id}/lock-waits` | `username`, `password`, `database` (a database discovered for this target and login) |
 
 Neither route accepts SQL, a session ID or any other field: an unknown field is
@@ -46,7 +46,7 @@ refused before any connection. Both routes use the same checks as validation:
   and verified TLS.
 
 Both then require a session MySQL confirms as read-only before anything is read.
-The public online demo does not serve either route.
+The static-only mode does not serve either route.
 
 ## What it reads
 

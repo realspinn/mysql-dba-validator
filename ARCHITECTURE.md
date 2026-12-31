@@ -12,7 +12,7 @@ what has been tested see [VERIFICATION.md](VERIFICATION.md).
 flowchart LR
     subgraph machine["User's machine: everything binds to 127.0.0.1"]
         B["Browser<br/>frontend/app/index.html"]
-        API["Web app<br/>backend.main:app :8420"]
+        API["Local app<br/>backend.main:app :8420"]
         S["Static analysis<br/>parser → analyzer → risk_engine"]
         C["Local connector<br/>connector/ :8765<br/>(inside the desktop engine, or the Console)"]
         R[("Target registry<br/>destinations only")]
@@ -31,18 +31,18 @@ flowchart LR
 
 | Component | Code | Role |
 | --- | --- | --- |
-| Page | `web/` (source), built by Vite into `frontend/app/` (committed) | The validator (React + TypeScript) and the homepage (TypeScript + CSS); see [web/README.md](web/README.md). The server serves the built files; nothing at runtime needs Node. Sends SQL to the web app, or to the connector for company targets. |
-| Web app | `backend/main.py` (FastAPI) | Serves the page and `/api/*` on `127.0.0.1:8420`. Runs static analysis and local evidence. |
+| Page | `web/` (source), built by Vite into `frontend/app/` (committed) | The validator (React + TypeScript) and the homepage (TypeScript + CSS); see [web/README.md](web/README.md). The server serves the built files; nothing at runtime needs Node. Sends SQL to the app, or to the connector for company targets. |
+| Local app | `backend/main.py` (FastAPI) | Serves the page and `/api/*` on `127.0.0.1:8420`. Runs static analysis and local evidence. |
 | Static analysis | `backend/parser.py`, `analyzer.py`, `risk_engine.py`, `evidence.py`, `recommendations.py`, `models.py` | Turns SQL into facts (SQLGlot, MySQL dialect) and applies explicit rules: score, findings, checklist, confidence. Needs no database. |
 | Local evidence | `backend/db.py`, `db_evidence.py`, `metadata.py` | One read-only connection per validation to loopback MySQL, with the login supplied for that validation. |
 | Evidence scoring | `backend/evidence_scoring.py`, `metadata_scoring.py` (M1), `m2_scoring.py` (M2) | Small, bounded adjustments to the static score from collected evidence. |
 | Evidence state | `backend/evidence_state.py` | Builds each statement's `evidence` object from what the collectors returned. Pure result assembly: no database access. |
-| Result construction | `backend/validation_results.py` | Builds each statement's result and the batch result from the static report and collected evidence; shared by the web app and the connector. No FastAPI, settings or database access. |
+| Result construction | `backend/validation_results.py` | Builds each statement's result and the batch result from the static report and collected evidence; shared by the app and the connector. No FastAPI, settings or database access. |
 | Historical schema workload | `backend/observed_performance.py` | Optional diagnostic (the page's Observed performance view): fixed reads of `performance_schema.events_statements_summary_by_digest` for one schema, on the same read-only connection rules as evidence. Separate from validation; never feeds a score. See [docs/historical-schema-workload.md](docs/historical-schema-workload.md). |
 | InnoDB lock waits | `backend/lock_diagnostics.py` | Optional diagnostic (the page's Lock diagnostics view): a snapshot of `performance_schema.data_lock_waits` and `data_locks` for one schema (who waits, who blocks, which table), on the same read-only connection rules as evidence. Never reads key values or SQL text, never acts on a session. See [docs/innodb-lock-waits.md](docs/innodb-lock-waits.md). |
 | Change Consequence Map | `backend/change_operations.py`, `ddl_rules.py`, `dependencies.py`, `consequences.py` | Optional, from a reviewed statement: what the change could affect, the evidence for each point and the gaps. Separate from validation; never feeds a score. See [docs/change-consequence-map.md](docs/change-consequence-map.md). |
 | Local connector | `connector/` (`launcher.py`, `server.py`, `policy.py`, `registry_store.py`), `release/desktop_connector.py` | For operator-approved company targets. In the desktop application it runs inside the engine; the Console and source runs serve it on `127.0.0.1:8765`. See [connector/README.md](connector/README.md). |
-| Windows launcher | `release/launcher.py`, `release/mysql-dba-validator.spec` | Starts the packaged web app (and, in the Console executable, the connector). |
+| Windows launcher | `release/launcher.py`, `release/mysql-dba-validator.spec` | Starts the packaged app (and, in the Console executable, the connector). |
 
 The parser produces facts; it does not decide anything about safety. Safety
 decisions about what may be sent to a database are made in the evidence
@@ -55,7 +55,7 @@ collectors, on the exact text that would be sent.
 2. The backend classifies the target from its host and port. Only loopback
    MySQL on port 3306 is local. The request's deprecated `mode` field does not
    take part in that decision. A remote host is never connected to from here:
-   the web app answers `delegated_to_connector` for an approved company target
+   the app answers `delegated_to_connector` for an approved company target
    and `permission_denied` otherwise, and refuses company credentials.
 3. Every statement is parsed, analysed and scored statically.
 4. If a login and database were supplied, one evidence connection is opened
@@ -115,9 +115,9 @@ apply to both.
    to a keyed fingerprint of the MySQL username. Validation against a database
    requires it to be in that list. This binding is not authorization: MySQL
    still decides what the login may do.
-6. The connector runs the same scoring and result assembly as the web app
+6. The connector runs the same scoring and result assembly as the app
    (`backend.validation_results.build_statement_result` and `batch_result`,
-   which do not import the web app), so local and
+   which do not import the app), so local and
    remote results have the same shape and meaning.
 
 ## What may be sent to a database
@@ -126,7 +126,7 @@ The validator never executes submitted SQL, never runs `EXPLAIN ANALYZE`,
 and has no endpoint that runs user-supplied SQL (`/api/evidence` returns
 `evidence_queries_disabled`). Evidence queries are built by the application.
 
-| | Local evidence (web app) | Remote evidence (connector) |
+| | Local evidence (local app) | Remote evidence (connector) |
 | --- | --- | --- |
 | Connection | One per validation, login from the request | One per operation, login from the request, approved target only, pinned IP, verified TLS |
 | Read-only session | `SET SESSION TRANSACTION READ ONLY`, then `SELECT @@SESSION.transaction_read_only` must return 1, or the connection is closed and no evidence is collected. Read back again on the same cursor before each plan request; if it is no longer 1, nothing is sent, the connection is closed and the rest of the batch gets no evidence | The same, for every company connection |
@@ -141,7 +141,7 @@ and has no endpoint that runs user-supplied SQL (`/api/evidence` returns
 | Change Consequence Map (only when its route is called) | Fixed, bound `information_schema` reads and `SHOW GRANTS` after the read-only state is confirmed, on MySQL 8.0 or 8.4 only. Reaches other schemas for referencing foreign keys and views. Performance Schema reads only when asked. No submitted SQL is sent ([details](docs/change-consequence-map.md)) | The same, only for an approved target and a discovered database |
 
 MySQL error 1792 (read-only transaction) on the local connection is reported,
-never retried. The web app's separate connection-test and database-discovery
+never retried. The local app's separate connection-test and database-discovery
 endpoints accept only a loopback MySQL host: the test only opens and closes a
 connection, and discovery runs a capped `SHOW DATABASES`.
 
@@ -318,7 +318,7 @@ for an empty batch).
   (`mdv-error-history`); neither holds SQL, names, hosts or logins.
 - The SQL, its result and the History list (the last 25 reviews) live in the page's
   memory only; none of them is written to browser storage or to disk.
-- Company logins go only to the connector; the web app refuses them.
+- Company logins go only to the connector; the app refuses them.
 - Besides those two, the page stores only layout and appearance choices, update
   version numbers (a dismissed release, and a release being installed) and the
   two seasonal choices (snowfall off, and the year whose New Year greeting was
@@ -369,7 +369,7 @@ The Windows release is a setup file that installs two executables:
   added, so the page never sees it. The page has no Tauri command or capability.
   A Job Object ends the engine with the window, however the window ends. The
   engine also runs the company connector.
-- `MySQL-DBA-Validator Console.exe` runs the same web app plus the local
+- `MySQL-DBA-Validator Console.exe` runs the same app plus the local
   connector. Its console window is the connector's operator console.
 
 Build, audit and release steps are in [RELEASING.md](RELEASING.md).

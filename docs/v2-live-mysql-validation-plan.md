@@ -87,7 +87,7 @@ accounts, granting global privileges to the test accounts.
 
 ### 3.1 Local Mode (cases 1–5, 7)
 
-1. Start the web app (it opens no database connection until you validate):
+1. Start the app (it opens no database connection until you validate):
    `uvicorn backend.main:app --host 127.0.0.1 --port 8420`.
 2. In the page, **Local** target: Host `127.0.0.1` (Local Mode accepts only a
    loopback host on port 3306), Port `3306`, Username `vt_evidence`, Password
@@ -253,7 +253,7 @@ going on.
   open (`DROP USER` does not close open sessions; it takes effect only when
   they end). Check (b) as the administrator, read-only:
   `SELECT ID, USER, HOST FROM information_schema.PROCESSLIST WHERE USER LIKE 'vt\_%';`
-  must return no rows. Close the web app, the capture helper and every client
+  must return no rows. Close the app, the capture helper and every client
   session first. This check means something only if the inspecting account
   has `PROCESS`: without it, `PROCESSLIST` shows only that account's own
   sessions, so an empty result proves nothing. If the administrator does not
@@ -279,7 +279,7 @@ validator never writes; only cases 3(b) and 4 write, to `audit_log`.
 
 | | |
 | --- | --- |
-| Preconditions | Steps 1–3 done; web app running; observer snapshot taken |
+| Preconditions | Steps 1–3 done; app running; observer snapshot taken |
 | Action | (a) `capture_local_cases.py --case 1` (`SELECT * FROM users WHERE id = 1`); take a snapshot. (b) As `vt_fixture`: `SET SESSION TRANSACTION READ ONLY; SELECT @@SESSION.transaction_read_only; INSERT INTO audit_log (note) VALUES ('ro');` then `CREATE TEMPORARY TABLE tmp (x INT); INSERT INTO tmp VALUES (1); DROP TEMPORARY TABLE tmp;` |
 | Expected | (a) New digests are exactly section 4's V2 list: driver `SET NAMES`, `SET SESSION TRANSACTION READ ONLY`, the read-back counted once, the three metadata queries; no `EXPLAIN` and no `SELECT DATABASE()` digest, and no digest containing the submitted statement. Response: `connection.state` `connected`, `plan.state` `not_collected`, metadata collected, risk LOW, confidence HIGH. (b) Read-back 1; the `audit_log` insert fails with error 1792; the temporary-table insert succeeds (documented exception: read-only transactions do not protect temporary tables, and the read-only setting is not a privilege) |
 | Evidence | Snapshot diff; `case1-01.json`; error numbers from (b) |
@@ -354,7 +354,7 @@ Deferred plan path: not required for V2.
 
 | | |
 | --- | --- |
-| Preconditions | Fixture; web app in a browser |
+| Preconditions | Fixture; app in a browser |
 | Action | `--case 7`; then enter each statement in the page one at a time and capture a screenshot |
 | Expected | As in the table; the page shows the same level and confidence as the JSON; every write's scope line says triggers and foreign-key actions were not checked; no message claims a check that did not run; no `EXPLAIN` digest for any of these, the `SELECT` included, and no digest containing submitted text |
 | Evidence | JSON and screenshots |
@@ -380,7 +380,7 @@ Deferred plan path: not required for V2.
 2. As administrator: [91-verify-cleanup-readonly.sql](v2-live-validation/91-verify-cleanup-readonly.sql);
    every query must return no rows. Cleanup counts as confirmed only on that
    output, not on the cleanup commands succeeding.
-3. Stop the web app and, for Run B, the connector; delete the test registry and,
+3. Stop the app and, for Run B, the connector; delete the test registry and,
    when no longer needed, the test CA and keys.
 4. Left in place by design: in-memory digests (normalised statements, no
    credentials; lost at restart) and binary-log events for the fixture

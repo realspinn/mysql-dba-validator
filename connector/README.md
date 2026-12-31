@@ -318,7 +318,7 @@ route keeps the 4 KiB limit. Limits are enforced with or without a
 
 **Settings > Company Connector** adds, edits, duplicates, removes, tests and
 selects connections. It is part of the Windows application only. The browser and
-Console editions keep the flow described above, and the public demo has none of
+Console editions keep the flow described above, and static-only mode has none of
 it.
 
 There is one saved connection for each host and port. Adding one, removing one,

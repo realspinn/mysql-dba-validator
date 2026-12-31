@@ -6,14 +6,14 @@ in `frontend/app/`:
 | Page | Entry | Built | Served at |
 | --- | --- | --- | --- |
 | The validator (dashboard, SQL review, consequence map, history, observed performance, lock diagnostics, settings) | `index.html` → `src/app/main.tsx` (React) | `frontend/app/index.html` | `/`, and `/demo` |
-| The homepage (online demo only, or `MDV_HOMEPAGE_PREVIEW=1`) | `home.html` → `src/home/home.ts` (no framework) | `frontend/app/home.html` | `/` in the demo |
+| The homepage (static-only mode, or `MDV_HOMEPAGE_PREVIEW=1`) | `home.html` → `src/home/home.ts` (no framework) | `frontend/app/home.html` | `/` in static-only mode |
 
 Their scripts and stylesheets are hashed files in `frontend/app/assets/`
 (`/static/app/assets/`). Images that are not part of the build (favicon, homepage
 screenshots, the fish) stay in `frontend/assets/`.
 
 Because the build is committed, nothing else needs Node: the server, the Python tests,
-the packaged apps and the hosted demo use the files as they are. CI (`ci.yml`, job
+and the packaged apps use the files as they are. CI (`ci.yml`, job
 *Frontend build is current*) rebuilds from this folder and the lockfile and fails if
 the result differs from what is committed.
 
@@ -113,7 +113,7 @@ Rules the tests hold this code to (`tests/test_frontend_*.py`, `test_homepage.py
   known wording only. It never copies the SQL, parser messages, reasons, or table, column,
   index, database, host or login values, and it is offered only for a current result.
   `web/tests` and `tests/test_frontend_copy_summary.py` hold it to that.
-- In the online demo the page offers no connection, diagnostics, heartbeat or update
+- In static-only mode the page offers no connection, diagnostics, heartbeat or update
   check; the server refuses them whatever the page does.
 
 ## Why this stack

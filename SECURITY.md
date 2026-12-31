@@ -20,7 +20,7 @@ How the components and request flows fit together is described in
 [ARCHITECTURE.md](ARCHITECTURE.md). What has and has not been verified is in
 [VERIFICATION.md](VERIFICATION.md).
 
-- The web app (`127.0.0.1:8420`) and the local connector (`127.0.0.1:8765`)
+- The local app (`127.0.0.1:8420`) and the local connector (`127.0.0.1:8765`)
   bind to loopback only.
 - In the Windows application the connector has no port of its own. It runs
   inside the application's engine, which answers only requests carrying a
@@ -30,7 +30,7 @@ How the components and request flows fit together is described in
   host name, the port, the resolved addresses (and those approved before) and
   the certificate trust. The console rules below apply to the Console program
   and to running from source.
-- The web app answers only requests whose `Host` is `127.0.0.1` or
+- The local app answers only requests whose `Host` is `127.0.0.1` or
   `localhost` (plus exact names in `MDV_ALLOWED_HOSTS`, for a self-hosted
   setup); any other `Host` gets HTTP 400 before a route runs. This stops a web
   page whose DNS name is rebound to `127.0.0.1` from using the validation,
@@ -57,23 +57,23 @@ How the components and request flows fit together is described in
   or your `PATH` can see what it sees. TLS verification and read-only evidence
   sessions apply to every profile. See
   [connector/README.md](connector/README.md#connection-profiles).
-- The optional historical schema workload routes (web app and connector) read
+- The optional historical schema workload routes (app and connector) read
   only fixed Performance Schema columns, never `QUERY_SAMPLE_TEXT`, and accept
-  no SQL. The public demo does not serve them. The digest-table privilege they
+  no SQL. The static-only mode does not serve them. The digest-table privilege they
   need is server-wide, so granting it is the DBA's decision; see
   [docs/historical-schema-workload.md](docs/historical-schema-workload.md).
   *(Unreleased.)*
-- The optional InnoDB lock waits routes (web app and connector) read only fixed
+- The optional InnoDB lock waits routes (app and connector) read only fixed
   lock columns, never `LOCK_DATA` (row key values) or SQL text, accept no SQL or
-  session ID, and never kill, commit or roll back anything. The public demo does
+  session ID, and never kill, commit or roll back anything. The static-only mode does
   not serve them. Their privileges show lock waits for every schema, so granting
   them is the DBA's decision; see [docs/innodb-lock-waits.md](docs/innodb-lock-waits.md).
   *(Unreleased.)*
-- The optional consequence map routes (web app and connector) take the SQL only
+- The optional consequence map routes (app and connector) take the SQL only
   to read it; it is never sent to MySQL. They send fixed, bound metadata queries
   on a session confirmed read only, and can list names of foreign keys and views
   in other schemas that the login can see. Stored definitions and grant text are
-  not returned. The public demo does not serve them. See
+  not returned. The static-only mode does not serve them. See
   [docs/change-consequence-map.md](docs/change-consequence-map.md). *(Unreleased.)*
 - In the Console program, the browser can use only connector targets approved at the
   console. The page may request a target, but the request is approved only
@@ -150,7 +150,7 @@ How the components and request flows fit together is described in
   and can be deleted: `%LOCALAPPDATA%\MySQLDBAValidator\logs\backend.log` on
   Windows, `~/.local/state/MySQLDBAValidator/logs/backend.log` on macOS.
 - **Update check and update download (the only requests to the internet).** When the page opens,
-  the web app asks GitHub for the latest official release, at most once per
+  the app asks GitHub for the latest official release, at most once per
   start: one `GET` with no body to
   `https://api.github.com/repos/realspinn/mysql-dba-validator/releases/latest`,
   over TLS with certificate and host-name verification. It sends no SQL,
@@ -188,7 +188,7 @@ How the components and request flows fit together is described in
   `%LOCALAPPDATA%\MySQLDBAValidator\updates\` and are removed once that
   version or a later one runs. The update endpoints (`/api/update-check`,
   `-download`, `-progress`, `-cancel`, `-show`, `-apply`) are checked like the
-  update status and are not served by the public demo. On macOS, and when
+  update status and are not served in static-only mode. On macOS, and when
   running from source, the notice links to the release file and the browser
   downloads it, so Gatekeeper checks it as any download. Setup installs for the
   current user only and never asks for administrator rights.
@@ -196,15 +196,15 @@ How the components and request flows fit together is described in
 ## Known limitations
 
 - End-to-end use against real company infrastructure has not been verified.
-  That includes a hosted HTTPS frontend, company MySQL, VPN/LAN and company TLS.
+  That includes company MySQL, VPN/LAN and company TLS.
 - Software running as the same Windows user can read the connector console
   and change the target registry and trust files, or read the application's
   engine and click its confirmation box. Target approval does not protect
   against that.
 - There is no user authentication. The tool is for a single user on their own
   machine, or a trusted self-hosted setup. It is not an internet-facing
-  service, except in the static-only public demo mode (`MDV_PUBLIC_DEMO=1`),
-  where the server refuses every database and connector operation; see
+  service, except in the static-only mode (`MDV_PUBLIC_DEMO=1`), which is
+  different: the server refuses every database and connector operation; see
   [docs/public-demo.md](docs/public-demo.md).
 - Local evidence runs with the privileges of the login you enter, so prefer
   the least-privileged account that can review the SQL.

@@ -6,7 +6,7 @@ MySQL DBA Validator helps DBAs review MySQL SQL from tickets before it is run. P
 
 It supports DBA judgement; it does **not** guarantee that SQL is safe.
 
-**Current release: [v0.16.0](https://github.com/realspinn/mysql-dba-validator/releases/tag/v0.16.0)** · Pre-1.0 · A desktop application for Windows x64.
+**Current release: [v0.17.0](https://github.com/realspinn/mysql-dba-validator/releases/tag/v0.17.0)** · Pre-1.0 · A standalone desktop application for Windows x64, not a web app.
 
 ![The SQL review screen: a status band reading overall risk CRITICAL 100/100 with confidence LIMITED, above the SQL editor holding four made-up statements, a row of what was checked and the top finding, with the database evidence settings on the right](docs/images/validator-sql-review.png)
 
@@ -53,7 +53,7 @@ The SQL and data in the screenshots are made up. The review, dashboard and histo
 
 ## Download and run (Windows)
 
-Download `MySQL-DBA-Validator-v0.16.0-windows-x64-setup.exe` from the [latest release](https://github.com/realspinn/mysql-dba-validator/releases/latest). It is the only download.
+Download `MySQL-DBA-Validator-v0.17.0-windows-x64-setup.exe` from the [latest release](https://github.com/realspinn/mysql-dba-validator/releases/latest). It is the only download.
 
 <img src="docs/images/validator-desktop-start.png" width="420" alt="The Windows application's start-up screen: the database mark, the name MySQL DBA Validator and the line Starting the analysis engine">
 
@@ -68,7 +68,7 @@ Download `MySQL-DBA-Validator-v0.16.0-windows-x64-setup.exe` from the [latest re
 1. Check the file (PowerShell) and compare with the SHA-256 in the release notes:
 
    ```powershell
-   Get-FileHash .\MySQL-DBA-Validator-v0.16.0-windows-x64-setup.exe -Algorithm SHA256
+   Get-FileHash .\MySQL-DBA-Validator-v0.17.0-windows-x64-setup.exe -Algorithm SHA256
    ```
 
 2. Run it. The installer is not code-signed, so SmartScreen may warn; do not turn off Windows security features to get past it. It installs for your user only, without administrator rights, into `%LOCALAPPDATA%\Programs\MySQL DBA Validator`, and adds a Start menu shortcut and an optional desktop shortcut. It does not start with Windows or add a service.
@@ -93,10 +93,6 @@ Close the running app (and, from 0.13.0, any Console window). Copies installed w
 
 To uninstall, use Windows **Settings > Apps > Installed apps**. Your data in `%LOCALAPPDATA%\MySQLDBAValidator` is kept; delete that folder yourself if you want it gone.
 
-## Online demo
-
-The [online demo](https://mysql-dba-validator-demo.onrender.com/) runs static analysis in your browser. It accepts no database login and offers no download of its own. It is deployed by hand, so it can be older than the latest release.
-
 ## Quick start
 
 1. Open the app and paste the SQL from the ticket.
@@ -116,23 +112,25 @@ Without a database login, analysis is based on SQL text only. Optional database 
 | [Security policy](SECURITY.md) | Security boundaries and private vulnerability reporting |
 | [Verification](VERIFICATION.md) | What has and has not been tested |
 | [Company connector](connector/README.md) | Company-target rules, and the separate console used when running from source |
-| [Hosted online demo](docs/public-demo.md) | The static-only public mode (`MDV_PUBLIC_DEMO=1`) and its deployment |
+| [Website](docs/public-demo.md) | The homepage, the static-only mode (`MDV_PUBLIC_DEMO=1`) and their deployment |
 | [Contributing](CONTRIBUTING.md) | Development setup, tests and pull requests |
 | [Releasing](RELEASING.md) | Maintainer release procedure |
 | [GitHub Releases](https://github.com/realspinn/mysql-dba-validator/releases) | Downloads, release notes and checksums |
 
 ## Run from source
 
-Requires Python 3.14. From the repository root:
+You need Python 3.14. The built interface is committed, so Node is not needed. From the repository root on Windows (PowerShell):
 
 ```powershell
-python -m venv .venv
+py -3.14 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 uvicorn backend.main:app --host 127.0.0.1 --port 8420
 ```
 
-Open `http://127.0.0.1:8420`. Run the test suite with `python -m pytest -q` and check dependencies with `pip check`. More detail is in [CONTRIBUTING.md](CONTRIBUTING.md).
+On macOS or Linux, create the environment with `python3.14 -m venv .venv`, activate it with `source .venv/bin/activate`, then run the same `pip` and `uvicorn` commands.
+
+The app then listens on this computer only: open `http://127.0.0.1:8420`. Company connections from source also need the connector console; see [connector/README.md](connector/README.md). Run the tests with `python -m pytest -q` and check dependencies with `pip check`. More detail is in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Help and contributions
 

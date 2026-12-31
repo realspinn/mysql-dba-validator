@@ -12,7 +12,7 @@ not published; only the setup file made from the same folder is. Its matching
 ```text
 MySQL-DBA-Validator-v<version>-windows-x64/
   MySQL-DBA-Validator.exe           desktop window (desktop/, Rust and Tauri), runs the engine below
-  MySQL-DBA-Validator Console.exe   console launcher: web app + local connector
+  MySQL-DBA-Validator Console.exe   console launcher: local app + connector
   README.txt                user instructions (from release/README-WINDOWS.txt)
   LICENSE.txt               if the repository has a LICENSE
   _internal/                Python runtime and dependencies, plus the web page:
@@ -208,10 +208,9 @@ MySQL server. Releases are still built only by the tag workflows below.
 ## Publish
 
 1. Update `APP_VERSION`, then run the tests, build and smoke test. The same
-   change moves the README's current release to the new version. The online
-   demo's homepage needs no change: its download menu opens GitHub's
-   `releases/latest`, so it follows the release marked **Latest** without a
-   redeploy.
+   change moves the README's current release to the new version. The website needs no
+   change: its download menu follows the release marked **Latest**. The release
+   notes also thank the latest outside contributor by their GitHub name.
 2. Tag and push the version, for example `git tag v0.2.0` then
    `git push origin v0.2.0`.
 3. The **Windows portable release** workflow
@@ -323,8 +322,8 @@ The app bundle:
 
 ```text
 MySQL DBA Validator.app
-  Contents/MacOS/MySQL-DBA-Validator           windowed app: web app only, idle shutdown
-  Contents/MacOS/MySQL-DBA-Validator Console   console app: web app + local connector (run from Terminal)
+  Contents/MacOS/MySQL-DBA-Validator           windowed app: app only, idle shutdown
+  Contents/MacOS/MySQL-DBA-Validator Console   console app: local app + connector (run from Terminal)
   Contents/Resources/frontend/...              the served page and favicon
 ```
 
