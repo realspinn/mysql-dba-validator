@@ -154,6 +154,7 @@ def test_select_gets_a_plan_on_a_confirmed_read_only_session():
     # An optimizer estimate from plain EXPLAIN, not a count of rows read or changed.
     assert statement["evidence"]["metadata"]["tables"] == [{"name": "users", "found": True}]
 
+
 def test_function_bearing_select_is_not_sent_or_explained():
     sql = "SELECT * FROM users WHERE id = SLEEP(0.01)"
     before_digests = digest_counts()
@@ -180,13 +181,13 @@ def test_function_bearing_select_is_not_sent_or_explained():
                    for (digest, text), count in after_digests.items()), "digest table overflowed"
 
     target = re.compile(
-        r"\\bSELECT\\b.*\\bFROM\\s+`?users`?\\b.*\\bSLEEP\\s*\\(",
+        r"\bSELECT\b.*\bFROM\s+`?users`?\b.*\bSLEEP\s*\(",
         re.IGNORECASE | re.DOTALL,
     )
     submitted = [text for text in grown
-                 if not re.match(r"^\\s*EXPLAIN\\b", text, re.IGNORECASE) and target.search(text)]
+                 if not re.match(r"^\s*EXPLAIN\b", text, re.IGNORECASE) and target.search(text)]
     explained = [text for text in grown
-                 if re.match(r"^\\s*EXPLAIN\\b", text, re.IGNORECASE) and target.search(text)]
+                 if re.match(r"^\s*EXPLAIN\b", text, re.IGNORECASE) and target.search(text)]
     assert not submitted, f"submitted function-bearing SELECT reached MySQL: {submitted}"
     assert not explained, f"EXPLAIN of function-bearing SELECT reached MySQL: {explained}"
 
