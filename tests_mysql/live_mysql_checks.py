@@ -155,6 +155,43 @@ def test_select_gets_a_plan_on_a_confirmed_read_only_session():
     assert statement["evidence"]["metadata"]["tables"] == [{"name": "users", "found": True}]
 
 
+def test_function_bearing_select_is_not_sent_or_explained():
+    sql = "SELECT * FROM users WHERE id = SLEEP(0.01)"
+    before_digests = digest_counts()
+    statement = only(validate(sql))
+    after_digests = digest_counts()
+
+    # Preserve the existing function-call assessment and plan-request restriction.
+    assert statement["evidence"]["plan"] == {
+        "state": "not_eligible",
+        "reason": "plan_not_eligible",
+    }
+    assert statement["score"] >= 20
+    assert statement["risk_level"] in ("MEDIUM", "HIGH", "CRITICAL")
+    assert statement["confidence"] == "LIMITED"
+    reasons = " ".join(statement["reasons"])
+    assert "SLEEP()" in reasons and "effects were not established" in reasons
+
+    grown = grown_digests(before_digests, after_digests)
+    # The validator session itself must be visible, so an empty/overflowed digest
+    # sample cannot make the negative assertion pass silently.
+    assert any(re.match(r"^SET SESSION TRANSACTION READ ONLY", text, re.IGNORECASE)
+               for text in grown), grown
+    assert not any(digest is None and count > before_digests.get((digest, text), 0)
+                   for (digest, text), count in after_digests.items()), "digest table overflowed"
+
+    target = re.compile(
+        r"\bSELECT\b.*\bFROM\s+`?users`?\b.*\bSLEEP\s*\(",
+        re.IGNORECASE | re.DOTALL,
+    )
+    submitted = [text for text in grown
+                 if not re.match(r"^\s*EXPLAIN\b", text, re.IGNORECASE) and target.search(text)]
+    explained = [text for text in grown
+                 if re.match(r"^\s*EXPLAIN\b", text, re.IGNORECASE) and target.search(text)]
+    assert not submitted, f"submitted function-bearing SELECT reached MySQL: {submitted}"
+    assert not explained, f"EXPLAIN of function-bearing SELECT reached MySQL: {explained}"
+
+
 def test_missing_table_is_reported_and_caps_confidence():
     statement = only(validate("SELECT * FROM vt_missing_table WHERE id = 1"))
     assert statement["evidence"]["metadata"]["tables"] == [{"name": "vt_missing_table", "found": False}]
