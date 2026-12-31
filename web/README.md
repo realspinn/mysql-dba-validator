@@ -57,6 +57,22 @@ crossfade over 60 seconds.
 - `web/tests/ambient.test.mjs` checks these rules and that page text keeps a 4.5:1
   contrast on the strongest tint of each colour. Run it after changing a colour.
 
+## Homepage motion
+
+The first picture is the application, rebuilt inside a shadow root (`src/home/replica.ts`)
+from its own stylesheets (`src/styles/`) and from screens captured off the running
+application (`src/home/appScreens.ts`). `src/home/editor.ts` types a generated statement
+(`src/home/sqlSamples.ts`), shows the review the validator gives that kind of statement and
+opens the other screens. It makes no requests. After the application's screens change,
+run `node scripts/capture-replica.mjs` again (the homepage takes the application's stylesheets as
+they are now but its screens as captured); `tests/test_homepage.py` fails if a verdict no longer
+matches, not if a screen only looks different.
+
+Without script or under reduced motion a screenshot stays instead. There is no pause
+control, so visitors without the reduced motion setting cannot stop the movement
+(WCAG 2.2.2). The other pictures use `.anim` layers placed over their images in
+percentages; update those in `home.html` and `home.css` if an image changes.
+
 ## Source layout
 
 ```text

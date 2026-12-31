@@ -152,14 +152,12 @@ h1 { max-width: 860px; margin: 0 auto; font-size: clamp(2rem, 1.2rem + 3vw, 3.75
 .lede { max-width: 740px; margin: 16px auto 0; color: var(--text-2); font-size: 1.25rem; line-height: 1.75rem; }
 .actions { display: flex; flex-wrap: wrap; gap: 16px; justify-content: center; margin-top: 24px; }
 .shot { max-width: 1022px; margin: 48px auto 0; }
+:root[data-live] .hero .shot { max-width: 940px; }
 .window { overflow: hidden; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--panel-solid); box-shadow: 0 25px 50px -20px rgba(2, 6, 23, .35); }
 .window-bar { display: flex; gap: 8px; align-items: center; height: 40px; padding: 0 12px; border-bottom: 1px solid var(--line); font-size: 0.875rem; font-weight: 600; }
 .window-bar img { width: 20px; height: 20px; }
 .frame img { width: 100%; height: auto; transition: opacity .45s ease; }
 .frame img.pending { opacity: 0; }
-figcaption { display: flex; flex-wrap: wrap; gap: 6px 20px; justify-content: center; margin-top: 16px; color: var(--text-3); font-size: 0.875rem; }
-figcaption span { max-width: 80ch; }
-figcaption a { padding: 2px 0; }
 .note { margin-top: 8px; color: var(--text-3); font-size: 0.875rem; }
 :root[data-theme="light"] .only-dark, :root[data-theme="dark"] .only-light { display: none; }
 
@@ -200,7 +198,7 @@ figcaption a { padding: 2px 0; }
 .points { font-family: var(--mono); color: var(--text); }
 .unknown { margin: 18px 24px; padding-left: 14px; border-left: 2px dashed var(--text-3); }
 .unknown li { padding: 3px 0; }
-.specimen figcaption { margin: 0; padding: 14px 24px; border-top: 1px solid var(--line); justify-content: start; font-size: 0.8125rem; }
+.specimen figcaption { margin: 0; color: var(--text-3); padding: 14px 24px; border-top: 1px solid var(--line); justify-content: start; font-size: 0.8125rem; }
 
 .map figure { max-width: 1022px; margin: 0 auto; }
 .map-scroll img { width: 100%; height: auto; border: 1px solid var(--line-strong); border-radius: 12px; }
@@ -282,7 +280,7 @@ footer { position: relative; z-index: 1; padding: 57px 0 32px; border-top: 1px s
 /* Below this the desktop screenshots are too small to read: the hero and the map show a
    phone-width capture and a crop instead (the <source> elements in home.html). */
 @media (max-width: 56.25em) {
-	.shot { max-width: 440px; }
+	.shot, :root[data-live] .hero .shot { max-width: 440px; }
 	.map figure { max-width: 340px; }
 }
 @media (max-width: 65em) {
@@ -327,3 +325,101 @@ footer { position: relative; z-index: 1; padding: 57px 0 32px; border-top: 1px s
 	/* A still fish at the top of its path: no entrance, travel, tilt or swim cycle. */
 	.fish i { opacity: 1; translate: none; animation: none; }
 }
+
+/* ------------------------------------------------------------ the application, moving
+   Its insides are styled by the application's own sheets, kept apart in a shadow root. */
+.replica { position: relative; text-align: left; }
+/* The application at its desktop size, scaled to fit (replica.ts sets --scale). */
+:root[data-live] .replica { aspect-ratio: 1180 / 700; overflow: hidden; contain: layout paint; }
+@media (max-width: 56.25em) {
+	:root:not([data-live]) figure.shot { max-width: 440px; }
+	:root[data-live] .replica { aspect-ratio: auto; height: 520px; }
+}
+
+/* ------------------------------------------------------------ moving pictures
+   Each picture does its own job: the map
+   builds its links, the review detail and the example fill in as a review would. The
+   layers over the pictures are invisible at rest, so without script, or under reduced
+   motion, every picture is simply the picture. */
+.frame, .map-scroll, .picture { position: relative; }
+.anim { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; }
+.anim.phone { display: none; }
+@media (max-width: 56.25em) {
+	.anim.desk { display: none; }
+	.anim.phone { display: block; }
+}
+.wipe { fill: var(--cover); opacity: 0; transform-box: fill-box; transform-origin: 100% 50%; }
+.map-scroll { --cover: #16171b; }
+:root[data-theme="light"] .picture { --cover: #ffffff; --cover-input: #ffffff; }
+:root[data-theme="dark"] .picture { --cover: #17181c; --cover-input: #121316; }
+.wipe.sql { fill: var(--cover-input); }
+.graph .backing { opacity: 0; font: 11px "Segoe UI", system-ui, sans-serif; fill: #98968f; }
+.graph .name { fill: #edece9; font: 700 12px var(--mono); }
+.graph .pill { fill: #b7b5af; text-anchor: middle; }
+.graph path { fill: none; stroke: #8a8a92; stroke-width: 1.3; }
+.graph .possible { stroke-dasharray: 5 4; }
+.graph .draw { stroke-dasharray: 1; }
+.clause { display: inline-block; min-width: 100%; }
+.steps li::after { content: ""; position: absolute; left: 19px; top: 44px; bottom: 4px; width: 2px; background: var(--blue); scale: 1 0; transform-origin: top; }
+.steps li:last-child::after { content: none; }
+.steps .line-icon { z-index: 1; }
+
+@media (prefers-reduced-motion: no-preference) {
+	.watch { --play: paused; }
+	:root[data-motion="on"] .watch.in-view { --play: running; }
+	.watch .w1 { animation: w1 11s var(--play) infinite; }
+	.watch .w2 { animation: w2 11s var(--play) infinite; }
+	.watch .w3 { animation: w3 11s var(--play) infinite; }
+	.watch .w4 { animation: w4 11s var(--play) infinite; }
+	.watch .w5 { animation: w5 11s var(--play) infinite; }
+	.watch .w6 { animation: w6 11s var(--play) infinite; }
+	.watch .p1 { animation: p1 11s var(--play) infinite; }
+	.watch .d1 { animation: d1 11s var(--play) infinite; }
+	.watch .p2 { animation: p2 11s var(--play) infinite; }
+	.watch .d2 { animation: d2 11s var(--play) infinite; }
+	.watch .p3 { animation: p3 11s var(--play) infinite; }
+	.watch .d3 { animation: d3 11s var(--play) infinite; }
+	.watch .p4 { animation: p4 11s var(--play) infinite; }
+	.watch .d4 { animation: d4 11s var(--play) infinite; }
+	.watch .p5 { animation: p5 11s var(--play) infinite; }
+	.watch .d5 { animation: d5 11s var(--play) infinite; }
+	.watch.map-scroll .backing { opacity: 1; }
+	.watch.map-scroll .anim.desk .wipe { animation-duration: 11s; }
+	.specimen.watch .clause:nth-child(1) { animation: type1 10s var(--play) infinite; }
+	.specimen.watch .clause:nth-child(2) { animation: type2 10s var(--play) infinite; }
+	.specimen.watch .clause:nth-child(3) { animation: type3 10s var(--play) infinite; }
+	.specimen.watch .established li:nth-child(1) { animation: slide1 10s var(--play) infinite; }
+	.specimen.watch .established li:nth-child(2) { animation: slide2 10s var(--play) infinite; }
+	.specimen.watch .verdict dd { animation: slide3 10s var(--play) infinite; }
+	.specimen.watch .unknown li { animation: slide4 10s var(--play) infinite; }
+	.steps.watch li::after { animation: fill 12s var(--play) infinite; }
+	.steps.watch .line-icon { animation: step 12s var(--play) infinite; }
+	.steps.watch .s2 .line-icon, .steps.watch .s2::after { animation-delay: 3s; }
+	.steps.watch .s3 .line-icon, .steps.watch .s3::after { animation-delay: 6s; }
+	.steps.watch .s4 .line-icon { animation-delay: 9s; }
+}
+@keyframes type1 { 0%, 2% { clip-path: inset(0 100% 0 0); animation-timing-function: steps(24); } 6%, 95% { clip-path: inset(0); } 100% { clip-path: inset(0 100% 0 0); } }
+@keyframes type2 { 0%, 6% { clip-path: inset(0 100% 0 0); animation-timing-function: steps(24); } 11%, 95% { clip-path: inset(0); } 100% { clip-path: inset(0 100% 0 0); } }
+@keyframes type3 { 0%, 11% { clip-path: inset(0 100% 0 0); animation-timing-function: steps(24); } 17%, 95% { clip-path: inset(0); } 100% { clip-path: inset(0 100% 0 0); } }
+@keyframes slide1 { 0%, 19% { opacity: 0; translate: -12px 0; } 24%, 94% { opacity: 1; translate: 0 0; } 100% { opacity: 0; translate: 0 0; } }
+@keyframes slide2 { 0%, 25% { opacity: 0; translate: -12px 0; } 30%, 94% { opacity: 1; translate: 0 0; } 100% { opacity: 0; translate: 0 0; } }
+@keyframes slide3 { 0%, 31% { opacity: 0; translate: -12px 0; } 36%, 94% { opacity: 1; translate: 0 0; } 100% { opacity: 0; translate: 0 0; } }
+@keyframes slide4 { 0%, 38% { opacity: 0; translate: -12px 0; } 43%, 94% { opacity: 1; translate: 0 0; } 100% { opacity: 0; translate: 0 0; } }
+@keyframes w1 { 0% { opacity: 1; transform: scaleX(1); } 3% { opacity: 1; transform: scaleX(1); animation-timing-function: steps(22); } 8%, 93% { opacity: 1; transform: scaleX(0); } 94% { opacity: 0; transform: scaleX(1); } 100% { opacity: 1; transform: scaleX(1); } }
+@keyframes w2 { 0% { opacity: 1; transform: scaleX(1); } 9% { opacity: 1; transform: scaleX(1); } 14%, 93% { opacity: 1; transform: scaleX(0); } 94% { opacity: 0; transform: scaleX(1); } 100% { opacity: 1; transform: scaleX(1); } }
+@keyframes w3 { 0% { opacity: 1; transform: scaleX(1); } 15% { opacity: 1; transform: scaleX(1); } 20%, 93% { opacity: 1; transform: scaleX(0); } 94% { opacity: 0; transform: scaleX(1); } 100% { opacity: 1; transform: scaleX(1); } }
+@keyframes w4 { 0% { opacity: 1; transform: scaleX(1); } 21% { opacity: 1; transform: scaleX(1); } 26%, 93% { opacity: 1; transform: scaleX(0); } 94% { opacity: 0; transform: scaleX(1); } 100% { opacity: 1; transform: scaleX(1); } }
+@keyframes w5 { 0% { opacity: 1; transform: scaleX(1); } 27% { opacity: 1; transform: scaleX(1); } 32%, 93% { opacity: 1; transform: scaleX(0); } 94% { opacity: 0; transform: scaleX(1); } 100% { opacity: 1; transform: scaleX(1); } }
+@keyframes w6 { 0% { opacity: 1; transform: scaleX(1); } 33% { opacity: 1; transform: scaleX(1); } 38%, 93% { opacity: 1; transform: scaleX(0); } 94% { opacity: 0; transform: scaleX(1); } 100% { opacity: 1; transform: scaleX(1); } }
+@keyframes p1 { 0%, 2% { opacity: 0; translate: -10px 0; } 6%, 93% { opacity: 1; translate: 0 0; } 98%, 100% { opacity: 0; translate: 0 0; } }
+@keyframes p2 { 0%, 7% { opacity: 0; translate: -10px 0; } 11%, 93% { opacity: 1; translate: 0 0; } 98%, 100% { opacity: 0; translate: 0 0; } }
+@keyframes p3 { 0%, 12% { opacity: 0; translate: -10px 0; } 16%, 93% { opacity: 1; translate: 0 0; } 98%, 100% { opacity: 0; translate: 0 0; } }
+@keyframes p4 { 0%, 18% { opacity: 0; translate: -10px 0; } 22%, 93% { opacity: 1; translate: 0 0; } 98%, 100% { opacity: 0; translate: 0 0; } }
+@keyframes p5 { 0%, 24% { opacity: 0; translate: -10px 0; } 28%, 93% { opacity: 1; translate: 0 0; } 98%, 100% { opacity: 0; translate: 0 0; } }
+@keyframes d1 { 0%, 1% { opacity: 0; stroke-dashoffset: 1; } 2% { opacity: 1; stroke-dashoffset: 1; } 8%, 93% { opacity: 1; stroke-dashoffset: 0; } 98%, 100% { opacity: 0; stroke-dashoffset: 0; } }
+@keyframes d2 { 0%, 6% { opacity: 0; stroke-dashoffset: 1; } 7% { opacity: 1; stroke-dashoffset: 1; } 13%, 93% { opacity: 1; stroke-dashoffset: 0; } 98%, 100% { opacity: 0; stroke-dashoffset: 0; } }
+@keyframes d3 { 0%, 11% { opacity: 0; stroke-dashoffset: 1; } 12% { opacity: 1; stroke-dashoffset: 1; } 18%, 93% { opacity: 1; stroke-dashoffset: 0; } 98%, 100% { opacity: 0; stroke-dashoffset: 0; } }
+@keyframes d4 { 0%, 17% { opacity: 0; stroke-dashoffset: 1; } 18% { opacity: 1; stroke-dashoffset: 1; } 24%, 93% { opacity: 1; stroke-dashoffset: 0; } 98%, 100% { opacity: 0; stroke-dashoffset: 0; } }
+@keyframes d5 { 0%, 23% { opacity: 0; stroke-dashoffset: 1; } 24% { opacity: 1; stroke-dashoffset: 1; } 30%, 93% { opacity: 1; stroke-dashoffset: 0; } 98%, 100% { opacity: 0; stroke-dashoffset: 0; } }
+@keyframes fill { 0% { scale: 1 0; opacity: 1; } 22% { scale: 1 1; } 90% { scale: 1 1; opacity: 1; } 100% { scale: 1 1; opacity: 0; } }
+@keyframes step { 0% { background-color: transparent; } 4%, 90% { background-color: var(--accent-soft); } 100% { background-color: transparent; } }

@@ -12,6 +12,7 @@ Verification level: TestClient against the FastAPI app and static file checks.
 
 from __future__ import annotations
 
+import json
 import re
 from html.parser import HTMLParser
 from pathlib import Path
@@ -182,7 +183,9 @@ def test_the_homepage_shares_the_workspace_design_tokens():
         assert shared in HOME_CSS, shared
     # No framework on the homepage: static content, one small module.
     assert "react" not in HOME_TS.lower()
-    assert len(page_bundle("home.html")) < 60_000
+    # Markup, styles and script together. Most of it is the application's own stylesheets
+    # and screens, which the first picture is built from.
+    assert len(page_bundle("home.html")) < 400_000
 
 
 def test_the_fish_is_decorative_local_and_respects_reduced_motion(preview):
@@ -309,6 +312,32 @@ def test_the_built_homepage_is_the_source_entry():
     built = built_page("home.html")
     for marker in (HOMEPAGE_MARKER, "Online demo or downloaded application", '<div class="fish" aria-hidden="true">'):
         assert marker in built, marker
+
+
+def app_screens():
+    text = source("home/appScreens.ts")
+    return json.loads(text[text.index("export const SCREENS = ") + 23:text.rindex(";")])
+
+
+def test_the_drawn_application_shows_what_the_validator_really_answers():
+    screens = app_screens()
+    for key, review in screens["reviews"].items():
+        response = client.post("/api/validate", json={"sql": review["sql"]})
+        assert response.status_code == 200, (key, response.text)
+        result = response.json()
+        shown = screens["html"][review["review"]]
+        assert result["overall_risk_level"] in shown and result["overall_confidence"] in shown, key
+        assert f'{result["overall_score"]}<' in shown, key
+
+
+def test_the_drawn_application_is_complete_without_script():
+    text = " ".join(HOME_SOURCE.split())
+    # The window holds a real capture of the application until the script takes over.
+    window = text[text.index('<div class="window" id="sql-editor">'):text.index("</figure>")]
+    assert 'class="replica"' in window and "<picture>" in window
+    script = source("home/replica.ts") + source("home/editor.ts") + source("home/motion.ts")
+    assert "host.inert = true" in script and "IntersectionObserver" in script and "visibilitychange" in script
+    assert "data-live" in source("home/editor.ts") and "prefers-reduced-motion: reduce" in text
 
 
 # Real Chrome: the open Download menu paints above everything it covers. A menu's z-index

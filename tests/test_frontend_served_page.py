@@ -134,7 +134,8 @@ def test_connector_client_is_the_only_route_to_company_targets():
     assert CONNECTOR.count("requestJson(") == 1 and CONNECTOR.count("fetch(") == 0
     # Nothing else in the page talks to the connector.
     for name, text in source_files().items():
-        if name != "api/connector.ts":
+        # home/appScreens.ts is the text of captured screens for the homepage's picture.
+        if name not in ("api/connector.ts", "home/appScreens.ts"):
             assert "8765" not in text, name
 
 

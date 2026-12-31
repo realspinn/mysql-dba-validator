@@ -27,12 +27,11 @@
 			var t = 'system';
 			try { t = localStorage.getItem('mdv-home-theme') || 'system'; } catch (_) { }
 			var dark = t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
-			document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
-			document.head.insertAdjacentHTML('beforeend', '<link rel="preload" as="image" fetchpriority="high" href="/static/assets/validator-' + (matchMedia('(max-width: 56.25em)').matches ? 'phone-' + (dark ? 'dark' : 'light') : 'review' + (dark ? '-dark' : '')) + '.webp">');
+			document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light'); if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.setAttribute('data-live', ''); // room for the animation
 		})();
 	</script>
-  <script type="module" crossorigin src="/static/app/assets/home-Bgr1-xwK.js"></script>
-  <link rel="stylesheet" crossorigin href="/static/app/assets/home-BRdzI61p.css">
+  <script type="module" crossorigin src="/static/app/assets/home-BqOaKe78.js"></script>
+  <link rel="stylesheet" crossorigin href="/static/app/assets/home-BgMFae1s.css">
 </head>
 
 <body>
@@ -154,31 +153,29 @@
 					</details>
 					<a class="button secondary" href="/demo">Online demo <svg class="line-icon" aria-hidden="true"><use href="#i-demo" /></svg></a>
 				</div>
-				<figure class="shot">
-					<!-- One image per theme; the hidden one is lazy and display: none, so it is not fetched. -->
-					<div class="window">
+					<figure class="shot">
+					<!-- The application, rebuilt from its own screens and styles (src/home/editor.ts). The
+						capture inside is what shows without script and under reduced motion. -->
+					<div class="window" id="sql-editor">
 						<div class="window-bar"><img src="/static/assets/logo-mark.svg" width="32" height="32" alt="" /> MySQL DBA Validator</div>
-						<div class="frame">
+						<p class="sr-only">An animation of the application: SQL is typed and reviewed, then its other screens are opened.</p>
+						<div class="replica">
+							<div class="frame">
 								<picture>
 								<source media="(max-width: 56.25em)" srcset="/static/assets/validator-phone-light.webp" width="752" height="910" />
 								<img class="only-light" src="/static/assets/validator-review.webp" width="1440" height="762"
-									loading="lazy" fetchpriority="high" decoding="async"
+									loading="lazy" decoding="async"
 									alt="The validator's dashboard after reviewing a four-statement batch: overall risk CRITICAL, 100 out of 100, confidence LIMITED, review complete with limitations." />
 							</picture>
 								<picture>
 								<source media="(max-width: 56.25em)" srcset="/static/assets/validator-phone-dark.webp" width="752" height="910" />
 								<img class="only-dark" src="/static/assets/validator-review-dark.webp" width="1440" height="762"
-									loading="lazy" fetchpriority="high" decoding="async"
+									loading="lazy" decoding="async"
 									alt="The validator's dashboard after reviewing a four-statement batch: overall risk CRITICAL, 100 out of 100, confidence LIMITED, review complete with limitations." />
 							</picture>
 							</div>
+						</div>
 					</div>
-					<figcaption><span>A four-statement batch reviewed without a database login. Table metadata and
-									execution plans are marked not collected, so the assessment rests on the SQL text alone and
-									confidence is LIMITED.</span>
-								<a class="only-light" href="/static/assets/validator-review.webp">Open full size</a>
-								<a class="only-dark" href="/static/assets/validator-review-dark.webp">Open full size</a>
-							</figcaption>
 					<p class="note">The demo needs no account and can take up to a minute to wake. The validator never runs the SQL you give it.</p>
 				</figure>
 			</div>
@@ -198,10 +195,10 @@
 					</ul>
 				</div>
 				<!-- A real result for this statement: static analysis, no database connected. -->
-				<figure class="specimen">
-					<pre><code><b>UPDATE</b> orders
-   <b>SET</b> status = 'archived'
- <b>WHERE</b> created_at &lt; '2025-01-01';</code></pre>
+				<figure class="specimen" data-motion-visual>
+					<pre><code><span class="clause"><b>UPDATE</b> orders</span>
+<span class="clause">   <b>SET</b> status = 'archived'</span>
+<span class="clause"> <b>WHERE</b> created_at &lt; '2025-01-01';</span></code></pre>
 					<dl class="verdict">
 						<div><dt>Risk</dt><dd><span class="medium">MEDIUM</span> 20 / 100</dd></div>
 						<div><dt>Confidence</dt><dd>LIMITED</dd></div>
@@ -209,8 +206,8 @@
 					<div class="established">
 						<h2>Points from the SQL</h2>
 						<ul>
-							<li><span>Base risk for UPDATE</span><span class="points">+15</span></li>
-							<li><span>Affected-row count cannot be established from the SQL alone</span><span class="points">+5</span></li>
+							<li class="hl s1"><span>Base risk for UPDATE</span><span class="points">+15</span></li>
+							<li class="hl s2"><span>Affected-row count cannot be established from the SQL alone</span><span class="points">+5</span></li>
 						</ul>
 					</div>
 					<div class="unknown">
@@ -234,33 +231,33 @@
 					<p class="section-intro">The Change Consequence Map follows a statement to the foreign keys, views, triggers and procedures around it, using metadata read from a database you connect. Solid lines are confirmed links, dashed lines possible ones. The statement is never sent to MySQL.</p>
 				</div>
 				<figure>
-					<div class="map-scroll">
+					<div class="map-scroll" data-motion-visual>
 					<picture>
 						<source media="(max-width: 56.25em)" srcset="/static/assets/consequence-map-phone.webp" width="442" height="684" />
 						<img src="/static/assets/consequence-map.webp" width="1336" height="719" loading="lazy" decoding="async"
 							alt="The consequence map for an ALTER TABLE on a made-up shop database, listing what to check first: a view, a trigger and a procedure the change can break." />
 					</picture>
+						<svg class="anim desk graph" viewBox="0 0 1336 719" preserveAspectRatio="none" aria-hidden="true"><g class="backing"><rect x="4" y="332" width="1012" height="336" fill="#16171b" /><g class="pop p1"><rect x="302" y="336" width="153" height="44" rx="3" fill="#1b1c21" stroke="#eda05e" /><rect x="302" y="336" width="3" height="44" fill="#eda05e" /><text class="name" x="312" y="354">shop.orders</text><text x="312" y="370">table · Drop column status, …</text></g><path class="draw d2" d="M189 358H302" pathLength="1" /><g class="pop p2"><rect x="37" y="336" width="153" height="44" rx="3" fill="#16171b" stroke="#3b3d45" /><text class="name" x="47" y="354">shop.customers</text><text x="47" y="370">table</text></g><g class="pop p2"><rect x="204" y="349" width="82" height="18" rx="9" fill="#16171b" stroke="#292a30" /><text class="pill" x="245" y="362">foreign key</text></g><path class="draw d3" d="M455 358C511 358 511 358 567 358" pathLength="1" /><path class="draw d3" d="M455 358C511 358 511 414 567 414" pathLength="1" /><path class="draw d3" d="M455 358C511 358 511 470 567 470" pathLength="1" /><path class="draw d3" d="M455 358C511 358 511 526 567 526" pathLength="1" /><path class="draw d3" d="M455 358C511 358 511 582 567 582" pathLength="1" /><path class="possible pop p3" d="M455 358C511 358 511 638 567 638" /><g class="pop p4"><rect x="567" y="336" width="153" height="44" rx="3" fill="#16171b" stroke="#3b3d45" /><text class="name" x="577" y="354">shop_finance.refunds</text><text x="577" y="370">table</text></g><g class="pop p4"><rect x="473" y="349" width="82" height="18" rx="9" fill="#16171b" stroke="#292a30" /><text class="pill" x="514" y="362">foreign key</text></g><g class="pop p4"><rect x="567" y="392" width="153" height="44" rx="3" fill="#16171b" stroke="#3b3d45" /><text class="name" x="577" y="410">shop.order_items</text><text x="577" y="426">table</text></g><g class="pop p4"><rect x="473" y="382" width="82" height="18" rx="9" fill="#16171b" stroke="#292a30" /><text class="pill" x="514" y="395">foreign key</text></g><g class="pop p4"><rect x="567" y="448" width="153" height="44" rx="3" fill="#16171b" stroke="#3b3d45" /><text class="name" x="577" y="466">shop.open_orders</text><text x="577" y="482">view</text></g><g class="pop p4"><rect x="494" y="414" width="40" height="18" rx="9" fill="#16171b" stroke="#292a30" /><text class="pill" x="514" y="427">view</text></g><g class="pop p4"><rect x="567" y="504" width="153" height="44" rx="3" fill="#16171b" stroke="#3b3d45" /><text class="name" x="577" y="522">shop.orders…ore_upda…</text><text x="577" y="538">trigger</text></g><g class="pop p4"><rect x="485" y="446" width="58" height="18" rx="9" fill="#16171b" stroke="#292a30" /><text class="pill" x="514" y="459">trigger</text></g><g class="pop p4"><rect x="567" y="560" width="153" height="44" rx="3" fill="#16171b" stroke="#3b3d45" /><text class="name" x="577" y="578">ix_status</text><text x="577" y="594">index</text></g><g class="pop p4"><rect x="491" y="479" width="46" height="18" rx="9" fill="#16171b" stroke="#292a30" /><text class="pill" x="514" y="492">index</text></g><g class="pop p4"><rect x="567" y="616" width="153" height="44" rx="3" fill="#16171b" stroke="#3b3d45" /><text class="name" x="577" y="634">shop.add_order</text><text x="577" y="650">procedure</text></g><g class="pop p4"><rect x="476" y="511" width="76" height="18" rx="9" fill="#16171b" stroke="#292a30" /><text class="pill" x="514" y="524">name match</text></g><path class="draw d5" d="M720 470C776 470 776 358 832 358" pathLength="1" /><g class="pop p5"><rect x="832" y="336" width="153" height="44" rx="3" fill="#16171b" stroke="#3b3d45" /><text class="name" x="842" y="354">shop.open_order_ids</text><text x="842" y="370">view</text></g><g class="pop p5"><rect x="755" y="405" width="40" height="18" rx="9" fill="#16171b" stroke="#292a30" /><text class="pill" x="775" y="418">view</text></g></g><rect class="wipe w4" x="1042" y="318" width="286" height="110" /><rect class="wipe w5" x="1042" y="442" width="286" height="110" /><rect class="wipe w6" x="1042" y="567" width="286" height="86" /></svg>
+						<svg class="anim phone" viewBox="0 0 442 684" preserveAspectRatio="none" aria-hidden="true"><rect class="wipe w1" x="12" y="80" width="418" height="160" /><rect class="wipe w3" x="12" y="264" width="418" height="160" /><rect class="wipe w5" x="12" y="450" width="418" height="142" /></svg>
 				</div>
-					<figcaption><span>Made-up data on a local test server. A listed consequence does not mean it will happen,
-							and none listed does not mean the change is safe.</span>
-						<a href="/static/assets/consequence-map.webp">Open full size</a></figcaption>
 				</figure>
 			</div>
 		</section>
 
 		<section class="process" id="how-it-works" aria-labelledby="how-title">
 			<div class="wrap split">
-				<div class="picture">
+				<div class="picture" data-motion-visual>
 					<img class="only-light" src="/static/assets/review-detail.webp" width="462" height="541" loading="lazy" decoding="async" alt="A reviewed DELETE FROM sessions in the validator: CRITICAL, 100 out of 100, confidence HIGH, the row scope and why it scored that." />
 					<img class="only-dark" src="/static/assets/review-detail-dark.webp" width="462" height="541" loading="lazy" decoding="async" alt="A reviewed DELETE FROM sessions in the validator: CRITICAL, 100 out of 100, confidence HIGH, the row scope and why it scored that." />
+					<svg class="anim " viewBox="0 0 924 1082" preserveAspectRatio="none" aria-hidden="true"><rect class="wipe w1 sql" x="40" y="150" width="420" height="45" /><rect class="wipe w2" x="40" y="418" width="400" height="44" /><rect class="wipe w3" x="478" y="418" width="400" height="44" /><rect class="wipe w3" x="40" y="526" width="400" height="44" /><rect class="wipe w4" x="20" y="655" width="884" height="82" /><rect class="wipe w5" x="20" y="750" width="890" height="126" /><rect class="wipe w6" x="20" y="896" width="890" height="184" /></svg>
 				</div>
 				<div>
 					<h2 id="how-title">How a review works</h2>
-					<ol class="steps">
-						<li><svg class="line-icon" aria-hidden="true"><use href="#i-paste" /></svg><h3>Paste the SQL</h3><p>One statement, or a batch of up to 16, up to 64 KB.</p></li>
-						<li><svg class="line-icon" aria-hidden="true"><use href="#i-run" /></svg><h3>Run the analysis</h3><p>The validator parses and scores each statement. It never executes them.</p></li>
-						<li><svg class="line-icon" aria-hidden="true"><use href="#i-read" /></svg><h3>Read the result</h3><p>Risk, findings, confidence and limitations, for each statement and for the batch.</p></li>
-						<li><svg class="line-icon" aria-hidden="true"><use href="#i-tick" /></svg><h3>Plan the checks</h3><p>Use the DBA actions to decide what to verify before the SQL reaches a real database.</p></li>
+					<ol class="steps" data-motion-visual>
+						<li class="s1"><svg class="line-icon" aria-hidden="true"><use href="#i-paste" /></svg><h3>Paste the SQL</h3><p>One statement, or a batch of up to 16, up to 64 KB.</p></li>
+						<li class="s2"><svg class="line-icon" aria-hidden="true"><use href="#i-run" /></svg><h3>Run the analysis</h3><p>The validator parses and scores each statement. It never executes them.</p></li>
+						<li class="s3"><svg class="line-icon" aria-hidden="true"><use href="#i-read" /></svg><h3>Read the result</h3><p>Risk, findings, confidence and limitations, for each statement and for the batch.</p></li>
+						<li class="s4"><svg class="line-icon" aria-hidden="true"><use href="#i-tick" /></svg><h3>Plan the checks</h3><p>Use the DBA actions to decide what to verify before the SQL reaches a real database.</p></li>
 					</ol>
 				</div>
 			</div>
