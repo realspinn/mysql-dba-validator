@@ -1,10 +1,12 @@
-// The public homepage: theme choice, the two menus, the screenshot fade-in, the fish and
-// the seasonal snow.
+// The public homepage: theme choice, the two menus, the screenshot fade-in, the animated
+// editor and picture highlights, the fish and the seasonal snow.
 // Static content needs no framework: it shares the workspace's design tokens
 // (home.css). It stores the theme word and the two seasonal choices
 // (shared/season.ts) and makes no requests.
 import './home.css';
 import { createSeason, snowHint } from '../shared/season';
+import { startEditor } from './editor';
+import { createMotion } from './motion';
 
 const KEY = 'mdv-home-theme';
 type Theme = 'light' | 'dark' | 'system';
@@ -105,6 +107,13 @@ if (fish) {
 	place();
 	window.addEventListener('load', () => window.setTimeout(() => fish.classList.add('in'), 300));
 }
+
+// The editor illustration, and the highlights on the other pictures (home.css). A visual
+// off screen stands still.
+const motion = createMotion();
+const editor = document.querySelector<HTMLElement>('.replica');
+if (editor) startEditor(editor, motion);
+document.querySelectorAll('[data-motion-visual]').forEach(visual => motion.watch(visual));
 
 // Snow from 20 December to 1 January, and the New Year greeting on 1 January. The
 // snowfall button is in the page only during the season.
