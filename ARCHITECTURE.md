@@ -308,6 +308,11 @@ for an empty batch).
   need it, so the connector still receives a login per request and the page
   never receives the password back. See
   [connector/README.md](connector/README.md#saved-connections-in-the-windows-application).
+- Connection profiles are held in `connector-targets.access.json`
+  (`connector/access.py`), apart from the registry, which still holds destination
+  policy only. `connector/ssh_tunnel.py` carries a connection through a bastion
+  and `connector/cloud_tokens.py` asks the AWS or Azure tool for a token. See
+  [connector/README.md](connector/README.md#connection-profiles).
 - Settings are a view in the same page. Preferences are kept in browser storage
   (`mdv-preferences`), as is a short list of error codes for diagnostics
   (`mdv-error-history`); neither holds SQL, names, hosts or logins.

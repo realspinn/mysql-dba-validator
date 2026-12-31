@@ -269,6 +269,27 @@ at startup. The window writes `logs\window.log` under the same data folder.
 Keep credentials, real database details and personal data out of all records.
 Redact any such values in messages and paths. Report defects separately.
 
+## Unreleased: connection profiles (SSH, cloud tokens, client certificates)
+
+Local checks on Windows 10, Python 3.13 with Paramiko 5.1.0, not yet run in CI.
+
+- Full Python suite on the final code: 3359 passed, 25 skipped, 4 failed. The four
+  (`test_windows_test_step_fails_when_any_command_fails`) also failed before the
+  change on this computer (local PowerShell policy).
+- Web: type check, 65 tests and production build pass.
+- Against a disposable MySQL 8.0.45 with required TLS, run before the last fixes to
+  the profile loader and the SSH timeout and not repeated since: password login directly and
+  through a test SSH server, a `REQUIRE X509` account with and without a client
+  certificate, a wrong password, read-only enforcement, and no tunnels or sessions
+  left open.
+- In headless Chrome at 1280 and 390 pixels wide: adding an SSH profile, both
+  confirmations (answered automatically), switching to it and testing it.
+- The redesigned Settings pages, the dropdowns, the feature icons and the console
+  layout of the consequence map were checked by screenshot in headless Chrome. The
+  map was built from SQL text only, so links between objects were not seen.
+- Not verified: AWS, Azure, a real bastion, a real SSH agent, OpenSSH
+  certificates, the packaged Windows and macOS builds.
+
 ## v0.15.0: Settings and saved company connections
 
 Checked on Windows 10, 2026-12-29, against stand-in servers only.

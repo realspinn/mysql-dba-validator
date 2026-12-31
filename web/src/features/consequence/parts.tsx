@@ -1,6 +1,7 @@
 // What the map view shows besides the drawing: consequences, evidence, links, the
 // inspector for the current selection and the register of what was not established.
 import { useState } from 'react';
+import { Card } from '../../shared/Card';
 import type { Consequence, ConsequenceMap, MapCheck, MapEdge, MapEvidence, MapGap, MapNode } from '../../types/consequence';
 
 export type Selection = { type: 'node'; id: string } | { type: 'edge'; index: number } | null;
@@ -214,9 +215,8 @@ export function Unknowns({ gaps, checks }: { gaps: MapGap[]; checks: MapCheck[] 
 	const tag = (status: string) =>
 		<span className={'cmap-tag' + (status === 'confirmed' || status === 'not_found' ? '' : ' unknown')}>{STATUS[status] ?? words(status)}</span>;
 	return (
-		<div className="panel cmap-sheet">
-			<h2>Not established</h2>
-			<p className="cmap-meta">What the map could not show, why it matters and how to close it.</p>
+		<Card title={`Not established (${gaps.length})`} description="What the map could not show, why it matters and how to close it.">
+			<div className="cmap-sheet">
 			<ul className="cmap-register">
 				{gaps.map((gap, i) => (
 					<li key={i}>
@@ -238,6 +238,7 @@ export function Unknowns({ gaps, checks }: { gaps: MapGap[]; checks: MapCheck[] 
 					</ul>
 				</details>
 			)}
-		</div>
+			</div>
+		</Card>
 	);
 }

@@ -48,6 +48,15 @@ How the components and request flows fit together is described in
   your data and saved logins; to remove a login, use **Delete saved password** or
   **Remove** first, or delete the `MySQLDBAValidator/company/...` entries in
   Windows Credential Manager.
+- Connection profiles (Windows application) add SSH tunnels, AWS IAM, Microsoft
+  Entra and client certificates. SSH host keys are approved in a Windows box and
+  a changed key stops the connection before any login is sent. SSH passwords and
+  key passphrases are kept in memory only, and private keys are read from the
+  files you name, never copied. Cloud tokens come from your own `aws` or `az`
+  tool, run with fixed arguments and no shell, so whoever can replace that tool
+  or your `PATH` can see what it sees. TLS verification and read-only evidence
+  sessions apply to every profile. See
+  [connector/README.md](connector/README.md#connection-profiles).
 - The optional historical schema workload routes (web app and connector) read
   only fixed Performance Schema columns, never `QUERY_SAMPLE_TEXT`, and accept
   no SQL. The public demo does not serve them. The digest-table privilege they

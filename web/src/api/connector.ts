@@ -21,6 +21,30 @@ export interface Target {
 	database?: string;
 	saved_login?: 'none' | 'saved' | 'unusable';
 	default?: boolean;
+	profiles?: AccessProfile[];
+	active_profile?: string | null; // null: direct, with a MySQL password
+}
+
+export type Transport = 'direct' | 'ssh';
+export type AuthMethod = 'password' | 'aws_iam' | 'azure_entra';
+export type SshMethod = 'key' | 'agent' | 'password';
+
+export interface SshSettings {
+	host: string; port: number; user: string; method: SshMethod;
+	key_path: string | null; cert_path: string | null; agent_fingerprint: string | null;
+}
+
+export interface AccessSettings {
+	name: string; username: string; transport: Transport; auth: AuthMethod; ssh: SshSettings | null;
+	client_cert_path: string | null; client_key_path: string | null;
+	aws_region: string | null; aws_profile: string | null; timeout: number | null;
+}
+
+// What the desktop application lists. typed: the secrets held until the app closes.
+export interface AccessProfile extends Omit<AccessSettings, 'ssh'> {
+	profile_id: string;
+	ssh: (SshSettings & { host_fingerprint: string }) | null;
+	typed: string[];
 }
 
 export interface TestStage { stage: string; status: 'passed' | 'failed' | 'not_reached' }
@@ -39,7 +63,15 @@ export interface Connection extends Target {
 	last_test: TestResult | null;
 }
 
-export interface Connections { connections: Connection[]; secureStore: boolean; settingsReadable: boolean; configuredCa: boolean }
+export interface Connections {
+	connections: Connection[]; secureStore: boolean; settingsReadable: boolean; configuredCa: boolean; profilesReadable: boolean;
+}
+
+export const activeProfile = (target: Target | null | undefined) =>
+	target?.profiles?.find(p => p.profile_id === target.active_profile) ?? null;
+// A token profile (AWS IAM, Microsoft Entra) takes no password.
+export const needsPassword = (target: Target | null | undefined) => (activeProfile(target)?.auth ?? 'password') === 'password';
+export const loginName = (target: Target | null | undefined) => activeProfile(target)?.username || target?.username || '';
 
 export const targetName = (target: Target) => String(target.display_name || target.target_id);
 
@@ -63,7 +95,9 @@ async function connectorRequest(path: string, method: 'GET' | 'POST', token: str
 	} catch (error) {
 		if (error instanceof RequestError) recordError('connector', error.status, error.code);
 		if (!(error instanceof RequestError) || error.status === null) throw error;
-		const friendly = error.code !== null && Object.hasOwn(CONNECTOR_ERROR_MESSAGES, error.code) ? CONNECTOR_ERROR_MESSAGES[error.code] : undefined;
+		// The desktop window has no connector window and no pairing code: it reconnects itself.
+		const friendly = DESKTOP && error.status === 401 ? 'The company connector was reconnected. Try that again.'
+			: error.code !== null && Object.hasOwn(CONNECTOR_ERROR_MESSAGES, error.code) ? CONNECTOR_ERROR_MESSAGES[error.code] : undefined;
 		throw new RequestError(friendly ?? error.message, error.status, error.code);
 	}
 }
@@ -108,7 +142,36 @@ export async function listConnections(token: string): Promise<Connections> {
 		secureStore: data.secure_store === true,
 		settingsReadable: data.settings_readable !== false,
 		configuredCa: data.configured_ca === true,
+		profilesReadable: data.profiles_readable !== false,
 	};
+}
+
+// ---- Desktop window only: connection profiles.
+
+export const saveAccess = (token: string, targetId: string, profileId: string | null, settings: AccessSettings) =>
+	connectorRequest('/desktop/access-save', 'POST', token, { target_id: targetId, ...(profileId ? { profile_id: profileId } : {}), ...settings })
+		.then(data => {
+			if (data.status !== 'awaiting_approval' || typeof data.request_id !== 'string')
+				throw new RequestError('The company connector returned an unexpected response.');
+			return data.request_id;
+		});
+
+export async function selectAccess(token: string, targetId: string, profileId: string | null): Promise<void> {
+	await connectorRequest('/desktop/access-use', 'POST', token, { target_id: targetId, profile_id: profileId ?? '' });
+}
+
+export async function deleteAccess(token: string, targetId: string, profileId: string): Promise<void> {
+	await connectorRequest('/desktop/access-delete', 'POST', token, { target_id: targetId, profile_id: profileId });
+}
+
+export async function sendSecrets(token: string, targetId: string, profileId: string,
+	secrets: { ssh?: string; client_key?: string }): Promise<void> {
+	await connectorRequest('/desktop/access-secret', 'POST', token, { target_id: targetId, profile_id: profileId, ...secrets });
+}
+
+export async function agentKeys(token: string): Promise<string[]> {
+	const data = await connectorRequest('/desktop/agent-keys', 'POST', token, {});
+	return Array.isArray(data.fingerprints) ? data.fingerprints.filter((f): f is string => typeof f === 'string') : [];
 }
 
 export type ProfileBody = Pick<Connection, 'target_id' | 'environment' | 'username' | 'database' | 'connect_timeout'>

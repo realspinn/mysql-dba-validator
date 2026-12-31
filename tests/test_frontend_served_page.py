@@ -172,7 +172,7 @@ def test_review_takes_the_connector_path_for_a_company_target_only():
 
 def test_company_operations_are_refused_before_anything_is_sent():
     guard = function_body(CONNECTION, "withTarget")
-    checks = ["if (!s.target) throw", "if (!s.savedLogin && (!s.username || !s.password)) throw", "!discoveryMatches(s)", "requireSession()"]
+    checks = ["if (!s.target) throw", "if (!loginReady(s)) throw", "!discoveryMatches(s)", "requireSession()"]
     positions = [guard.index(check) for check in checks]
     assert positions == sorted(positions) and positions[-1] < guard.index("await run(")
 
@@ -291,7 +291,8 @@ def test_discovery_is_cleared_on_target_login_and_session_changes():
     paired = function_body(CONNECTION, "setPaired")
     assert "targets: []" in paired and "...clearedDiscovery" in paired
     assert "setPaired(null, NOT_PAIRED, '')" in function_body(CONNECTION, "unpair")
-    assert "if (error.status === 401 && !pairing) setPaired(null," in function_body(CONNECTION, "connectorFailed")
+    failed = function_body(CONNECTION, "connectorFailed")
+    assert failed.index("if (error.status === 401 && !pairing)") < failed.index("setPaired(null,")
 
 
 def test_leaving_connector_mode_clears_the_company_login():
@@ -340,7 +341,10 @@ def test_local_login_is_cleared_when_a_newly_approved_target_is_selected():
 
 def test_connect_button_is_never_left_disabled():
     panel = source("features/connection/ConnectionPanel.tsx")
-    assert "disabled={(!s.savedLogin && (!s.username || !s.password)) || busy}" in panel
+    assert "disabled={!loginReady(s) || busy}" in panel
+    # A password is needed unless the login is saved or the profile signs in with a token.
+    assert ("s.savedLogin || Boolean(s.username && (s.password || !needsPassword(s.target)))"
+            in source("features/connection/connectionState.ts"))
     connect = function_body(CONNECTION, "connect")
     # Every way out of a connection attempt clears the busy state.
     assert connect.count("busy: null") >= 2
@@ -547,3 +551,11 @@ def test_the_windows_application_offers_to_approve_new_addresses():
     settings = source("features/settings/CompanyConnector.tsx")
     assert "c.approval_state === 'needs_reapproval' || c.last_test?.code === 'dns_identity_mismatch'" in settings
     assert settings.count("actions.reapproveTarget(c.target_id)") == 1 and "Approve new addresses" in settings
+
+
+def test_the_desktop_window_takes_a_new_session_by_itself():
+    # It has no connector window and no pairing code, so it must not ask for either.
+    hook = source("features/connection/useConnection.ts")
+    assert "if (DESKTOP) void reconnectRef.current();" in hook
+    assert "connecting.current ??=" in hook  # calls made together share one new session
+    assert "DESKTOP && error.status === 401" in source("api/connector.ts")

@@ -4,7 +4,7 @@ import os
 import sys
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_submodules
+from PyInstaller.utils.hooks import collect_submodules, copy_metadata
 
 ROOT = Path(SPECPATH).parent
 sys.path.insert(0, str(ROOT))
@@ -18,13 +18,14 @@ hiddenimports = (
     + ["backend.main", "connector.launcher", "release.desktop_backend", "release.desktop_connector"]
 )
 
+# Paramiko is LGPL-2.1: its metadata folder carries the licence text into the build.
 a = Analysis(
     [str(ROOT / "release" / "launcher.py")],
     pathex=[str(ROOT)],
     binaries=[],
     # Only the validator page ("index.html", built in frontend/app/), the script and
     # stylesheet it loads, and the favicon (release/frontend_files.py). Not the homepage.
-    datas=[(str(source), str(Path("frontend", path).parent)) for source, path in packaged_frontend_files(ROOT)],
+    datas=[(str(source), str(Path("frontend", path).parent)) for source, path in packaged_frontend_files(ROOT)] + copy_metadata("paramiko"),
     hiddenimports=hiddenimports,
     hookspath=[],
     runtime_hooks=[],

@@ -46,8 +46,7 @@ are the same in both, and the console used on macOS, from source and by older co
   login needs no write privilege. The operator-only `/explain` route runs a
   bounded `EXPLAIN SELECT` built from validated identifiers and refuses
   `EXPLAIN_UPDATE`/`EXPLAIN_DELETE` with `plan_not_collected_read_only`.
-- The connector takes company MySQL credentials per request and never stores
-  them (see [Company MySQL credentials](#company-mysql-credentials)).
+- The connector never writes company MySQL credentials to disk (see [Company MySQL credentials](#company-mysql-credentials)).
 
 ### Localhost connection test (`/db/test`)
 
@@ -344,7 +343,8 @@ The page asks for it with a flag and never receives the password back. **Show**
 reveals only what you have just typed.
 
 The timeout (3 to 30 seconds) applies to connecting and to each read.
-Authentication is by MySQL username and password. TLS is always on, with chain
+Without a profile, authentication is by MySQL username and password (see
+[Connection profiles](#connection-profiles) for the other ways). TLS is always on, with chain
 and host name verification (the equivalent of `VERIFY_IDENTITY`); there is no
 option to weaken it.
 
@@ -390,6 +390,128 @@ is needed.
 | Sign-in | Username, password, the account's allowed host and its authentication plugin. |
 | Saved login not available | Type the login and save it again. Editing the destination discards it. |
 | Settings file cannot be read | Close the application and move `company-profiles.json` aside. Connections remain approved; environment labels, usernames, default databases, timeouts and test results are lost. |
+
+## Connection profiles
+
+Each saved connection can have up to 8 profiles. A profile says how to reach the
+database and how to prove who you are. The server, its certificate trust and its
+approval stay on the connection. Profiles are part of the Windows application
+only.
+
+A connection with no profile in use works as before: direct, with a MySQL
+username and password. That is the **Built in** entry, and you can switch back to
+it at any time.
+
+### What is supported
+
+| Choice | Status |
+|---|---|
+| Direct connection, including over a VPN you have already started | Tested against MySQL 8.0 |
+| SSH tunnel through one bastion, with a key file, SSH agent, SSH password or OpenSSH certificate | Key file tested against a test SSH server and MySQL 8.0. Password tested against the test SSH server only. Agent and certificate sign-in have not been tested against a real agent or certificate authority. |
+| TLS client certificate, with a password login | Tested against MySQL 8.0 |
+| AWS IAM database authentication (RDS and Aurora MySQL) | Implemented, not tested against AWS |
+| Microsoft Entra authentication (Azure Database for MySQL) | Implemented, not tested against Azure |
+| Google Cloud SQL Auth Proxy and IAM, Vault, AWS SSM, Google IAP, more than one SSH hop, Kerberos, LDAP | Not implemented |
+
+No profile has been tried against a real company bastion.
+
+### SSH tunnel
+
+Enter the SSH server, port, user and sign-in method. Saving opens two Windows
+boxes. The first asks before the application contacts the SSH server to read its
+key; no login is sent. The second shows the SHA256 fingerprint. Compare it with
+the one your administrator gives you before choosing OK.
+
+If the server later shows a different key, the connection stops before any login
+is sent. Edit the profile to see the new key and approve it. The approved
+addresses of the SSH server are checked the same way.
+
+- The bastion must allow TCP forwarding to the database. Agent forwarding, shell
+  commands and other forwarding are never requested.
+- The database host name must resolve on your computer to its approved
+  addresses, because the certificate is checked against that name. A name that
+  only the bastion can resolve is not supported.
+- Keys of type Ed25519, ECDSA and RSA can be used. RSA server keys are accepted
+  only with SHA-2 signatures. Prompts such as one-time codes are not supported.
+- For the SSH agent, use the OpenSSH Authentication Agent service or Pageant.
+- A Windows path on a network drive is refused.
+
+The application listens on no port for the tunnel. It joins the SSH channel to
+the database driver through a private socket pair inside its own process, which
+Windows builds over loopback for an instant.
+
+### AWS IAM
+
+Needs AWS CLI version 2 on `PATH`, signed in (for example `aws sso login`), IAM
+authentication turned on for the database, and permission for `rds-db:connect`
+on the database user. Create the user like this:
+
+```sql
+CREATE USER 'dba_validator' IDENTIFIED WITH AWSAuthenticationPlugin AS 'RDS';
+ALTER USER 'dba_validator' REQUIRE SSL;
+```
+
+Enter the MySQL user, the region and, if you use one, the CLI profile. The
+connection's host must be the RDS endpoint itself, not another name pointing at
+it, because the token is signed for that host and port. Use the AWS CA bundle as
+the certificate trust. The application asks the CLI for a new token (valid 15
+minutes) for each connection.
+
+### Microsoft Entra
+
+Needs the Azure CLI on `PATH`, signed in with `az login`, and an Entra user
+created on the server by its Entra administrator. Enter that user name. The
+application asks for a token for Azure database resources
+(`--resource-type oss-rdbms`) for each connection. Managed identities and
+service principals work only if your Azure CLI is signed in as one; this has not
+been tested.
+
+A token profile never falls back to a password. If no token can be issued, the
+connection fails.
+
+If a file named like your key with `-cert.pub` added sits beside it, it is used as the
+OpenSSH certificate even when you leave that field empty.
+
+### Client certificates
+
+Give the full paths of the certificate and its private key (PEM). The server
+certificate is still verified in full. A profile's certificate replaces one set
+in `CONNECTOR_CLIENT_CERT_PATH`. An expired certificate is refused before
+connecting. The MySQL login still needs a password: accounts that sign in with a
+certificate and an empty password are not supported.
+
+### What is stored
+
+| What | Where |
+|---|---|
+| Profile names, SSH server, user, approved host key and addresses, file paths, AWS region and profile name | `connector-targets.access.json` beside the registry |
+| MySQL password, only if you ask | Windows Credential Manager, for the profile in use |
+| SSH password, key passphrases | Memory only, until the application closes |
+| Cloud tokens | Memory only, for the connection being made |
+
+Private key contents and tokens are never written to a file or a log. Python
+cannot promise that memory is wiped. There is one SSH password or passphrase per
+profile.
+
+Deleting `connector-targets.access.json`, or running an older version, leaves
+every connection direct with a password again. If the file is damaged, company
+connections stop until it is fixed or moved aside.
+
+### Common errors
+
+| Message or code | Check |
+|---|---|
+| Different host key (`ssh_host_key_mismatch`) | Ask your administrator whether the server was rebuilt before approving. |
+| SSH login rejected (`ssh_auth_failed`) | User, key and whether the public key is on the bastion. |
+| Would not forward (`ssh_forward_failed`) | `AllowTcpForwarding` and `PermitOpen` on the bastion, and its route to the database. |
+| Cloud tool could not issue a token (`cloud_login_required`) | Sign in again, and check the profile and permissions. |
+| Sign-in failed with a token profile | The database user must be set up for IAM or Entra, and the username must match. |
+
+### Testing
+
+`tests/test_connector_profiles.py` and `tests/test_desktop_profiles.py` run the
+connector against a test MySQL server and a test SSH server in the same process,
+with real TLS and real SSH. The AWS and Azure tools are replaced by stand-ins.
 
 ## Target registry
 

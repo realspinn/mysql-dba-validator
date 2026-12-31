@@ -2,7 +2,7 @@
 // approved company target through the local connector. Memory only: nothing here is
 // ever stored, and the password and session token never leave this state except in
 // the body (password) or Authorization header (token) of the request that needs them.
-import type { Target } from '../../api/connector';
+import { needsPassword, type Target } from '../../api/connector';
 import { status, type Status } from '../../shared/status';
 export { status, type Status };
 
@@ -48,6 +48,11 @@ export const initialConnection = (): ConnectionState => ({
 	sessionToken: null, sessionStatus: status(NOT_PAIRED), targets: [], savedTargets: [], configuredCa: false, rememberedTargetId: null, pairing: false,
 	targetRequest: null, requestStatus: status(''), requestBusy: false, reapprovable: false,
 });
+
+// Enough of a login to send: a saved one, or a username with a password unless the
+// target's profile signs in with a token.
+export const loginReady = (s: ConnectionState) =>
+	s.savedLogin || Boolean(s.username && (s.password || !needsPassword(s.target)));
 
 // Drops the login check, every discovered database and the selection.
 export const clearedDiscovery: Partial<ConnectionState> = {

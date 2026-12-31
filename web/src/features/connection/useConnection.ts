@@ -8,7 +8,7 @@ import { RequestError, errorText } from '../../api/http';
 import { CONNECTOR_ERROR_MESSAGES, PAIR_AGAIN_GUIDANCE, REMOTE_NOT_AVAILABLE } from '../../api/messages';
 import { DESKTOP, PUBLIC_DEMO } from '../../shared/environment';
 import {
-	clearedDiscovery, discoveryMatches, initialConnection, LOCAL_START, NOT_PAIRED, status,
+	clearedDiscovery, discoveryMatches, initialConnection, loginReady, LOCAL_START, NOT_PAIRED, status,
 	type ConnectionState, type Status,
 } from './connectionState';
 
@@ -17,7 +17,7 @@ const REAPPROVAL_CODES = ['dns_identity_mismatch', 'target_needs_reapproval'];
 const CLOSES_REQUEST = ['target_request_not_found', 'target_request_cancelled', 'dns_changed_since_request',
 	'company_target_changed', 'company_target_exists'];
 export const MAX_CA_BUNDLE_BYTES = 256 * 1024;
-const AGAIN = DESKTOP ? 'Press Reconnect.' : PAIR_AGAIN_GUIDANCE;
+const AGAIN = DESKTOP ? 'Reconnecting…' : PAIR_AGAIN_GUIDANCE;
 const DECISION_POLL_MS = 700;
 
 export interface NewTarget { name: string; host: string; port: number; trust: string; caFile: File | null }
@@ -27,6 +27,8 @@ export function useConnection() {
 	const ref = useRef(state);
 	const timers = useRef<number[]>([]);
 	const defaultApplied = useRef(false); // the default connection is chosen at start-up only
+	const reconnectRef = useRef<() => Promise<void>>(async () => {});
+	const connecting = useRef<Promise<void> | null>(null);
 	const update = useCallback((change: Partial<ConnectionState>) => {
 		ref.current = { ...ref.current, ...change };
 		setState(ref.current);
@@ -44,12 +46,14 @@ export function useConnection() {
 		// A password typed for this same target stays in charge.
 		const typed = s.target?.target_id === target?.target_id && s.password !== '';
 		const savedLogin = target?.saved_login === 'saved' && !typed;
-		const stored = savedLogin && target?.username ? { username: target.username, password: '' } : {};
-		const username = s.target?.target_id !== target?.target_id && target?.username ? { username: target.username } : {};
+		const name = connector.loginName(target);
+		const stored = savedLogin && name ? { username: name, password: '' } : {};
+		const username = s.target?.target_id !== target?.target_id && name ? { username: name } : {};
 		update({
 			target, ...login, ...username, ...stored, savedLogin, ...clearedDiscovery, busy: null, reapprovable: false,
 			connectionStatus: status(!target ? LOCAL_START : savedLogin ? 'A saved login is available. Discover databases to use it.'
-				: 'Enter your MySQL username and password, then discover databases.'),
+				: !connector.needsPassword(target) ? 'This profile signs in with a token. Discover databases to use it.'
+					: 'Enter your MySQL username and password, then discover databases.'),
 		});
 	}, [update]);
 
@@ -81,7 +85,12 @@ export function useConnection() {
 		const current = !sent || sent.token === now.sessionToken;
 		const sameTarget = !sent || sent.targetId === (now.target?.target_id ?? null);
 		if (error instanceof RequestError && current) {
-			if (error.status === 401 && !pairing) setPaired(null, 'Connector session ended. ' + AGAIN, 'error');
+			if (error.status === 401 && !pairing) {
+				setPaired(null, 'Connector session ended. ' + AGAIN, 'error');
+				// The desktop window needs no code, so it takes a new session by itself. The
+				// request that failed is not sent again.
+				if (DESKTOP) void reconnectRef.current();
+			}
 			if (sameTarget && ref.current.target && error.code && REAPPROVAL_CODES.includes(error.code)) update({ reapprovable: true });
 		}
 		return errorText(error, 'The request did not complete.');
@@ -109,9 +118,12 @@ export function useConnection() {
 		// A selection that is no longer approved is dropped (and its discovery state).
 		if (s.target && !current) selectTarget('');
 		else if (current && current !== s.target) {
-			// Its settings may have changed. A saved login that is gone, or a username that
-			// changed with it, ends what was discovered with it.
-			if (s.savedLogin && (current.saved_login !== 'saved' || current.username !== s.username))
+			// Its settings may have changed. A different profile is a different way in, so what
+			// was discovered and typed ends with it; so does a saved login that is gone or a
+			// username that changed with it.
+			if (current.active_profile !== s.target!.active_profile)
+				update({ target: current, savedLogin: current.saved_login === 'saved', username: connector.loginName(current), password: '', busy: null, ...clearedDiscovery, connectionStatus: status('The connection profile changed. Discover databases again.') });
+			else if (s.savedLogin && (current.saved_login !== 'saved' || connector.loginName(current) !== s.username))
 				update({ target: current, savedLogin: false, username: '', password: '', busy: null, ...clearedDiscovery, connectionStatus: status('The saved login changed. Enter your login again.') });
 			else {
 				// Only a login saved since the last read is taken up, so Disconnect stays done.
@@ -137,7 +149,10 @@ export function useConnection() {
 			timers.current.push(window.setTimeout(() => update({
 				sessionStatus: status('Connector session ends in ' + remaining + '. ' + AGAIN),
 			}), (seconds - notice) * 1000));
-			timers.current.push(window.setTimeout(() => setPaired(null, CONNECTOR_ERROR_MESSAGES.session_expired!, 'error'), seconds * 1000));
+			timers.current.push(window.setTimeout(() => {
+				setPaired(null, CONNECTOR_ERROR_MESSAGES.session_expired!, 'error');
+				if (DESKTOP) void reconnectRef.current();
+			}, seconds * 1000));
 		}
 		await loadTargets();
 	}, [loadTargets, setPaired, update]);
@@ -159,19 +174,24 @@ export function useConnection() {
 		}
 	}, [connectorFailed, setPaired, startSession, update]);
 
-	// The desktop window connects by itself: nothing to start and no code to type.
-	const reconnect = useCallback(async () => {
-		update({ pairing: true, sessionStatus: status('Connecting…') });
-		try {
-			const session = await connector.openSession();
-			update({ configuredCa: session.configuredCa });
-			await startSession(session, 'Company connector ready.');
-		} catch (error) {
-			setPaired(null, connectorFailed(error, true) || 'The company connector did not start.', 'error');
-		} finally {
-			update({ pairing: false });
-		}
+	// The desktop window connects by itself: nothing to start and no code to type. Calls
+	// made while one is under way share it, because each new session ends the one before.
+	const reconnect = useCallback(() => {
+		connecting.current ??= (async () => {
+			update({ pairing: true, sessionStatus: status('Connecting…') });
+			try {
+				const session = await connector.openSession();
+				update({ configuredCa: session.configuredCa });
+				await startSession(session, 'Company connector ready.');
+			} catch (error) {
+				setPaired(null, connectorFailed(error, true) || 'The company connector did not start.', 'error');
+			} finally {
+				update({ pairing: false });
+			}
+		})().finally(() => { connecting.current = null; });
+		return connecting.current;
 	}, [connectorFailed, setPaired, startSession, update]);
+	reconnectRef.current = reconnect;
 
 	useEffect(() => {
 		if (DESKTOP && !PUBLIC_DEMO) void reconnect();
@@ -202,7 +222,7 @@ export function useConnection() {
 	// Local: test the login, then list databases. Remote: discovery is the login check.
 	const connect = useCallback(async () => {
 		const s = ref.current;
-		if (!s.savedLogin && (!s.username || !s.password)) {
+		if (!loginReady(s)) {
 			update({ connectionStatus: status(s.target ? 'Enter your MySQL username and password for the remote target.'
 				: 'Enter your MySQL username and password.', 'error') });
 			return;
@@ -376,7 +396,7 @@ export function useConnection() {
 		database: string | null) => Promise<T>, needDatabase: boolean): Promise<T> => {
 		const s = ref.current;
 		if (!s.target) throw new RequestError(REMOTE_NOT_AVAILABLE + 'Select an approved connector target instead of typing a remote host.');
-		if (!s.savedLogin && (!s.username || !s.password)) throw new RequestError('Enter your MySQL username and password for the remote target.');
+		if (!loginReady(s)) throw new RequestError('Enter your MySQL username and password for the remote target.');
 		if ((s.database || needDatabase) && !discoveryMatches(s))
 			throw new RequestError('The selected database was not discovered for this target, login and session. Discover again.');
 		const token = requireSession();

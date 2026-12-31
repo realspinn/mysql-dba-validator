@@ -1,5 +1,6 @@
 // The current review at a glance. Values come only from the last response on this
 // page; nothing is counted across reviews.
+import { FeatureIcon } from '../../shared/FeatureIcon';
 import { useState } from 'react';
 import { PUBLIC_DEMO } from '../../shared/environment';
 import { HistoryTable } from '../history/HistoryView';
@@ -33,7 +34,7 @@ export function DashboardView({ review, onStart, onOpenReview, onOpenHistory, on
 		<section className="view dashboard" aria-labelledby="dashboardTitle">
 			<header className="page-head">
 				<div>
-					<h1 id="dashboardTitle">Dashboard</h1>
+					<h1 id="dashboardTitle"><FeatureIcon name="dashboard" />Dashboard</h1>
 					<p>Risk, confidence and evidence for the SQL you are reviewing now.</p>
 				</div>
 			</header>

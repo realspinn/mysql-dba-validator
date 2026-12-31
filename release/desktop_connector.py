@@ -10,7 +10,9 @@ only ask to add, change or remove a target, and only a click in that box does it
 page never receives an approval code and cannot click the box.
 
 The desktop application also keeps settings per connection and, only when the DBA asks,
-a saved MySQL login in Windows Credential Manager (release/company_profiles.py). A saved
+a saved MySQL login in Windows Credential Manager (release/company_profiles.py).
+Connection profiles (connector/access.py) are added and changed here, each one approved
+in a confirmation box; SSH passwords and key passphrases stay in memory only. A saved
 login is filled in here, after the origin, session and approved target are checked. It
 is bound to the host, port and certificate trust it was saved for, and no route returns
 its password. The connector itself stays as it was: it receives a login per request.
@@ -19,19 +21,34 @@ its password. The connector itself stays as it was: it receives a login per requ
 from __future__ import annotations
 
 import asyncio
+import base64
+import ipaddress
 import json
 import logging
 import os
 import re
 import secrets
+import socket
 import threading
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Callable
 
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
+from connector import ssh_tunnel
+from connector.access import (
+    AUTH_PASSWORD,
+    MAX_PROFILES_PER_TARGET,
+    AccessError,
+    Profile,
+    SshSettings,
+    TargetAccess,
+    fingerprint,
+    validate_profile,
+)
 from connector.launcher import MAX_BROWSER_SESSION_TTL_SECONDS, TLS_CA_ENV_VAR, resolve_registry_path, validate_tls_ca
 from connector.policy import console_text, parse_tls_policy
 from connector.registry_store import RegistryError, TargetRegistryStore, lock_registry
@@ -41,6 +58,7 @@ from connector.server import (
     CompanyTargetOperationError,
     ConnectorRuntime,
     TargetRequestBody,
+    build_company_dns_identity_snapshot,
     create_app,
 )
 from release.company_profiles import (
@@ -90,6 +108,39 @@ class CredentialBody(_Strict):
     password: SecretStr
 
 
+class SshBody(_Strict):
+    host: str = Field(..., min_length=1, max_length=253)
+    port: int = Field(default=22, strict=True, ge=1, le=65535)
+    user: str = Field(..., min_length=1, max_length=128)
+    method: str = Field(..., max_length=16)
+    key_path: str | None = Field(default=None, max_length=1024)
+    cert_path: str | None = Field(default=None, max_length=1024)
+    agent_fingerprint: str | None = Field(default=None, max_length=64)
+
+
+class AccessBody(_Strict):
+    """A connection profile to add (no profile_id) or change. Paths, never file contents."""
+    target_id: str = Field(..., min_length=1, max_length=128)
+    profile_id: str | None = Field(default=None, max_length=16)
+    name: str = Field(..., min_length=1, max_length=64)
+    username: str = Field(default="", max_length=128)
+    transport: str = Field(..., max_length=16)
+    auth: str = Field(..., max_length=16)
+    ssh: SshBody | None = None
+    client_cert_path: str | None = Field(default=None, max_length=1024)
+    client_key_path: str | None = Field(default=None, max_length=1024)
+    aws_region: str | None = Field(default=None, max_length=32)
+    aws_profile: str | None = Field(default=None, max_length=64)
+    timeout: int | None = Field(default=None, strict=True, ge=3, le=30)
+
+
+class SecretBody(_Strict):
+    target_id: str = Field(..., min_length=1, max_length=128)
+    profile_id: str = Field(..., min_length=1, max_length=16)
+    ssh: SecretStr = SecretStr("")
+    client_key: SecretStr = SecretStr("")
+
+
 class DestinationBody(_Strict):
     """A new host, port or certificate trust for a saved connection."""
     target_id: str = Field(..., min_length=1, max_length=128)
@@ -98,6 +149,42 @@ class DestinationBody(_Strict):
     port: int = Field(..., ge=1, le=65535, strict=True)
     trust: str = Field(..., max_length=16)
     ca_pem: str | None = Field(default=None, max_length=256 * 1024)
+
+
+AUTH_NAMES = {"password": "MySQL password", "aws_iam": "AWS IAM token (AWS CLI)",
+              "azure_entra": "Microsoft Entra token (Azure CLI)"}
+SSH_METHOD_NAMES = {"key": "private key file", "agent": "SSH agent", "password": "password"}
+
+
+class _Declined(Exception):
+    """The user clicked Cancel in a second confirmation box."""
+
+
+def _profile_lines(profile: Profile) -> list[str]:
+    """Every setting that decides where traffic goes and what is read from disk."""
+    lines = ["Profile: " + _shown(profile.name)]
+    if profile.ssh:
+        ssh = profile.ssh
+        lines += [_whole("SSH bastion: ", ssh.host), "SSH port: " + _shown(ssh.port),
+                  "SSH user: " + _shown(ssh.user), "SSH login: " + SSH_METHOD_NAMES[ssh.method]]
+        if ssh.key_path:
+            lines.append(_whole("Key file: ", ssh.key_path))
+        if ssh.cert_path:
+            lines.append(_whole("Certificate: ", ssh.cert_path))
+        if ssh.agent_fingerprint:
+            lines.append(_whole("Agent key: ", ssh.agent_fingerprint))
+    else:
+        lines.append("Path: direct")
+    lines.append("Database login: " + AUTH_NAMES[profile.auth])
+    if profile.username:
+        lines.append("MySQL user: " + _shown(profile.username))
+    if profile.auth == "aws_iam":
+        lines.append("AWS region: " + _shown(profile.aws_region)
+                     + ", AWS profile: " + _shown(profile.aws_profile or "(default)"))
+    if profile.client_cert_path:
+        lines += [_whole("Client certificate: ", profile.client_cert_path),
+                  _whole("Client key: ", profile.client_key_path)]
+    return lines
 
 
 def _printable(value: str) -> bool:
@@ -200,6 +287,7 @@ class DesktopConnector:
             # targets in memory, so nothing may be saved over the file from here on.
             with self.runtime.lock:
                 self.runtime.registry_store = None
+                self.runtime.access_store = None
                 self.runtime.shutdown()
         if self._lock_file is not None:
             self._lock_file.close()
@@ -301,13 +389,26 @@ class DesktopConnector:
         entry = self.credentials.get(self._credential_name(target_id))
         if entry is None:
             raise CompanyTargetOperationError("saved_login_unavailable", 409)
-        if (entry.get("host"), entry.get("port"), entry.get("tls_policy")) != (
-                target.host, target.port, target.tls_policy):
+        if not self._login_matches(entry, target):
             raise CompanyTargetOperationError("saved_login_unavailable", 409)
         username, password = entry.get("username"), entry.get("password")
         if not isinstance(username, str) or not isinstance(password, str) or not username or not password:
             raise CompanyTargetOperationError("saved_login_unavailable", 409)
         return username, password
+
+    def _active_id(self, target_id: str) -> str | None:
+        entry = self.runtime.access.get(target_id)
+        return entry.active if entry else None
+
+    def _login_matches(self, entry: dict, target) -> bool:
+        """A saved login is for one destination and one connection profile."""
+        try:
+            profile = self.runtime.active_profile(target.target_id)
+        except AccessError:
+            return False
+        return ((entry.get("host"), entry.get("port"), entry.get("tls_policy"), entry.get("profile"))
+                == (target.host, target.port, target.tls_policy, self._active_id(target.target_id))
+                and (profile is None or profile.auth == AUTH_PASSWORD))
 
     def _fill_saved_login(self, method: str, path: str, headers: dict, body: bytes):
         """(None, body) with the saved login in place of "saved_login": true, or
@@ -360,18 +461,19 @@ class DesktopConnector:
                 kind = "unknown"
             try:
                 entry = self.credentials.get(self._credential_name(target_id))
-                saved = "none" if entry is None else "saved" if (
-                    entry.get("host"), entry.get("port"), entry.get("tls_policy")
-                ) == (target.host, target.port, target.tls_policy) else "unusable"
+                saved = ("none" if entry is None
+                         else "saved" if self._login_matches(entry, target) else "unusable")
             except CredentialStoreError:
                 saved = "unusable"
             rows.append({
                 **listed, **profile, "trust": kind, "saved_login": saved,
+                **self._access_summary(target_id),
                 "addresses": list((target.dns_identity_snapshot or {}).get("addresses") or []),
                 "approved_at": target.approved_at,
             })
         return {"status": "ok", "connections": rows, "secure_store": self.credentials.available,
-                "settings_readable": self.profiles.readable, "configured_ca": bool(self.runtime.company_tls_ca_path)}
+                "settings_readable": self.profiles.readable, "configured_ca": bool(self.runtime.company_tls_ca_path),
+                "profiles_readable": not self.runtime.access_unavailable}
 
     def _save_profile(self, body: ProfileBody) -> dict:
         username, database = body.username.strip(), body.database.strip()
@@ -417,8 +519,12 @@ class DesktopConnector:
                 raise CompanyTargetOperationError("company_target_not_approved", 409)
             name = self._credential_name(body.target_id)
             self._changed(body.target_id)
+            if not self.runtime.login_fits(body.target_id, password):
+                raise CompanyTargetOperationError("password_not_used", 409)
+            chosen = self._active_id(body.target_id)
             self.credentials.set(name, {
                 "username": username, "password": password,
+                **({"profile": chosen} if chosen else {}),
                 "host": target.host, "port": target.port, "tls_policy": target.tls_policy})
             try:
                 self.profiles.update(body.target_id, username=username, last_test=None)
@@ -438,7 +544,8 @@ class DesktopConnector:
             except ValidationError:
                 raise CompanyTargetOperationError("invalid_request", 400) from None
             username, password = body.username.strip(), body.password.get_secret_value()
-            if not username or not 1 <= len(password) <= MAX_COMPANY_PASSWORD_LENGTH:
+            if (not username or len(password) > MAX_COMPANY_PASSWORD_LENGTH
+                    or not self.runtime.login_fits(target_id, password)):
                 raise CompanyTargetOperationError("invalid_request", 400)
         self._target(target_id)
         # One at a time: repeated failed logins can lock a MySQL account.
@@ -457,6 +564,185 @@ class DesktopConnector:
                 except CredentialStoreError as error:
                     logger.warning("test result not saved (%s)", error)
         return {"status": "ok", "result": record}
+
+    # ------------------------------------------------------------------ connection profiles
+
+    def _access_summary(self, target_id: str) -> dict:
+        entry = self.runtime.access.get(target_id)
+        rows = []
+        for profile in (entry.profiles.values() if entry else ()):
+            typed = self.runtime.profile_secrets(target_id, profile)
+            ssh = profile.ssh
+            rows.append({
+                "profile_id": profile.profile_id, "name": profile.name, "username": profile.username,
+                "transport": profile.transport, "auth": profile.auth, "timeout": profile.timeout,
+                "client_cert_path": profile.client_cert_path, "client_key_path": profile.client_key_path,
+                "aws_region": profile.aws_region, "aws_profile": profile.aws_profile,
+                "ssh": None if ssh is None else {
+                    "host": ssh.host, "port": ssh.port, "user": ssh.user, "method": ssh.method,
+                    "key_path": ssh.key_path, "cert_path": ssh.cert_path,
+                    "agent_fingerprint": ssh.agent_fingerprint, "host_fingerprint": fingerprint(ssh.host_key)},
+                "typed": sorted(typed),
+            })
+        return {"profiles": rows, "active_profile": entry.active if entry else None}
+
+    def _entry(self, target) -> TargetAccess:
+        if self.runtime.access_unavailable:
+            raise CompanyTargetOperationError("connection_profiles_unavailable", 409)
+        entry = self.runtime.access.get(target.target_id)
+        if entry is None or (entry.host, entry.port) != (target.host, target.port):
+            return TargetAccess(target.host, target.port, None, {})
+        return entry
+
+    def _existing_profile(self, data: dict) -> tuple:
+        target = self._target(str(data.get("target_id", "")))
+        entry = self._entry(target)
+        profile_id = str(data.get("profile_id", ""))
+        if profile_id not in entry.profiles:
+            raise CompanyTargetOperationError("unknown_profile", 404)
+        return target, entry, entry.profiles[profile_id]
+
+    def _use_profile(self, data: dict) -> dict:
+        with self._change:
+            if data.get("profile_id"):
+                target, entry, profile = self._existing_profile(data)
+                chosen = profile.profile_id
+            else:  # the built-in method: direct, with a MySQL password
+                target = self._target(str(data.get("target_id", "")))
+                entry, chosen = self._entry(target), None
+            if entry.profiles:
+                self.runtime.save_access(target.target_id, replace(entry, active=chosen))
+                self._changed(target.target_id)
+                self.profiles.update(target.target_id, last_test=None)  # it was another path
+        return {"status": "ok"}
+
+    def _delete_profile(self, data: dict) -> dict:
+        with self._change:
+            target, entry, profile = self._existing_profile(data)
+            if entry.active == profile.profile_id:
+                # Removing it would change how the database is reached without being asked.
+                raise CompanyTargetOperationError("profile_in_use", 409)
+            saved = self.credentials.get(self._credential_name(target.target_id))
+            if saved is not None and saved.get("profile") == profile.profile_id:
+                self._forget(target.target_id)
+            left = {key: value for key, value in entry.profiles.items() if key != profile.profile_id}
+            self.runtime.save_access(
+                target.target_id, replace(entry, profiles=left) if left else None)
+        return {"status": "ok"}
+
+    def _set_secrets(self, body: SecretBody) -> dict:
+        with self._change:
+            target, _entry, profile = self._existing_profile(body.model_dump(include={"target_id", "profile_id"}))
+            typed = {"ssh": body.ssh.get_secret_value(), "client_key": body.client_key.get_secret_value()}
+            if any(len(value) > MAX_COMPANY_PASSWORD_LENGTH for value in typed.values()):
+                raise CompanyTargetOperationError("invalid_request", 400)
+            self.runtime.set_profile_secrets(target.target_id, profile, **typed)
+        return {"status": "ok"}
+
+    def _ask_to_save_access(self, token: str, body: AccessBody) -> tuple[int, dict]:
+        target = self._target(body.target_id)
+        if not self.runtime.is_company_target_approved(body.target_id):
+            raise CompanyTargetOperationError("company_target_not_approved", 409)
+        entry = self._entry(target)
+        old = None
+        if body.profile_id is not None:
+            old = entry.profiles.get(body.profile_id)
+            if old is None:
+                raise CompanyTargetOperationError("unknown_profile", 404)
+        elif len(entry.profiles) >= MAX_PROFILES_PER_TARGET:
+            raise CompanyTargetOperationError("too_many_profiles", 409)
+        ssh = None
+        if body.ssh is not None:
+            ssh = SshSettings(**body.ssh.model_dump())
+        profile = Profile(**{
+            **body.model_dump(exclude={"target_id", "profile_id", "ssh"}),
+            "profile_id": body.profile_id or "p-" + secrets.token_hex(4), "ssh": ssh})
+        try:
+            validate_profile(profile, approved=False)
+        except AccessError as error:
+            raise CompanyTargetOperationError(str(error), 400) from None
+
+        self._take_dialog()
+        try:
+            addresses: list[str] = []
+            if ssh is not None:
+                try:
+                    addresses = build_company_dns_identity_snapshot(ssh.host)["addresses"]
+                except ValueError:
+                    raise CompanyTargetOperationError("ssh_host_check_failed", 409) from None
+                if len(addresses) > MAX_SHOWN_ADDRESSES:
+                    raise CompanyTargetOperationError("too_many_addresses_to_confirm", 409)
+        except BaseException:
+            self._dialog.release()
+            raise
+
+        database = ["For database:", "Name:  " + _shown(target.display_name),
+                    _whole("Host:  ", target.host), "Port:  " + _shown(target.port)]
+
+        def save(approved: Profile) -> str:
+            with self._change:
+                current = self._target(body.target_id)
+                if (current.host, current.port) != (target.host, target.port):
+                    raise CompanyTargetOperationError("company_target_changed", 409)
+                latest = self._entry(current)
+                if latest.profiles.get(approved.profile_id) != old:
+                    raise CompanyTargetOperationError("company_target_changed", 409)
+                # A new profile is saved, not switched to: the DBA chooses when to use it.
+                self.runtime.save_access(body.target_id, replace(
+                    latest, profiles={**latest.profiles, approved.profile_id: approved}))
+                if latest.active == approved.profile_id:
+                    self._changed(body.target_id)
+                    self.profiles.update(body.target_id, last_test=None)
+            return body.target_id
+
+        def approve() -> str:
+            if ssh is None:
+                return save(profile)
+            # The first box allowed contact. Ask the server for its key; no login is sent.
+            try:
+                key_type, blob = ssh_tunnel.fetch_host_key(
+                    addresses[0], socket.AF_INET6 if ipaddress.ip_address(addresses[0]).version == 6
+                    else socket.AF_INET, ssh.port)
+            except ssh_tunnel.TunnelError:
+                raise CompanyTargetOperationError("ssh_host_check_failed", 409) from None
+            pinned = replace(profile, ssh=replace(
+                ssh, host_key_type=key_type, host_key=blob, addresses=tuple(addresses)))
+            try:
+                validate_profile(pinned)
+            except AccessError as error:
+                raise CompanyTargetOperationError(str(error), 400) from None
+            previous = old.ssh.host_key if old and old.ssh else None
+            changed = previous is not None and previous != blob
+            text = [
+                "THE SSH SERVER'S KEY HAS CHANGED. Ask your administrator why before approving."
+                if changed else "Trust this SSH server key and save the profile?", "",
+                _whole("Fingerprint: ", fingerprint(blob)), "Key type: " + _shown(key_type),
+                *([_whole("Before:      ", fingerprint(previous))] if changed else []), "",
+                *_profile_lines(pinned), "",
+                "Compare the fingerprint with the one your administrator gives you.",
+            ]
+            if not self.confirm("Approve SSH server key", "\n".join(text)):
+                raise _Declined()
+            current_addresses = build_company_dns_identity_snapshot(ssh.host)["addresses"]
+            if current_addresses != addresses:
+                raise CompanyTargetOperationError("dns_changed_since_request", 409)
+            return save(pinned)
+
+        first = [
+            "Connect to this SSH server to read its key? No login is sent yet."
+            if ssh else "Save this connection profile?", "",
+            *_profile_lines(profile),
+            *(["SSH addresses:", *("    " + _shown(address) for address in addresses)] if ssh else []),
+            "", *database, "",
+            "Click OK only if you asked for this and every line is what you expect.",
+        ]
+        return self._ask(token, secrets.token_urlsafe(16), "Connection profile", "\n".join(first), approve)
+
+    def _agent_keys(self) -> dict:
+        try:
+            return {"status": "ok", "fingerprints": ssh_tunnel.agent_fingerprints()}
+        except ssh_tunnel.TunnelError as error:
+            raise CompanyTargetOperationError(str(error), 409) from None
 
     # ------------------------------------------------------------------ desktop routes
 
@@ -514,6 +800,16 @@ class DesktopConnector:
                 return 200, {"status": "ok"}
             if path == "/desktop/test":
                 return 200, self._test(data)
+            if path == "/desktop/access-save":
+                return self._ask_to_save_access(token, AccessBody.model_validate(data))
+            if path == "/desktop/access-use":
+                return 200, self._use_profile(data)
+            if path == "/desktop/access-delete":
+                return 200, self._delete_profile(data)
+            if path == "/desktop/access-secret":
+                return 200, self._set_secrets(SecretBody.model_validate(data))
+            if path == "/desktop/agent-keys":
+                return 200, self._agent_keys()
             if path == "/desktop/edit":
                 return self._ask_to_edit(token, DestinationBody.model_validate(data))
         except ValidationError:
@@ -521,6 +817,8 @@ class DesktopConnector:
         except CompanyTargetOperationError as error:
             return refuse(error.status_code, error.code)
         except CredentialStoreError as error:
+            return refuse(409, str(error))
+        except AccessError as error:
             return refuse(409, str(error))
         except RegistryError:
             return refuse(500, "target_registry_unavailable")
@@ -562,6 +860,12 @@ class DesktopConnector:
                         # Counted like a wrong code, so a page cannot keep raising the box.
                         self.runtime.failed_approval_attempts.append(self.runtime._now())
                     decision.update(status="declined")
+            except _Declined:
+                with self.runtime.lock:
+                    self.runtime.failed_approval_attempts.append(self.runtime._now())
+                decision.update(status="declined")
+            except AccessError as error:
+                decision.update(status="failed", error_code=str(error))
             except CompanyTargetOperationError as error:
                 decision.update(status="failed", error_code=error.code)
             except RegistryError:
@@ -622,6 +926,7 @@ class DesktopConnector:
                   if request.reapproval else []),
                 "Name:  " + _shown(request.display_name),
                 "",
+                *self._carried_lines(replaces),
                 "Certificates trusted:", *("    " + _shown(line.strip()) for line in trust[:MAX_SHOWN_TRUST_LINES]),
                 "",
                 "Click OK only if you asked for this and every line is what you expect.",
@@ -653,6 +958,17 @@ class DesktopConnector:
             return target_id
 
         return self._ask(token, request.request_id, "Approve company connection", "\n".join(lines), approve)
+
+    def _carried_lines(self, replaces) -> list[str]:
+        entry = self.runtime.access.get(replaces.target_id) if replaces else None
+        if entry is None:
+            return []
+        lines = ["These connection profiles move to the new server:"]
+        for profile in entry.profiles.values():
+            lines += ["    " + _shown(profile.name) + (" (in use)" if profile.profile_id == entry.active else "")
+                      + ": " + AUTH_NAMES[profile.auth]
+                      + (", SSH " + _shown(profile.ssh.host) if profile.ssh else ", direct")]
+        return [*lines, ""]
 
     def _ask_to_remove(self, token: str, target_id: str) -> tuple[int, dict]:
         self._take_dialog()

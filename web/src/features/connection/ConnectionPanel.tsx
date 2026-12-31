@@ -1,11 +1,12 @@
 // Database evidence settings: where (Local or an approved company target), the MySQL
 // login, and a database chosen from the discovered list. Never shown in the online demo.
 import Select, { type SelectProps } from '@cloudscape-design/components/select';
-import { targetName } from '../../api/connector';
+import { needsPassword, targetName } from '../../api/connector';
 import { DESKTOP, LOCAL_HOST, LOCAL_PORT } from '../../shared/environment';
 import { ConnectorPanel } from './ConnectorPanel';
 import { useConnectionContext } from './ConnectionContext';
 import { StatusLine } from '../../shared/StatusLine';
+import { loginReady } from './connectionState';
 
 const LOCAL_OPTION: SelectProps.Option = { label: 'Local (this machine)', value: '', description: `${LOCAL_HOST}:${LOCAL_PORT}` };
 
@@ -43,16 +44,16 @@ export function ConnectionPanel({ open, onToggle, onManage }: { open: boolean; o
 						<input value={s.username} autoComplete="off" spellCheck={false}
 							onChange={e => actions.setLogin({ username: e.target.value })} />
 					</label>
-					<label className="field">
+					{needsPassword(s.target) && <label className="field">
 						<span>Password</span>
 						<input type="password" value={s.password} autoComplete="new-password"
 							placeholder={s.savedLogin ? 'Saved on this computer' : undefined}
 							onChange={e => actions.setLogin({ password: e.target.value })} />
-					</label>
+					</label>}
 				</div>
 				<div className="row">
 					<button type="button" className="btn btn-secondary" onClick={() => void actions.connect()}
-						disabled={(!s.savedLogin && (!s.username || !s.password)) || busy} aria-busy={busy}>
+						disabled={!loginReady(s) || busy} aria-busy={busy}>
 						{busy ? (s.busy === 'testing' ? 'Testing…' : 'Discovering…') : s.target ? 'Discover databases' : s.verified ? 'Reconnect' : 'Connect'}
 					</button>
 					{(s.verified || s.password !== '' || s.savedLogin) && <button type="button" className="btn btn-quiet" disabled={busy}
