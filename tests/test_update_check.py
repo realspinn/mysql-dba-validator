@@ -96,6 +96,27 @@ def bump(index: int, by: int) -> str:
     return "v" + ".".join(map(str, parts))
 
 
+# ---------------------------------------------------------------- release-note summary
+
+def test_a_long_summary_line_ends_at_a_whole_word_with_an_ellipsis():
+    line = "One approved database can have several of these " * 6
+    [text] = update_check._summary("- " + line)
+    assert text.endswith("...") and len(text) <= update_check.SUMMARY_LINE_CHARS
+    assert text[:-3].rstrip() and line.startswith(text[:-3])
+    assert line[len(text) - 3] == " "
+
+
+def test_summary_keeps_underscores_inside_names_and_drops_markdown_markers():
+    body = "- Set MDV_UPDATE_CHECK or statement_limit_exceeded: **bold** _italic_ `code` [a_b](https://x)"
+    assert update_check._summary(body) == [
+        "Set MDV_UPDATE_CHECK or statement_limit_exceeded: bold italic code a_b"]
+
+
+def test_summary_keeps_the_line_count():
+    body = "\n".join(f"- item {n}" for n in range(10))
+    assert len(update_check._summary(body)) == update_check.SUMMARY_LINES
+
+
 # ---------------------------------------------------------------- version comparison
 
 @pytest.mark.parametrize("tag", [bump(0, 1), bump(1, 1), bump(2, 1), "v99.0.0",

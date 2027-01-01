@@ -167,9 +167,11 @@ def _summary(body: Any) -> list[str]:
     for line in body.splitlines() if isinstance(body, str) else []:
         if line.startswith(("- ", "* ")):
             text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", line[2:])
-            text = re.sub(r"[`*_]", "", text).strip()
+            text = re.sub(r"[`*]|(?<!\w)_+|_+(?!\w)", "", text).strip()  # keeps the underscores inside names
             if text:
-                lines.append(text[:SUMMARY_LINE_CHARS])
+                if len(text) > SUMMARY_LINE_CHARS:
+                    text = text[:SUMMARY_LINE_CHARS - 3].rsplit(" ", 1)[0] + "..."
+                lines.append(text)
         if len(lines) == SUMMARY_LINES:
             break
     return lines
