@@ -9,10 +9,11 @@ import datetime
 import io
 import json
 import logging
+import re
 import socket
 import ssl
 import threading
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 import pytest
 
@@ -224,11 +225,42 @@ def test_default_registry_is_per_user_application_data_not_project_relative(tmp_
     assert ROOT not in fallback.parents
 
 
+def developer_path_in(source, home):
+    """The home folder path in `source`, or None. `home` is looked for as a whole path: its
+    name alone can be an ordinary word, such as root or user."""
+    for marker in ("C:\\", "C:/", "\\Users\\", "/Users/", "/home/"):
+        if marker in source:
+            return marker
+    for path in {str(home), home.as_posix()}:
+        if re.search(re.escape(path) + r"(?!\w)", source):
+            return path
+    return None
+
+
+CONNECTOR_CODE = ("connector/launcher.py", "connector/registry_store.py")
+
+
 def test_no_developer_specific_paths_in_launcher_or_registry_code():
-    for relative in ("connector/launcher.py", "connector/registry_store.py"):
+    for relative in CONNECTOR_CODE:
+        assert developer_path_in((ROOT / relative).read_text(encoding="utf-8"), Path.home()) is None, relative
+
+
+@pytest.mark.parametrize("home", [
+    PurePosixPath("/root"), PurePosixPath("/home/user"), PurePosixPath("/home/test"),
+    PurePosixPath("/home/connector"), PurePosixPath("/Users/host"), PureWindowsPath(r"C:\Users\root"),
+    PureWindowsPath(r"D:\people\test"),
+])
+def test_a_home_folder_is_found_as_a_path_and_not_as_a_word(home):
+    for relative in CONNECTOR_CODE:
         source = (ROOT / relative).read_text(encoding="utf-8")
-        for marker in ("C:\\", "C:/", "\\Users\\", "/home/", Path.home().name):
-            assert marker not in source, (relative, marker)
+        assert developer_path_in(source, home) is None
+        for path in (f"{home}", home.as_posix()):
+            assert developer_path_in(f'{source}\nREGISTRY = r"{path}"\n', home)
+
+
+@pytest.mark.parametrize("path", [r"C:\Users\alice", "/home/alice", "/Users/alice"])
+def test_the_home_folder_of_someone_else_is_found_too(path):
+    assert developer_path_in(f'REGISTRY = r"{path}"', PurePosixPath("/root"))
 
 
 def test_registry_directory_is_rejected(tmp_path):
