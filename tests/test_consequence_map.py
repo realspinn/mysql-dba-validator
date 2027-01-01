@@ -43,11 +43,49 @@ def change_of(sql):
     ("TRUNCATE TABLE t", ["truncate_table"]),
     ("DELETE FROM t WHERE id = 1", ["delete_rows"]),
     ("UPDATE t SET a = 1 WHERE id = 1", ["update_rows"]),
+    ("ALTER TABLE t RENAME COLUMN a TO b", ["rename_column"]),
+    ("ALTER TABLE t CHANGE a b INT", ["modify_column"]),
+    ("ALTER TABLE t RENAME INDEX a TO b", ["rename_index"]),
+    ("ALTER TABLE t RENAME TO t2", ["rename_table"]),
+    ("ALTER TABLE t ALTER COLUMN a SET DEFAULT 1", ["set_default"]),
+    ("ALTER TABLE t ADD (a INT, b INT)", ["add_column", "add_column"]),
+    ("CREATE UNIQUE INDEX i ON t (a)", ["add_unique_index"]),
+    ("INSERT INTO t (a) VALUES (1) ON DUPLICATE KEY UPDATE a = 2", ["insert_rows", "update_rows"]),
 ])
 def test_operations_are_read_from_the_statement(sql, kinds):
     change = change_of(sql)
     assert [operation.kind for operation in change.operations] == kinds
     assert all(operation.table == TableName(None, "t") for operation in change.operations)
+
+
+@pytest.mark.parametrize("sql, expected", [
+    ("ALTER TABLE t RENAME COLUMN a TO b", [(("a",), "b")]),
+    ("ALTER TABLE t CHANGE a b INT", [(("a",), "b")]),
+    ("ALTER TABLE t RENAME INDEX a TO b", [((), "a")]),  # the index that is renamed
+    ("ALTER TABLE t RENAME TO t2", [((), "t2")]),
+    ("ALTER TABLE t ALTER COLUMN a SET DEFAULT 1", [(("a",), None)]),
+    ("ALTER TABLE t ADD (a INT, b INT)", [(("a",), None), (("b",), None)]),
+    ("CREATE UNIQUE INDEX i ON t (a)", [(("a",), "i")]),
+    ("INSERT INTO t (a) VALUES (1) ON DUPLICATE KEY UPDATE a = 2", [((), None), (("a",), None)]),
+])
+def test_an_operation_has_its_columns_and_its_name(sql, expected):
+    assert [(operation.columns, operation.name) for operation in change_of(sql).operations] == expected
+
+
+def test_the_algorithm_and_the_lock_belong_to_the_change():
+    change = change_of("ALTER TABLE t ADD COLUMN a INT, ALGORITHM=INSTANT, LOCK=NONE")
+    assert [operation.kind for operation in change.operations] == ["add_column"]
+    assert (change.algorithm, change.lock) == ("INSTANT", "NONE")
+    assert change.unsupported == []
+
+
+def test_an_added_foreign_key_keeps_its_parent_and_its_delete_action():
+    change = change_of("ALTER TABLE t ADD CONSTRAINT fk FOREIGN KEY (a) REFERENCES p (id) ON DELETE SET NULL")
+    [operation] = change.operations
+    assert (operation.kind, operation.columns, operation.name) == ("add_foreign_key", ("a",), "fk")
+    assert operation.details["parent"] == TableName(None, "p")
+    assert operation.details["parent_columns"] == ("id",)
+    assert operation.details["actions"] == {"delete": "SET NULL"}
 
 
 def test_a_dropped_foreign_key_or_index_is_not_read_as_a_table():
