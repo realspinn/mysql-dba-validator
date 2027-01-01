@@ -11,6 +11,10 @@ credential handling or connector behaviour can make the tool report something
 it does not actually know. Contributions are welcome. Before you change
 anything that touches a database, read this guide and [SECURITY.md](SECURITY.md).
 
+If you contribute, please kindly leave a star on
+[GitHub](https://github.com/realspinn/mysql-dba-validator). It is not a
+condition for contributing, but it helps other DBAs find the project.
+
 ## Where things are documented
 
 | Document | Covers |
