@@ -88,7 +88,7 @@ stays as it is.
 LOCAL MYSQL EVIDENCE
 --------------------
 For EXPLAIN/metadata evidence against MySQL on this Mac (127.0.0.1:3306),
-enter your MySQL login in the page, choose "Discover databases", select a
+enter your MySQL login in the page, choose "Connect", select a
 database and validate. Evidence uses that login, on one connection to the
 selected database that is closed when the validation ends. The login is not
 saved.

@@ -89,10 +89,9 @@ accounts, granting global privileges to the test accounts.
 
 1. Start the app (it opens no database connection until you validate):
    `uvicorn backend.main:app --host 127.0.0.1 --port 8420`.
-2. In the page, **Local** target: Host `127.0.0.1` (Local Mode accepts only a
-   loopback host on port 3306), Port `3306`, Username `vt_evidence`, Password
-   typed into the password field. **Test connection**, then **Discover
-   databases**, then select `validator_live_test`.
+2. In the page, target **Local (this machine)**, which is always
+   `127.0.0.1:3306`: Username `vt_evidence`, Password typed into the password
+   field. **Connect**, then select `validator_live_test`.
 3. The page keeps the password only in the page's memory and sends it with each
    request to `127.0.0.1:8420`; nothing stores it. Local Mode has no TLS: the
    connection stays on the loopback interface.
@@ -173,11 +172,9 @@ each validator action, and treat any overflow growth as incomplete evidence.
 | `SELECT DATABASE() AS db_name` | After each collected plan |
 | `SELECT ENGINE, TABLE_ROWS, … FROM information_schema.TABLES …`, `SELECT INDEX_NAME, … FROM information_schema.STATISTICS …`, `SELECT COLUMN_NAME, … FROM information_schema.COLUMNS …` | Per referenced table, per statement |
 
-**Test connection** opens and closes a short connection and runs no SQL of its
-own (only the driver's `SET NAMES`; if a database is already selected it is the
-default database, so that digest can appear). **Discover databases** runs
-`SHOW DATABASES` on a connection without a default database, so it does not
-appear under the schema filter.
+**Connect** first opens and closes a short connection that runs no SQL of its
+own (only the driver's `SET NAMES`), then runs `SHOW DATABASES` on a second one.
+Neither has a default database, so they do not appear under the schema filter.
 
 ## 5. Run order and stop rules
 
