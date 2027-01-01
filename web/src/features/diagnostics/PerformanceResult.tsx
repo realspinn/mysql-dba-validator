@@ -2,14 +2,18 @@
 // total recorded time, with the selected family's full detail.
 import { useState } from 'react';
 import type { Family, PerfSnapshot } from '../../types/diagnostics';
+import { selectedFamily } from './familySelection';
 import { exactDuration, formatCount, formatDuration, serverTime } from './snapshotText';
 
 const familyLabel = (f: Family) => f.digest_text || 'Digest ' + f.digest.slice(0, 12) + ' (no text recorded)';
 
 export function PerformanceResult({ data }: { data: PerfSnapshot }) {
-	const [selected, setSelected] = useState(0);
 	const families = data.families;
-	const family = families[selected] ?? families[0]!;
+	const [selectedDigest, setSelectedDigest] = useState(families[0]?.digest);
+	const family = selectedFamily(families, selectedDigest);
+	if (!family) return null;
+	// Keep the fallback selected even if the missing digest returns on a later refresh.
+	if (family.digest !== selectedDigest) setSelectedDigest(family.digest);
 	return (
 		<div className="snapshot-result">
 			<div className="panel">
@@ -35,10 +39,10 @@ export function PerformanceResult({ data }: { data: PerfSnapshot }) {
 							<th scope="col" className="num opt">Rows sent</th><th scope="col" className="opt">Last seen</th>
 						</tr></thead>
 						<tbody>
-							{families.map((f, i) => (
-								<tr key={f.digest} className={i === selected ? 'selected' : ''}>
-									<td className="family-cell"><button type="button" className="row-button mono" aria-pressed={i === selected}
-										aria-controls="perfDetail" onClick={() => setSelected(i)}>{familyLabel(f)}</button></td>
+							{families.map(f => (
+								<tr key={f.digest} className={f === family ? 'selected' : ''}>
+									<td className="family-cell"><button type="button" className="row-button mono" aria-pressed={f === family}
+										aria-controls="perfDetail" onClick={() => setSelectedDigest(f.digest)}>{familyLabel(f)}</button></td>
 									<td className="num mono">{formatCount(f.executions)}</td>
 									<td className="num mono">{formatDuration(f.total_time_ms)}</td>
 									<td className="num mono opt">{formatDuration(f.avg_time_ms)}</td>
