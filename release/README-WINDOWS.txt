@@ -91,7 +91,7 @@ Your saved settings in the folder above are not removed.
 LOCAL MYSQL EVIDENCE
 --------------------
 For EXPLAIN/metadata evidence against MySQL on this machine (127.0.0.1:3306),
-enter your MySQL login in the page, choose "Discover databases", select a
+enter your MySQL login in the page, choose "Connect", select a
 database and choose "Review SQL". Evidence uses that login, on one connection to the
 selected database that is closed when the validation ends. No configuration
 file is needed and the login is not saved.
