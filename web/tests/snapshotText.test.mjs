@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { exactDuration, formatDuration, formatSeconds } from '../src/features/diagnostics/snapshotText.ts';
+import { exactDuration, formatDuration, formatSeconds, LOCKS, PERFORMANCE } from '../src/features/diagnostics/snapshotText.ts';
 
 test('duration formatting keeps short units and the not-recorded state', () => {
 	assert.equal(formatDuration(null), 'Not recorded');
@@ -31,4 +31,11 @@ test('lock wait durations use hours and days while preserving the existing short
 test('the exact detail formatter keeps millisecond precision', () => {
 	assert.ok(exactDuration(5_400_000).endsWith('.000 ms'));
 	assert.equal(exactDuration(null), 'Not recorded');
+});
+
+test('snapshot headings and live announcements use singular wording for one item', () => {
+	assert.equal(PERFORMANCE.loaded(1), 'Snapshot loaded: 1 statement family.');
+	assert.equal(PERFORMANCE.loaded(2), 'Snapshot loaded: 2 statement families.');
+	assert.equal(LOCKS.loaded(1), 'Snapshot loaded: 1 lock wait.');
+	assert.equal(LOCKS.loaded(2), 'Snapshot loaded: 2 lock waits.');
 });
