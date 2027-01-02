@@ -17,7 +17,7 @@ export function LockResult({ data }: { data: LockSnapshot }) {
 		<div className="snapshot-result">
 			<div className="panel">
 				<div className="result-head">
-					<h2>Lock waits ({data.waits.length})</h2>
+					<h2>{data.waits.length === 1 ? 'Lock wait' : 'Lock waits'} ({data.waits.length})</h2>
 					<p id="lockRankNote">One row for each waiting lock and a lock that blocks it, at the time shown. A blocking
 						session may already have finished: refresh before acting on it.
 						{data.more_waits ? ' More waits exist; only the first ' + data.limit + ' are shown.' : ''}</p>
