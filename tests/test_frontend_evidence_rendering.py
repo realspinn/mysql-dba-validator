@@ -851,7 +851,7 @@ def test_dashboard_is_one_band_and_a_findings_table_not_tiles_and_cards(rendered
         assert composition["oldTilesOrCards"] == 0, name
     assert "Severity" in out["mixed_batch"]["overview"] and "DBA actions" in out["mixed_batch"]["overview"]
     # Metadata not requested (connector, no database selected) is "not collected", not "not applicable".
-    assert "Not collected for 1 statement(s) (no database selected)." in out["remote_no_database"]["overview"]
+    assert "Not collected for 1 statement (no database selected)." in out["remote_no_database"]["overview"]
 
 
 def test_batch_confidence_is_the_weakest_statement(rendered):
