@@ -19,6 +19,7 @@ const CLOSES_REQUEST = ['target_request_not_found', 'target_request_cancelled', 
 export const MAX_CA_BUNDLE_BYTES = 256 * 1024;
 const AGAIN = DESKTOP ? 'Reconnecting…' : PAIR_AGAIN_GUIDANCE;
 const DECISION_POLL_MS = 700;
+const countLabel = (count: number, singular: string) => count + ' ' + singular + (count === 1 ? '' : 's');
 
 export interface NewTarget { name: string; host: string; port: number; trust: string; caFile: File | null }
 
@@ -139,9 +140,7 @@ export function useConnection() {
 		}
 	}, [connectorFailed, selectTarget, update]);
 
-	const countLabel = (count: number, singular: string) => count + ' ' + singular + (count === 1 ? '' : 's');
-
-// Session timing comes only from the connector: warn before expiry, end at expiry.
+	// Session timing comes only from the connector: warn before expiry, end at expiry.
 	const startSession = useCallback(async (session: connector.Pairing, message: string) => {
 		setPaired(session.token, message, 'success');
 		const seconds = session.expiresInSeconds;
