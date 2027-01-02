@@ -276,6 +276,8 @@ export const METADATA_COUNT_LABELS: Record<string, string> = {
 const countsText = (counts: Record<string, number> | undefined, labels: Record<string, string>) =>
 	Object.keys(labels).filter(key => counts && counts[key]).map(key => counts![key] + ' ' + labels[key]).join(', ');
 
+const countLabel = (count: number, singular: string) => count + ' ' + singular + (count === 1 ? '' : 's');
+
 // What the batch's database evidence actually was; the analysis mode label alone never
 // implies that all evidence was collected.
 export function evidenceSummaryText(summary: EvidenceSummary | undefined): string {
@@ -376,9 +378,9 @@ export function reviewModel(data: ReviewResponse): ReviewModel {
 	const counts = summary?.metadata ?? {};
 	const planCounts = summary?.plan ?? {};
 	const metadataParts: string[] = [];
-	if (counts.collected) metadataParts.push('collected for ' + counts.collected + ' statement(s)');
-	if (counts.failed) metadataParts.push('collection failed for ' + counts.failed + ' statement(s)');
-	if (counts.not_attempted) metadataParts.push('not collected for ' + counts.not_attempted + ' statement(s) (no database selected)');
+	if (counts.collected) metadataParts.push('collected for ' + countLabel(counts.collected, 'statement'));
+	if (counts.failed) metadataParts.push('collection failed for ' + countLabel(counts.failed, 'statement'));
+	if (counts.not_attempted) metadataParts.push('not collected for ' + countLabel(counts.not_attempted, 'statement') + ' (no database selected)');
 	const capital = (value: string) => value.replace(/^./, c => c.toUpperCase());
 	const metadataText = connection === 'not_attempted' ? 'Not collected: ' + noDatabase()
 		: connection === 'failed' ? 'Collection failed: the database connection failed.'
@@ -390,7 +392,7 @@ export function reviewModel(data: ReviewResponse): ReviewModel {
 	const planState = connection === 'connected' && planCounts.collected ? 'done'
 		: connection === 'connected' && planCounts.failed ? 'partial' : 'none';
 	const evidenceRows: EvidenceRow[] = [
-		['Static analysis', 'Collected for ' + statements.length + ' statement(s).', 'done'],
+		['Static analysis', 'Collected for ' + countLabel(statements.length, 'statement') + '.', 'done'],
 		['Table metadata', metadataText, metadataState],
 		['Execution plan', planText, planState],
 	];
