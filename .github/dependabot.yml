@@ -1,5 +1,6 @@
 # Version updates, kept quiet: monthly, one grouped pull request per ecosystem, at most
-# three open at once. Security alerts and security updates are repository settings, not
+# three open at once. Dependabot does not discover new languages by itself:
+# tests/test_dependabot.py fails when a dependency file is not listed here. Security alerts and security updates are repository settings, not
 # this file. Pull requests are only proposals: the maintainer reviews and CI must pass.
 version: 2
 updates:
@@ -37,4 +38,26 @@ updates:
       - dependency-name: sqlglot
     groups:
       release-locks:
+        patterns: ["*"]
+
+  # The web page and app (web/). frontend/app/ is a committed build, so when a bump of a
+  # bundled package or of Vite changes the output, "Frontend build is current" fails
+  # until someone runs the build and commits frontend/app/.
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    groups:
+      web:
+        patterns: ["*"]
+
+  # The Windows desktop window.
+  - package-ecosystem: cargo
+    directory: /desktop
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    groups:
+      desktop:
         patterns: ["*"]

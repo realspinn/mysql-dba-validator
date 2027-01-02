@@ -37,7 +37,8 @@ ALL = set(FLAGS)
 # Python tests that read the built pages or web/. They run on Linux when pages change
 # and the full suite doesn't. tests/test_ci_changes.py checks that the list is complete.
 PAGE_TESTS: tuple[str, ...] = tuple(f"tests/test_{name}.py" for name in (
-    "connector_credentials", "connector_pairing_session", "consequence_map", "frontend_cache",
+    "connector_credentials", "connector_pairing_session", "consequence_map", "dependabot",
+    "frontend_cache",
     "frontend_copy_summary", "frontend_diagnostics", "frontend_evidence_rendering",
     "frontend_served_page", "heartbeat", "homepage", "honest_assessment", "host_header",
     "public_demo", "rate_limit_api", "release_macos", "release_packaging",
