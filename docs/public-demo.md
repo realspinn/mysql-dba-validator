@@ -19,7 +19,7 @@ Below 900px (`56.25em`) the homepage shows a capture taken at phone width
 (`consequence-map-phone.webp`) instead of the desktop screenshots. The map crop was cut from the previous interface's wider screenshot and still needs retaking
 (it needs the sample database). When the interface
 changes, retake them together with the desktop ones: the dashboard at 400px wide and 2x
-scale, cropped from the risk card to the highest-risk note.
+scale, cropped from the assessment overview to the highest-risk note.
 
 ## The "New" banner
 

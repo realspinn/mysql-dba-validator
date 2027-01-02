@@ -62,19 +62,19 @@ How the components and request flows fit together is described in
   no SQL. The static-only mode does not serve them. The digest-table privilege they
   need is server-wide, so granting it is the DBA's decision; see
   [docs/historical-schema-workload.md](docs/historical-schema-workload.md).
-  *(Unreleased.)*
+  *(Released in v0.10.0.)*
 - The optional InnoDB lock waits routes (app and connector) read only fixed
   lock columns, never `LOCK_DATA` (row key values) or SQL text, accept no SQL or
   session ID, and never kill, commit or roll back anything. The static-only mode does
   not serve them. Their privileges show lock waits for every schema, so granting
   them is the DBA's decision; see [docs/innodb-lock-waits.md](docs/innodb-lock-waits.md).
-  *(Unreleased.)*
+  *(Released in v0.10.0.)*
 - The optional consequence map routes (app and connector) take the SQL only
   to read it; it is never sent to MySQL. They send fixed, bound metadata queries
   on a session confirmed read only, and can list names of foreign keys and views
   in other schemas that the login can see. Stored definitions and grant text are
   not returned. The static-only mode does not serve them. See
-  [docs/change-consequence-map.md](docs/change-consequence-map.md). *(Unreleased.)*
+  [docs/change-consequence-map.md](docs/change-consequence-map.md). *(Released in v0.13.0.)*
 - In the Console program, the browser can use only connector targets approved at the
   console. The page may request a target, but the request is approved only
   with a one-time code that the console prints next to the exact host, port,

@@ -1,6 +1,5 @@
 // The current review at a glance. Values come only from the last response on this
 // page; nothing is counted across reviews.
-import { FeatureIcon } from '../../shared/FeatureIcon';
 import { useState } from 'react';
 import { PUBLIC_DEMO } from '../../shared/environment';
 import { HistoryTable } from '../history/HistoryView';
@@ -32,37 +31,41 @@ export function DashboardView({ review, onStart, onOpenReview, onOpenHistory, on
 
 	return (
 		<section className="view dashboard" aria-labelledby="dashboardTitle">
+			<nav className="crumbs" aria-label="Breadcrumbs"><span>MySQL DBA Validator</span><span aria-current="page">Dashboard</span></nav>
 			<header className="page-head">
 				<div>
-					<h1 id="dashboardTitle"><FeatureIcon name="dashboard" />Dashboard</h1>
+					<h1 id="dashboardTitle">Dashboard</h1>
 					<p>Risk, confidence and evidence for the SQL you are reviewing now.</p>
 				</div>
 			</header>
 
+			<div className="panel overview">
+			<h2>Assessment overview</h2>
 			<div className="tiles">
-				<div className={'panel tile tile-risk ' + (data ? riskClass(data.overall_risk_level) : '')}>
+				<div className={'tile tile-risk ' + (data ? riskClass(data.overall_risk_level) : '')}>
 					<span className="eyebrow">Overall risk</span>
 					{data
 						? <strong><span className="risk-text">{text(data.overall_risk_level)}</span> <span className="mono">{text(data.overall_score)} / 100</span></strong>
 						: <strong className="muted">{none}</strong>}
 					<small>Highest statement score; not a sum or an average.</small>
 				</div>
-				<div className="panel tile">
+				<div className="tile">
 					<span className="eyebrow">Confidence</span>
 					<strong className={data ? '' : 'muted'}>{data ? text(data.overall_confidence) : none}</strong>
 					<small>Lowest statement confidence. How well the evidence supports the assessment; not a safety rating.</small>
 				</div>
-				<div className="panel tile">
+				<div className="tile">
 					<span className="eyebrow">Statements</span>
 					<strong className={model ? '' : 'muted'}>{model ? model.statements.length : none}</strong>
 					<small>{model ? (countBy(model.statements, 'statement_type') || 'None') + '. By risk: ' + (countBy(model.statements, 'risk_level') || 'none') + '.'
 						: 'Up to 16 MySQL statements per review.'}</small>
 				</div>
-				<div className={'panel tile state-' + statusTile[2]} role="status">
+				<div className={'tile state-' + statusTile[2]} role="status">
 					<span className="eyebrow">Review status</span>
 					<strong>{statusTile[0]}</strong>
 					<small>{statusTile[1]}</small>
 				</div>
+			</div>
 			</div>
 
 			{!model && !running && !failed && (
@@ -97,7 +100,7 @@ export function DashboardView({ review, onStart, onOpenReview, onOpenHistory, on
 					<div className="dash-grid">
 						<section className="panel dash-card" aria-labelledby="findingsTitle">
 							<div className="section-head">
-								<h2 id="findingsTitle">Priority findings</h2>
+								<h2 id="findingsTitle">Priority findings <span className="count">({model.findings.length})</span></h2>
 								{model.findings.length > 0 && <div className="segmented" role="group" aria-label="Filter by severity">
 									{['All', ...new Set(model.findings.map(f => f.level))].map(name => <button key={name} type="button" aria-pressed={level === name}
 										onClick={() => setSeverity(name)}>{name === 'All' ? name : name[0] + name.slice(1).toLowerCase()}</button>)}
@@ -150,7 +153,7 @@ export function DashboardView({ review, onStart, onOpenReview, onOpenHistory, on
 			{review.history.length > 0 && (
 				<section className="panel recent" aria-labelledby="recentTitle">
 					<div className="section-head">
-						<h2 id="recentTitle">Recent reviews</h2>
+						<h2 id="recentTitle">Recent reviews <span className="count">({Math.min(review.history.length, 5)})</span></h2>
 						<button type="button" className="btn btn-quiet btn-sm" onClick={onOpenHistory}>View history</button>
 					</div>
 					<HistoryTable entries={review.history.slice(0, 5)} current={review.reviewed}

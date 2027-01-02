@@ -390,7 +390,8 @@ not a review of the tool.
 
 - No Windows code signing (zip executables and setup file are unsigned). If added later,
   keep the certificate out of the repository and sign in a job that cannot run pull request code.
-- The installer has no in-app update: an installed copy links to the release page. Not
+- The Windows app can download an update and start it (see "Update notice" in
+  [ARCHITECTURE.md](ARCHITECTURE.md)); nothing updates without being asked. Not
   tested: Windows on Arm, Windows versions other than the runner's, a failure half way
   through copying files, SmartScreen behaviour.
 - No Intel (x86_64) or universal macOS build, and no Linux build.

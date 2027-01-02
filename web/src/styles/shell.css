@@ -68,10 +68,7 @@ input, select { height: 32px; box-shadow: none; }
 .brand { display: flex; gap: 9px; align-items: center; padding: 0 8px; }
 .brand strong { display: block; font: 650 13.5px/1.25 var(--font-display); white-space: nowrap; }
 .brand span { display: block; color: var(--text-3); font-size: 11.5px; }
-.brand-mark { width: 26px; height: 26px; flex: none; fill: none; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-.bm-top { fill: var(--text); stroke: var(--text); }
-.bm-ink { stroke: var(--text); }
-.bm-check { stroke: var(--accent); }
+.brand-mark { width: 30px; height: 30px; flex: none; }
 
 nav { display: grid; gap: 14px; }
 .nav-group { display: grid; gap: 1px; }
