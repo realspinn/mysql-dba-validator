@@ -7,6 +7,7 @@ export const LOCK_DOCS = 'https://github.com/realspinn/mysql-dba-validator/blob/
 // Milliseconds from the API (rounded there to 0.001 ms, so microseconds are exact).
 // Null means MySQL recorded no time: never shown as 0.
 const pluralUnit = (value: number, singular: string): string => value + ' ' + singular + (value === 1 ? '' : 's');
+const pluralLabel = (count: number, singular: string, plural: string): string => count + ' ' + (count === 1 ? singular : plural);
 
 export function formatDuration(ms: number | null | undefined): string {
 	if (ms == null) return 'Not recorded';
@@ -155,7 +156,7 @@ export const PERFORMANCE: SnapshotKind = {
 		['Permissions', 'Your MySQL account needs SELECT on the digest summary columns. That privilege is server-wide.'],
 	],
 	states: PERF_STATES,
-	loaded: count => 'Snapshot loaded: ' + count + ' statement families.',
+	loaded: count => 'Snapshot loaded: ' + pluralLabel(count, 'statement family', 'statement families') + '.',
 };
 
 export const LOCKS: SnapshotKind = {
@@ -172,7 +173,7 @@ export const LOCKS: SnapshotKind = {
 		['Permissions', 'Your MySQL account needs SELECT on lock columns in Performance Schema. Those privileges show lock waits for every schema.'],
 	],
 	states: LOCK_STATES,
-	loaded: count => 'Snapshot loaded: ' + count + ' lock waits.',
+	loaded: count => 'Snapshot loaded: ' + pluralLabel(count, 'lock wait', 'lock waits') + '.',
 };
 
 export const stateText = (kind: SnapshotKind, status: string): StateText =>
