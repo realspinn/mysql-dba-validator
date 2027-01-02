@@ -543,7 +543,7 @@ platform.
 
 ## v0.9.0 candidate
 
-Branch `release/v0.9.0-prep`, 2026-11-04 (not released), on `b3d64df`:
+Branch `release/v0.9.0-prep`, 2026-11-04 (not released at the time), on `b3d64df`:
 `main` after pull request #42 (the update download) plus the version bump to
 0.9.0. Packages built by the release workflows run by hand on the branch
 (`workflow_dispatch`): the draft, upload and publish steps run only for a
@@ -568,7 +568,7 @@ this candidate.
 
 ## v0.8.0 candidate: local checks
 
-Branch `release/v0.8.0-prep`, 2026-10-29 (not released), on `57e0614`
+Branch `release/v0.8.0-prep`, 2026-10-29 (not released at the time), on `57e0614`
 (`main`, after pull requests #30 and #31): documentation and the version bump
 to 0.8.0 only. The code is that of `main`.
 
@@ -587,7 +587,7 @@ the published checksums are in the v0.8.0 release notes.
 
 ## v0.7.0 candidate: local checks
 
-Branch `release/v0.7.0-prep`, 2026-10-25 (not released), on
+Branch `release/v0.7.0-prep`, 2026-10-25 (not released at the time), on
 `6f2d821` (`main`): `91148ee` (statements the validator cannot fully assess
 are not analysed, SQL shown as submitted, Execution Risk without a plan, parser
 logging silenced), `8452e4e` (optimization adviser), `3e3338d` (AI Advisor
