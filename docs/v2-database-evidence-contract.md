@@ -1,6 +1,6 @@
 # Database Evidence Contract — V2 revision
 
-Status: **implemented in the main working tree, not released.** Drafted and
+Status: **released in v0.5.0.** Drafted and
 implemented 2026-10-21 on `main` at `aaee4e8` (the v0.4.1 release commit
 `42f9244` plus a documentation commit). v0.4.1 and its release notes describe
 the earlier behaviour; nothing here was part of v0.4.1's verification.

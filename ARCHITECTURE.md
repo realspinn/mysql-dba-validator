@@ -377,7 +377,8 @@ Build, audit and release steps are in [RELEASING.md](RELEASING.md).
 ## Deliberately not in the architecture
 
 - No endpoint that executes submitted SQL, and no generic query endpoint.
-- No automatic update: the update notice only links to the release page.
+- No automatic update: nothing is downloaded or installed unless you ask. The
+  Windows app can then download the installer and start it (see "Update notice").
 - No writable local evidence connection and no switch to enable one.
 - No credential storage other than the opt-in Windows Credential Manager entry
   above, and no synchronisation of connections between computers.

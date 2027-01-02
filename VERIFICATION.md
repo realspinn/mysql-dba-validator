@@ -26,12 +26,12 @@ than a recorded one.
 
 | Area | Status |
 | --- | --- |
-| Parser, risk engine, scoring adjustments, API, evidence contract, connector security rules | Automated tests at v0.5.0: 1313 passed, 4 skipped on the maintainer's Windows machine (Python 3.13.5) before tagging; in the v0.5.0 tag runs (Python 3.14), 1315 passed, 2 skipped on Windows and 1316 passed, 1 skipped on macOS. See [below](#v050-release-verification). For v0.5.1: in the tag runs (Python 3.14), 1346 passed, 2 skipped on Windows and 1347 passed, 1 skipped on macOS; see [v0.5.1 release verification](#v051-release-verification) and its [source commit](#v051-source-commit-comment-parsing-fix-c884f44). For v0.6.0: in the tag runs (Python 3.14), 1546 passed, 2 skipped on Windows and 1547 passed, 1 skipped on macOS; see [v0.6.0 release verification](#v060-release-verification). For v0.7.0: in the tag runs, 1938 passed, 2 skipped on Windows and 1939 passed, 1 skipped on macOS (its [release notes](https://github.com/realspinn/mysql-dba-validator/releases/tag/v0.7.0)). For the v0.8.0 candidate, see [below](#unreleased-v080-candidate-local-checks) |
+| Parser, risk engine, scoring adjustments, API, evidence contract, connector security rules | Automated tests at v0.5.0: 1313 passed, 4 skipped on the maintainer's Windows machine (Python 3.13.5) before tagging; in the v0.5.0 tag runs (Python 3.14), 1315 passed, 2 skipped on Windows and 1316 passed, 1 skipped on macOS. See [below](#v050-release-verification). For v0.5.1: in the tag runs (Python 3.14), 1346 passed, 2 skipped on Windows and 1347 passed, 1 skipped on macOS; see [v0.5.1 release verification](#v051-release-verification) and its [source commit](#v051-source-commit-comment-parsing-fix-c884f44). For v0.6.0: in the tag runs (Python 3.14), 1546 passed, 2 skipped on Windows and 1547 passed, 1 skipped on macOS; see [v0.6.0 release verification](#v060-release-verification). For v0.7.0: in the tag runs, 1938 passed, 2 skipped on Windows and 1939 passed, 1 skipped on macOS (its [release notes](https://github.com/realspinn/mysql-dba-validator/releases/tag/v0.7.0)). For the v0.8.0 candidate, see [below](#v080-candidate-local-checks) |
 | Results page rendering of every evidence state | Real headless Chrome, driven by real API responses (part of the test suite) |
 | Local web app and connector together in a browser | Real headless Chrome, with company MySQL replaced by a stand-in |
 | Windows portable release | Built by CI from the release tag, audited, smoke-tested from the extracted zip. The published v0.6.0 zip's checksum was re-checked on the maintainer's machine; its smoke test and artifact audit ran in CI only (below) |
 | Local database evidence against real MySQL | **Verified by the maintainer** with the Sakila sample database (below), on code before v0.5.0; not repeated for v0.5.0, v0.5.1, v0.6.0, v0.7.0 or the v0.8.0 candidate. Also covered by automated tests with a fake MySQL that models MySQL's read-only behaviour (error 1792) |
-| Local Mode evidence against MySQL 8.4 in CI | **Automated, real server (unreleased, PR #34).** The CI job "MySQL 8.4 integration (ubuntu-24.04)" runs `tests_mysql/live_mysql_checks.py` against a disposable `mysql:8.4.13` service container (pinned by digest) on pull requests and pushes to `main` that change something it covers (`.github/scripts/ci_changes.py`). Part of `CI gate`. First green run: [41205998394](https://github.com/realspinn/mysql-dba-validator/actions/runs/41205998394), 16 passed, 0 skipped. See [below](#ci-mysql-84-integration-job) |
+| Local Mode evidence against MySQL 8.4 in CI | **Automated, real server (PR #34, part of v0.9.0).** The CI job "MySQL 8.4 integration (ubuntu-24.04)" runs `tests_mysql/live_mysql_checks.py` against a disposable `mysql:8.4.13` service container (pinned by digest) on pull requests and pushes to `main` that change something it covers (`.github/scripts/ci_changes.py`). Part of `CI gate`. First green run: [41205998394](https://github.com/realspinn/mysql-dba-validator/actions/runs/41205998394), 16 passed, 0 skipped. See [below](#ci-mysql-84-integration-job) |
 | Remote/company workflow (local connector) end to end against a real MySQL server | **Reported by the maintainer** (manual test, recorded after the v0.4.1 release): successful on Windows against an AWS RDS for MySQL test database the maintainer created. No transcript or logs were provided for this record; see [below](#remote-workflow-against-aws-rds-for-mysql-maintainer-reported) |
 | Real company MySQL, VPN/LAN connectivity, company-issued TLS, hosted HTTPS frontend | **Not verified** |
 | Positive M1 metadata adjustment against a live large table | **Not verified.** It needs a collected `UPDATE`/`DELETE` plan. In v0.4.1 only the remote connector path collected one; since v0.5.0 neither path does (see below), so M1 does not arise in practice. Automated tests only |
@@ -269,7 +269,7 @@ at startup. The window writes `logs\window.log` under the same data folder.
 Keep credentials, real database details and personal data out of all records.
 Redact any such values in messages and paths. Report defects separately.
 
-## Unreleased: connection profiles (SSH, cloud tokens, client certificates)
+## v0.17.0: connection profiles (SSH, cloud tokens, client certificates)
 
 Local checks on Windows 10, Python 3.13 with Paramiko 5.1.0, not yet run in CI.
 
@@ -377,9 +377,9 @@ found; the window now asks again and writes `logs\window.log` when it does.
 Not verified: zoom keys, company database queries through the connector from the
 window, Windows 11, and clicking through the setup wizard and SmartScreen.
 
-## Unreleased: company connection errors and session expiry
+## v0.6.0: company connection errors and session expiry
 
-Working tree on top of `b44d364` (not committed, not released), 2026-10-23.
+Working tree on top of `b44d364` (not committed or released at the time), 2026-10-23.
 Company connection failures get stable codes (see
 [connector/README.md](connector/README.md#connection-errors)), discovery
 returns the same codes as validation, and the page warns before a connector
@@ -405,10 +405,9 @@ connect timeout is now `network_timeout`, not `database_connection_failed`
 Not shown: any live MySQL server, real TLS handshakes, company infrastructure,
 the page in a browser (frontend checks are static), or CI.
 
-## Unreleased: adding targets from the page
+## v0.6.0: adding targets from the page
 
-Same working tree, 2026-10-23, on top of the work above (not committed, not
-released). The page can request a target; the console prints the exact request
+Same working tree, 2026-10-23, on top of the work above (not committed or released at the time). The page can request a target; the console prints the exact request
 and a one-time code that approves it (see
 [connector/README.md](connector/README.md#adding-a-target-from-the-page)).
 Trust is per target (`configured`, `bundle:<sha256>`, `system` on Windows), and
@@ -432,9 +431,9 @@ store against a real server, macOS behaviour, the page used in a browser, the
 packaged Console executable, or CI. Strict X.509 verification
 (`VERIFY_X509_STRICT`) is unchanged and untested against real chains.
 
-## Unreleased: release-candidate checks
+## v0.6.0: release-candidate checks
 
-Same working tree, 2026-10-23 (not committed, not released). Adds a PyMySQL
+Same working tree, 2026-10-23 (not committed or released at the time). Adds a PyMySQL
 floor (`pymysql>=1.2.0` in `requirements.txt`): the PyMySQL v1.0.2 and v1.1.3
 sources skip TLS without an error when the server does not offer it, and
 v1.2.0 raises `CR_SSL_CONNECTION_ERROR` instead. The release builds already
@@ -461,7 +460,7 @@ company infrastructure, VPN and TLS.
 
 ## CI: MySQL 8.4 integration job
 
-Unreleased (PR #34). Level: real MySQL 8.4.13 server (the official Docker
+PR #34, part of v0.9.0. Level: real MySQL 8.4.13 server (the official Docker
 image, pinned by digest) in a GitHub Actions service container on
 `ubuntu-24.04`. The validator runs in-process (FastAPI TestClient) with the real
 PyMySQL driver over TCP on `127.0.0.1:3306`. Root is used only for the
@@ -495,7 +494,7 @@ Shown on each run:
   - no write, write-plan or `ANALYZE` statement digest appears. The digests are
     trusted only because the same run sees the validator's own `SET SESSION
     TRANSACTION READ ONLY` digest and no digest overflow.
-- Historical schema workload (unreleased). The checks use `vt_perf`, which has
+- Historical schema workload (released in v0.10.0). The checks use `vt_perf`, which has
   column-level `SELECT` on only the digest columns the collector reads, plus
   `NAME, ENABLED` of `setup_consumers`. Root changes `setup_instruments` and
   `setup_consumers` in the container only and restores them afterwards.
@@ -518,7 +517,7 @@ Shown on each run:
     (`SET NAMES`, the read-only setting and its read-back).
   - **Not shown:** `performance_schema = OFF` (a startup setting; unit tests
     only), MySQL 8.0, and the connector route against a real server.
-- InnoDB lock waits (unreleased). The checks use a controlled lock wait: one
+- InnoDB lock waits (released in v0.10.0). The checks use a controlled lock wait: one
   `vt_writer` session holds `users.id = 1` with `SELECT ... FOR UPDATE`, and a
   second one waits on an `UPDATE` of that row. Both are rolled back afterwards,
   and the fixture rows are unchanged. The accounts are `vt_locks` (column-level
@@ -542,7 +541,7 @@ stored-function probes (plan cases 3(b) and 4), and server version detection
 (the validator has none). Linux is a run-from-source check, not a release
 platform.
 
-## Unreleased: v0.9.0 candidate
+## v0.9.0 candidate
 
 Branch `release/v0.9.0-prep`, 2026-11-04 (not released), on `b3d64df`:
 `main` after pull request #42 (the update download) plus the version bump to
@@ -567,7 +566,7 @@ release, by design); the "other version still running" message in a packaged
 build (unit tests only); any real Mac; a screen reader; any MySQL server for
 this candidate.
 
-## Unreleased: v0.8.0 candidate, local checks
+## v0.8.0 candidate: local checks
 
 Branch `release/v0.8.0-prep`, 2026-10-29 (not released), on `57e0614`
 (`main`, after pull requests #30 and #31): documentation and the version bump
@@ -586,7 +585,7 @@ have not been checked against one), a packaged build, a real Mac, a screen
 reader, and company infrastructure, VPN and TLS. CI, the release builds and
 the published checksums are in the v0.8.0 release notes.
 
-## Unreleased: v0.7.0 candidate, local checks
+## v0.7.0 candidate: local checks
 
 Branch `release/v0.7.0-prep`, 2026-10-25 (not released), on
 `6f2d821` (`main`): `91148ee` (statements the validator cannot fully assess
@@ -684,7 +683,7 @@ browser, a signed build, and company infrastructure, VPN and TLS.
 All from tag `v0.6.0` (tag object `e4c37312791116391fa4d44a3affefb913533760`),
 commit `a708ed54a6b35fbea63a6fbf25eb6d94a5011751`: the candidate `3b38133`
 ([CI above](#v060-candidate-ci-on-3b38133-not-released)) plus the README and
-verification-record update. The sections headed "Unreleased" above describe
+verification-record update. The sections headed "v0.6.0" above describe
 the work released in v0.6.0. Published as
 [v0.6.0](https://github.com/realspinn/mysql-dba-validator/releases/tag/v0.6.0)
 on 2026-10-23 at 21:05:03 UTC; GitHub reports it as published (not a draft or
@@ -707,7 +706,7 @@ Not done for v0.6.0:
 - a live test against a server that offers no TLS (T4b), MySQL 8.4, or real
   company MySQL, VPN and company-issued TLS; the only live check is the
   connector TLS test against one disposable local MySQL 8.0.45 server
-  ([above](#unreleased-release-candidate-checks));
+  ([above](#v060-release-candidate-checks));
 - adding a target through the page by hand in a browser, including its
   failure cases;
 - a real-Mac acceptance pass: the macOS zip has been tested in CI only;
