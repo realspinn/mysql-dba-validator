@@ -23,12 +23,18 @@ export function Icon({ name, className = 'icon' }: { name: keyof typeof ICONS; c
 	return <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" className={className}><path d={ICONS[name]} /></svg>;
 }
 
+// The same mark as the desktop icon and the web page (frontend/assets/logo-mark.svg).
+// Drawn inline because the packaged app ships only favicon.svg from frontend/assets.
 export function BrandMark({ className = 'brand-mark' }: { className?: string }) {
 	return (
-		<svg viewBox="0 0 32 32" className={className} aria-hidden="true" focusable="false">
-			<ellipse cx="13" cy="8" rx="8" ry="3" className="bm-top" />
-			<path d="M5 8v15M21 8v7.5M5 15.5a8 3 0 0 0 16 0" className="bm-ink" />
-			<path d="M5 23a8 3 0 0 0 8 3l14-15" className="bm-check" />
+		<svg viewBox="0 0 64 64" className={className} aria-hidden="true" focusable="false">
+			<rect width="64" height="64" rx="14" fill="#101418" />
+			<rect x=".5" y=".5" width="63" height="63" rx="13.5" fill="none" stroke="#ffffff" strokeOpacity=".14" />
+			<g fill="none" strokeWidth="4.5" strokeLinecap="round">
+				<path d="M16 22c0-3.3 7.2-6 16-6s16 2.7 16 6-7.2 6-16 6-16-2.7-16-6z" stroke="#e9e4d8" />
+				<path d="M16 32c0 3.3 7.2 6 16 6s16-2.7 16-6" stroke="#e9e4d8" opacity=".7" />
+				<path d="M16 42c0 3.3 7.2 6 16 6s16-2.7 16-6" stroke="#c9a55c" />
+			</g>
 		</svg>
 	);
 }
