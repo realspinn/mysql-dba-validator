@@ -38,9 +38,25 @@ try {
 	for (let i = 0; i < 100 && !await answers(); i++) await sleep(300);
 	if (!await answers()) throw new Error('The application did not start. Are the Python requirements installed?');
 	let target;
-	for (let i = 0; i < 100 && !target; i++) {
+	let availableTargets = [];
+	for (let i = 0; i < 150 && !target; i++) {
 		await sleep(200);
-		try { target = (await (await fetch('http://127.0.0.1:9334/json/list')).json()).find(t => t.type === 'page'); } catch { }
+		try {
+			availableTargets = await (await fetch('http://127.0.0.1:9334/json/list')).json();
+			target = availableTargets.find(t => t.webSocketDebuggerUrl && (t.type === 'page' || t.type === 'tab'))
+				?? availableTargets.find(t => t.webSocketDebuggerUrl);
+		} catch { }
+	}
+	// Some Chrome builds start the debugging endpoint before creating the first page.
+	// Ask CDP for a page explicitly rather than dereferencing an empty target list.
+	if (!target?.webSocketDebuggerUrl) {
+		try {
+			const response = await fetch('http://127.0.0.1:9334/json/new?about:blank', { method: 'PUT' });
+			if (response.ok) target = await response.json();
+		} catch { }
+	}
+	if (!target?.webSocketDebuggerUrl) {
+		throw new Error('Chrome did not expose a page over DevTools on port 9334. Targets: ' + JSON.stringify(availableTargets));
 	}
 	const socket = new WebSocket(target.webSocketDebuggerUrl);
 	await new Promise(done => socket.addEventListener('open', done));
