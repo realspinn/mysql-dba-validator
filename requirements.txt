@@ -1,5 +1,5 @@
 # Runtime dependencies
-fastapi>=0.170.2,<1.0.0
+fastapi>=0.170.6,<1.0.0
 uvicorn[standard]>=0.58.0,<1.0.0
 # The execution-plan safety checks rely on sqlglot's tokenizer and SQL regeneration
 # (comment neutralisation, quote doubling, statement splitting), and the optimisation
