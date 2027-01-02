@@ -29,7 +29,7 @@ jobs:
       - name: Download the previous release
         run: |
           New-Item -ItemType Directory previous | Out-Null
-          Invoke-WebRequest "https://github.com/realspinn/mysql-dba-validator/releases/download/v0.14.1/MySQL-DBA-Validator-v0.14.1-windows-x64-setup.exe" -OutFile previous/setup.exe
-          if ((Get-FileHash previous/setup.exe -Algorithm SHA256).Hash.ToLower() -ne "d9c02337d4bbf66f882ebd78c9e08c05dea9711ba68b82d4353d347da1a3cbb3") { throw "checksum mismatch" }
+          Invoke-WebRequest "https://github.com/realspinn/mysql-dba-validator/releases/download/v0.17.0/MySQL-DBA-Validator-v0.17.0-windows-x64-setup.exe" -OutFile previous/setup.exe
+          if ((Get-FileHash previous/setup.exe -Algorithm SHA256).Hash.ToLower() -ne "a6e9c5b03dc65cfde3eee5f3d3af17e0d5dff3dccb34b3cc05db3ad8d368ce3f") { throw "checksum mismatch" }
       - name: Update it to the published release
         run: python release/published_update_check.py previous/setup.exe

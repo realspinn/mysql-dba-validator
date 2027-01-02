@@ -17,6 +17,10 @@ and the packaged apps use the files as they are. CI (`ci.yml`, job
 *Frontend build is current*) rebuilds from this folder and the lockfile and fails if
 the result differs from what is committed.
 
+That includes Dependabot's npm pull requests: when a bump changes the output, check out
+the pull request's branch, run `npm ci` and `npm run build` here, and commit
+`frontend/app/` to it.
+
 ## Working on it
 
 Node 24 and npm, then:
