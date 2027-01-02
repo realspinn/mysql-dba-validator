@@ -373,6 +373,13 @@ Test cases for existing parser behaviour, documentation corrections and
 readable error messages meet all five. A new evidence query, a scoring tweak
 or a SQL rewrite does not, however small the diff.
 
+## Leave a star
+
+If this project has helped you, kindly
+[leave a star on the repository](https://github.com/realspinn/mysql-dba-validator).
+It takes a moment and helps other DBAs find it. A star is never required to
+contribute.
+
 ## License
 
 By contributing, you agree that your contributions are licensed under the
