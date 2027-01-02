@@ -139,13 +139,15 @@ export function useConnection() {
 		}
 	}, [connectorFailed, selectTarget, update]);
 
-	// Session timing comes only from the connector: warn before expiry, end at expiry.
+	const countLabel = (count: number, singular: string) => count + ' ' + singular + (count === 1 ? '' : 's');
+
+// Session timing comes only from the connector: warn before expiry, end at expiry.
 	const startSession = useCallback(async (session: connector.Pairing, message: string) => {
 		setPaired(session.token, message, 'success');
 		const seconds = session.expiresInSeconds;
 		if (seconds > 0) {
 			const notice = Math.min(SESSION_EXPIRY_NOTICE_SECONDS, Math.floor(seconds / 2));
-			const remaining = notice < 60 ? 'less than a minute' : 'about ' + Math.round(notice / 60) + ' minute(s)';
+			const remaining = notice < 60 ? 'less than a minute' : 'about ' + countLabel(Math.round(notice / 60), 'minute');
 			timers.current.push(window.setTimeout(() => update({
 				sessionStatus: status('Connector session ends in ' + remaining + '. ' + AGAIN),
 			}), (seconds - notice) * 1000));
@@ -166,7 +168,7 @@ export function useConnection() {
 		try {
 			const session = await connector.pair(code.trim());
 			const minutes = Math.max(1, Math.round(session.expiresInSeconds / 60));
-			await startSession(session, 'Paired with the local connector. Session expires in about ' + minutes + ' minute(s).');
+			await startSession(session, 'Paired with the local connector. Session expires in about ' + countLabel(minutes, 'minute') + '.');
 		} catch (error) {
 			setPaired(null, connectorFailed(error, true) || 'Pairing failed.', 'error');
 		} finally {
@@ -270,7 +272,7 @@ export function useConnection() {
 			discovery: binding.target && binding.token ? {
 				targetId: binding.target.target_id, username: binding.username, sessionToken: binding.token, databases: list.databases,
 			} : null,
-			connectionStatus: status('Login accepted by MySQL. ' + list.databases.length + ' database(s) discovered.', 'success'),
+			connectionStatus: status('Login accepted by MySQL. ' + countLabel(list.databases.length, 'database') + ' discovered.', 'success'),
 		});
 	}, [connectorFailed, update]);
 
