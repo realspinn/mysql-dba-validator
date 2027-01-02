@@ -223,7 +223,7 @@ test('sensitive values placed in every field of the response are never copied', 
 	});
 	const text = reviewSummaryText(r);
 	for (const value of SECRETS) assert.ok(!text.includes(value), `copied text contains ${value}`);
-		assert.ok(/finding\(s\) whose wording is not copied/.test(text), 'unknown wording is counted, not printed');
+		assert.ok(/\d+ findings? whose wording is not copied/.test(text), 'unknown wording is counted with correct singular/plural wording');
 	assert.ok(!text.includes('Contact '), 'unknown finding wording is not printed');
 	assertNoSql(text, BATCH.sql);
 });
@@ -285,6 +285,17 @@ test('a refused copy, a missing Clipboard API or a throwing one reports failure'
 	assert.equal(await writeToClipboard({}, 's'), false);
 });
 
+
+test('omitted finding and checklist counts use singular and plural wording', () => {
+	const r = clone(SINGLE.response);
+	r.statements[0].factors = [{ label: 'An unrecognised finding', points: 3 }];
+	r.statements[0].checklist = ['An unrecognised action'];
+	const text = reviewSummaryText(r);
+	assert.ok(text.includes('- 1 finding whose wording is not copied: see the validator'));
+	assert.ok(text.includes('- 1 check whose wording is not copied: see the validator'));
+	assert.ok(!text.includes('(s)'));
+});
+
 // ------------------------------------------------------------------ statements that were not analysed
 
 const onlyNotAnalysed = () => {
@@ -334,7 +345,7 @@ test('only known checklist wording is copied: identifiers, SQL and extended word
 	const checks = text.slice(text.indexOf('DBA checks before execution'), text.indexOf('\nNote'));
 	assert.ok(checks.includes('- Fix the SQL before proceeding.\n'));
 	assert.ok(checks.includes('- Review the explained DELETE as if it will be run on its own.'), 'a statement type is allowed');
-	assert.ok(checks.includes('- 5 check(s) whose wording is not copied: see the validator'));
+	assert.ok(checks.includes('- 5 checks whose wording is not copied: see the validator'));
 	for (const value of ['customers_secret', 'secret_col', 'hunter2', 'orders_private', 'DELETE FROM']) assert.ok(!text.includes(value), value);
 });
 
