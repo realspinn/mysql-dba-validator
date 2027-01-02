@@ -1,0 +1,50 @@
+name: PR 154 generated frontend artifacts
+
+on:
+  push:
+    branches:
+      - fix/141-singular-plural-readable-durations
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.14"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "24.22.2"
+      - uses: browser-actions/setup-chrome@v2
+        id: chrome
+        with:
+          install-dependencies: true
+      - name: Install Python dependencies
+        run: python -m pip install --disable-pip-version-check -r requirements.txt
+      - name: Install locked frontend dependencies
+        working-directory: web
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Capture screens and build frontend
+        working-directory: web
+        env:
+          CHROME: ${{ steps.chrome.outputs.chrome-path }}
+        run: npm run capture
+      - name: Run frontend tests and type check
+        working-directory: web
+        run: |
+          npx tsc -b
+          npm test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pr154-generated-frontend
+          path: |
+            frontend/app/
+            web/src/home/appScreens.ts
+          if-no-files-found: error
+          retention-days: 3
