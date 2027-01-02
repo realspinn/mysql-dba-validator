@@ -18,7 +18,7 @@ export function PerformanceResult({ data }: { data: PerfSnapshot }) {
 		<div className="snapshot-result">
 			<div className="panel">
 				<div className="result-head">
-					<h2>Statement families ({families.length})</h2>
+					<h2>{families.length === 1 ? 'Statement family' : 'Statement families'} ({families.length})</h2>
 					<p id="perfRankNote">Ranked by total recorded time across all executions of each family. {data.more_families
 						? 'MySQL recorded more families for this database; only the top ' + data.limit + ' are shown.'
 						: 'These are all the families MySQL recorded for this database.'} Not a view of all server activity.</p>

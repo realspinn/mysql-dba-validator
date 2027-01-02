@@ -33,14 +33,47 @@ if (await answers()) throw new Error(`Something is already serving on port ${POR
 const server = spawn(process.env.PYTHON ?? 'python', ['-m', 'uvicorn', 'backend.main:app', '--host', '127.0.0.1', '--port', String(PORT)],
 	{ cwd: fileURLToPath(new URL('../..', import.meta.url)), env: { ...process.env, MDV_HOMEPAGE_PREVIEW: '1' }, stdio: 'ignore' });
 const profile = mkdtempSync(join(tmpdir(), 'mdv-capture-'));
-const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=9334', '--no-first-run', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
+const chrome = spawn(CHROME, [
+	'--headless=new',
+	'--no-sandbox',
+	'--disable-dev-shm-usage',
+	'--disable-gpu',
+	'--remote-debugging-address=127.0.0.1',
+	'--remote-debugging-port=9334',
+	'--remote-allow-origins=*',
+	'--no-first-run',
+	`--user-data-dir=${profile}`,
+	'about:blank',
+], { stdio: ['ignore', 'inherit', 'inherit'] });
+let chromeExit = null;
+chrome.on('error', error => console.error('Could not start Chrome:', error));
+chrome.on('exit', (code, signal) => { chromeExit = `code=${code}, signal=${signal}`; });
 try {
 	for (let i = 0; i < 100 && !await answers(); i++) await sleep(300);
 	if (!await answers()) throw new Error('The application did not start. Are the Python requirements installed?');
 	let target;
-	for (let i = 0; i < 100 && !target; i++) {
+	let availableTargets = [];
+	let debugError = '';
+	for (let i = 0; i < 150 && !target; i++) {
 		await sleep(200);
-		try { target = (await (await fetch('http://127.0.0.1:9334/json/list')).json()).find(t => t.type === 'page'); } catch { }
+		try {
+			availableTargets = await (await fetch('http://127.0.0.1:9334/json/list')).json();
+			target = availableTargets.find(t => t.webSocketDebuggerUrl && (t.type === 'page' || t.type === 'tab'))
+				?? availableTargets.find(t => t.webSocketDebuggerUrl);
+		} catch (error) { debugError = String(error); }
+	}
+	// Some Chrome builds start the debugging endpoint before creating the first page.
+	// Ask CDP for a page explicitly rather than dereferencing an empty target list.
+	if (!target?.webSocketDebuggerUrl) {
+		try {
+			const response = await fetch('http://127.0.0.1:9334/json/new?about:blank', { method: 'PUT' });
+			if (response.ok) target = await response.json();
+		} catch (error) { debugError = String(error); }
+	}
+	if (!target?.webSocketDebuggerUrl) {
+		throw new Error('Chrome did not expose a page over DevTools on port 9334. ' +
+			'Process: ' + (chromeExit ?? 'still running') + '. Last CDP error: ' + debugError +
+			'. Targets: ' + JSON.stringify(availableTargets));
 	}
 	const socket = new WebSocket(target.webSocketDebuggerUrl);
 	await new Promise(done => socket.addEventListener('open', done));

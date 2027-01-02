@@ -6,8 +6,24 @@ export const LOCK_DOCS = 'https://github.com/realspinn/mysql-dba-validator/blob/
 
 // Milliseconds from the API (rounded there to 0.001 ms, so microseconds are exact).
 // Null means MySQL recorded no time: never shown as 0.
+const pluralUnit = (value: number, singular: string): string => value + ' ' + singular + (value === 1 ? '' : 's');
+const pluralLabel = (count: number, singular: string, plural: string): string => count + ' ' + (count === 1 ? singular : plural);
+
 export function formatDuration(ms: number | null | undefined): string {
 	if (ms == null) return 'Not recorded';
+	const minute = 60_000;
+	const hour = 60 * minute;
+	const day = 24 * hour;
+	if (ms >= day) {
+		const days = Math.floor(ms / day);
+		const hours = Math.floor((ms % day) / hour);
+		return pluralUnit(days, 'day') + (hours ? ' ' + pluralUnit(hours, 'hour') : '');
+	}
+	if (ms >= hour) {
+		const hours = Math.floor(ms / hour);
+		const minutes = Math.floor((ms % hour) / minute);
+		return pluralUnit(hours, 'hour') + (minutes ? ' ' + pluralUnit(minutes, 'minute') : '');
+	}
 	if (ms >= 1000) return (ms / 1000).toLocaleString(undefined, { maximumFractionDigits: 2 }) + ' s';
 	if (ms >= 1) return ms.toLocaleString(undefined, { maximumFractionDigits: ms >= 100 ? 0 : 1 }) + ' ms';
 	const us = Math.round(ms * 1000);
@@ -30,7 +46,15 @@ export function formatSeconds(value: unknown): string {
 	if (typeof value !== 'number') return 'Unknown';
 	if (value < 1) return 'Under 1 s';
 	if (value < 60) return value + ' s';
-	return Math.floor(value / 60) + ' min ' + (value % 60) + ' s';
+	if (value < 3600) return Math.floor(value / 60) + ' min ' + (value % 60) + ' s';
+	const days = Math.floor(value / 86_400);
+	if (days >= 1) {
+		const hours = Math.floor((value % 86_400) / 3600);
+		return pluralUnit(days, 'day') + (hours ? ' ' + pluralUnit(hours, 'hour') : '');
+	}
+	const hours = Math.floor(value / 3600);
+	const minutes = Math.floor((value % 3600) / 60);
+	return pluralUnit(hours, 'hour') + (minutes ? ' ' + pluralUnit(minutes, 'minute') : '');
 }
 
 export interface StateText { title: string; text: (db: string) => string; docs?: string; settings?: boolean }
@@ -132,7 +156,7 @@ export const PERFORMANCE: SnapshotKind = {
 		['Permissions', 'Your MySQL account needs SELECT on the digest summary columns. That privilege is server-wide.'],
 	],
 	states: PERF_STATES,
-	loaded: count => 'Snapshot loaded: ' + count + ' statement families.',
+	loaded: count => 'Snapshot loaded: ' + pluralLabel(count, 'statement family', 'statement families') + '.',
 };
 
 export const LOCKS: SnapshotKind = {
@@ -149,7 +173,7 @@ export const LOCKS: SnapshotKind = {
 		['Permissions', 'Your MySQL account needs SELECT on lock columns in Performance Schema. Those privileges show lock waits for every schema.'],
 	],
 	states: LOCK_STATES,
-	loaded: count => 'Snapshot loaded: ' + count + ' lock waits.',
+	loaded: count => 'Snapshot loaded: ' + pluralLabel(count, 'lock wait', 'lock waits') + '.',
 };
 
 export const stateText = (kind: SnapshotKind, status: string): StateText =>
