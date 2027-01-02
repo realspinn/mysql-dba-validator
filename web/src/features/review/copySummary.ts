@@ -18,6 +18,7 @@ import {
 const LEVELS = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];
 const CONFIDENCES = ['HIGH', 'LIMITED', 'LOW'];
 const NOT_REPORTED = 'not reported';
+const countLabel = (count: number, singular: string) => count + ' ' + singular + (count === 1 ? '' : 's');
 const level = (value: unknown) => (typeof value === 'string' && LEVELS.includes(value) ? value : NOT_REPORTED);
 const confidence = (value: unknown) => (typeof value === 'string' && CONFIDENCES.includes(value) ? value : NOT_REPORTED);
 const number = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? String(value) : NOT_REPORTED);
@@ -216,8 +217,8 @@ export function reviewSummaryText(data: ReviewResponse): string {
 	section('Key findings', shown.length
 		? [...shown.slice(0, 5).map(f => '- Statement ' + f.n + ' (' + f.level + '): ' + f.text + ' (+' + f.points + ')'),
 			...(shown.length > 5 ? ['- ' + (shown.length - 5) + ' more in the validator'] : []),
-			...(unshown ? ['- ' + unshown + ' finding(s) whose wording is not copied: see the validator'] : []), ...incomplete]
-		: unshown ? ['- ' + unshown + ' finding(s) whose wording is not copied: see the validator', ...incomplete]
+			...(unshown ? ['- ' + countLabel(unshown, 'finding') + ' whose wording is not copied: see the validator'] : []), ...incomplete]
+		: unshown ? ['- ' + countLabel(unshown, 'finding') + ' whose wording is not copied: see the validator', ...incomplete]
 			: incomplete.length ? incomplete : ['- No rule raised the score. This does not mean the SQL is safe.']);
 
 	section('Statements, in the order submitted', statements.length ? statements.flatMap((s, index) => {
@@ -253,7 +254,7 @@ export function reviewSummaryText(data: ReviewResponse): string {
 	const omitted = lines.length - checks.length;
 	section('DBA checks before execution', checks.length || omitted
 		? [...checks.slice(0, MAX_CHECKS).map(c => '- ' + c), ...(checks.length > MAX_CHECKS ? ['- ' + (checks.length - MAX_CHECKS) + ' more in the validator'] : []),
-			...(omitted ? ['- ' + omitted + ' check(s) whose wording is not copied: see the validator'] : [])]
+			...(omitted ? ['- ' + countLabel(omitted, 'check') + ' whose wording is not copied: see the validator'] : [])]
 		: ['- No review actions reported.']);
 
 	section('Note', ['This assessment is not approval to execute the SQL and not proof that it is safe. The validator never executes SQL. A DBA must make the decision.',
